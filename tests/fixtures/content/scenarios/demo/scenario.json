@@ -64,6 +64,25 @@
           "discover": {
             "flag": "index_seen"
           }
+        },
+        {
+          "id": "reading-room",
+          "path": "/reading room",
+          "type": "directory",
+          "discover": {
+            "flag": "index_seen"
+          }
+        },
+        {
+          "id": "reading-shelf",
+          "path": "/reading room/shelf",
+          "type": "directory"
+        },
+        {
+          "id": "reading-card",
+          "path": "/reading room/shelf/reference card",
+          "type": "file",
+          "content": "sample.txt"
         }
       ],
       "login": {

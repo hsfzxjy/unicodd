@@ -173,6 +173,54 @@ it('uses guards and effects for a differently structured fixture', async () => {
   expect(runtime.state.readResources).toEqual([])
 })
 
+it('lists nested resources under the requested directory and respects branch guards', async () => {
+  const scenario = await fixtures.scenario((await fixtures.manifest())[0])
+  const runtime = createRuntime(scenario, engine)
+  const run = (command: string) => runtime.dispatch(parseCommand(command)!)
+  expect((await run('ls')).output).toMatchObject([
+    { kind: 'listing', path: '/', links: [{ label: 'index' }, { label: 'exhibit/' }] },
+  ])
+  expect((await run('ls "./reading room"')).output).toMatchObject([{ kind: 'error' }])
+
+  await run('cat index')
+  const shelf = {
+    label: 'shelf/',
+    children: [
+      {
+        label: 'reference card',
+        action: { type: 'cat', path: '/reading room/shelf/reference card', host: 'shelf' },
+      },
+    ],
+  }
+  const root = (await run('ls')).output?.[0]
+  expect(root).toMatchObject({
+    kind: 'listing',
+    path: '/',
+    links: [
+      { label: 'index' },
+      { label: 'exhibit/', detail: 'restricted' },
+      { label: 'reading room/', children: [shelf] },
+    ],
+  })
+  if (root?.kind !== 'listing') throw new Error('Expected a directory listing')
+  expect(root.links[1].children).toBeUndefined()
+  expect((await run('ls exhibit')).output).toMatchObject([
+    { kind: 'error', text: 'Permission denied: /exhibit' },
+  ])
+  expect((await run('ls "./reading room/"')).output).toMatchObject([
+    { kind: 'listing', path: '/reading room', links: [shelf] },
+  ])
+  await run('login 🧪')
+  expect((await run('ls exhibit')).output).toMatchObject([
+    {
+      kind: 'listing',
+      path: '/exhibit',
+      links: [{ label: 'sample card' }, { label: 'sealed', resourceType: 'mail' }],
+    },
+  ])
+  expect(runtime.state.readResources).toEqual(['demo/shelf/index'])
+})
+
 it('limits network commands to their console and leaves remote access active during local mail', async () => {
   const runtime = createRuntime(await relay(), engine)
   const run = (text: string) => runtime.dispatch(parseCommand(text)!)

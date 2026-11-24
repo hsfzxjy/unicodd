@@ -72,7 +72,7 @@ const baseCommands = [
   {
     name: 'ls',
     usage: 'ls [path]',
-    description: 'List a directory on the connected host.',
+    description: 'Show a directory tree on the connected host.',
     arguments: [argument('path', 'path', false)],
   },
   {

@@ -69,17 +69,16 @@ test('plays the entire Relay through graphical actions and restores the session 
   await link(page, 'README').click()
   await expect(terminal(page)).toContainText('correspondence archive')
   await link(page, 'mail/').click()
-  await expect(terminal(page).locator('.terminal-list').last().getByRole('button')).toHaveText([
+  const archives = terminal(page).getByRole('list', { name: '/mail', exact: true })
+  await expect(archives.getByRole('button')).toHaveText([
     '01-old-consoles',
     '02-login-compatibility',
     '03-maintenance-policy',
   ])
-  const archiveRow = terminal(page)
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('button', { name: '01-old-consoles', exact: true }) })
-  await expect(archiveRow.locator('.lucide-mail')).toBeVisible()
-  await link(page, '01-old-consoles').click()
-  await expect(archiveRow.locator('.lucide-mail-open')).toBeVisible()
+  const archive = archives.getByRole('button', { name: '01-old-consoles', exact: true })
+  await expect(archive.locator('.lucide-mail')).toBeVisible()
+  await archive.click()
+  await expect(archive.locator('.lucide-mail-open')).toBeVisible()
   await expect(mail(page, '/mail/01-old-consoles')).toContainText('different code points')
   await link(page, '02-login-compatibility').click()
   await expect(mail(page, '/mail/02-login-compatibility').getByRole('article')).toHaveCount(2)
@@ -164,7 +163,7 @@ test('reaches equivalent states through typed actions in a different exploration
   await expect(remoteHelp.getByText('local help', { exact: true })).toBeVisible()
   await expect(remoteHelp.getByText('local connect <host>', { exact: true })).toBeVisible()
   await expect(remoteHelp).toContainText('Connect to a listed host from the local console.')
-  await expect(remoteHelp).toContainText('List a directory on the connected host.')
+  await expect(remoteHelp).toContainText('Show a directory tree on the connected host.')
   await expect(remoteHelp).toContainText('Read a file or archived mail thread.')
   await expect(remoteHelp.getByText('mail [message]', { exact: true })).toHaveCount(0)
   await run(page, 'mail favor')
@@ -644,6 +643,47 @@ test('has no standalone puzzle controls on the former content URL', async ({ pag
   await openRelay(page)
   await expect(page.getByRole('heading', { name: 'Verification' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'The Gate' })).toHaveCount(0)
+})
+
+test('shows a clickable directory tree and restores it after reload', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await routeFixtures(page)
+  await page.goto('/')
+  const log = terminal(page)
+  const root = log.getByRole('list', { name: '/', exact: true }).last()
+  const room = root.getByRole('list', { name: 'reading room/', exact: true })
+  const shelf = room.getByRole('list', { name: 'shelf/', exact: true })
+  const card = shelf.getByRole('button', { name: 'reference card', exact: true })
+  await run(page, 'cat index')
+  await run(page, 'ls')
+  await expect(root.getByRole('button', { name: 'exhibit/' })).toHaveAccessibleDescription(
+    'restricted',
+  )
+  await expect(root.getByRole('button', { name: 'sealed', exact: true })).toHaveCount(0)
+  await expect(card).toHaveAccessibleDescription('Unread')
+  await page.screenshot({ path: info.outputPath('directory-tree-desktop.png') })
+
+  await page.setViewportSize({ width: 390, height: 435 })
+  await run(page, 'ls')
+  await expect(card).toBeInViewport({ ratio: 1 })
+  expect(await log.evaluate((el) => el.scrollWidth)).toBe(
+    await log.evaluate((el) => el.clientWidth),
+  )
+  await page.screenshot({ path: info.outputPath('directory-tree-compact.png') })
+  await card.press('Enter')
+  await expect(
+    log.getByRole('region', { name: 'File /reading room/shelf/reference card' }),
+  ).toBeVisible()
+  await expect(card).toHaveAccessibleDescription('Read')
+  await page.reload()
+  await expect(card).toHaveAccessibleDescription('Read')
+
+  await root.getByRole('button', { name: 'reading room/', exact: true }).click()
+  const subtree = log.getByRole('list', { name: '/reading room', exact: true })
+  await expect(subtree.getByRole('list', { name: 'shelf/' }).getByRole('button')).toHaveText(
+    'reference card',
+  )
+  await expect(subtree.getByRole('button', { name: 'index', exact: true })).toHaveCount(0)
 })
 
 test('keeps manual scrollback and safely renders raw command echoes', async ({ page }) => {

@@ -77,6 +77,7 @@ export interface Link {
   resourceType?: Resource['type']
   tracking?: { kind: 'host' | 'mail' | 'resource'; key: string }
   action: Action
+  children?: Link[]
 }
 
 export interface Inspection {
@@ -484,6 +485,32 @@ export function createRuntime(
     }
   }
 
+  function directoryLinks(host: Host, path: string): Link[] {
+    const childrenByPath = new Map<string, Resource[]>()
+    for (const resource of host.resources) {
+      if (!allows(resource.discover)) continue
+      const parent = parentPath(resource.path)
+      const siblings = childrenByPath.get(parent)
+      if (siblings) siblings.push(resource)
+      else childrenByPath.set(parent, [resource])
+    }
+
+    function linksFor(directory: string): Link[] {
+      return (childrenByPath.get(directory) ?? []).map((resource) => {
+        const isDirectory = resource.type === 'directory'
+        const name = resource.path.slice(resource.path.lastIndexOf('/') + 1)
+        const link = resourceLink(host, resource, name + (isDirectory ? '/' : ''))
+        if (isDirectory && allows(resource.access)) {
+          const children = linksFor(resource.path)
+          if (children.length) link.children = children
+        }
+        return link
+      })
+    }
+
+    return linksFor(path)
+  }
+
   function destinationLinks(destinations: readonly Scenario[]): Link[] {
     return destinations.map(({ id, title, hosts, initialHost }) => {
       const host =
@@ -666,17 +693,7 @@ export function createRuntime(
 
     if (action.type === 'ls') {
       if (resource && resource.type !== 'directory') return error(`Expected a directory: ${path}`)
-      const links = host.resources
-        .filter((item) => parentPath(item.path) === path && allows(item.discover))
-        .map((item) =>
-          resourceLink(
-            host,
-            item,
-            item.path.slice(path === '/' ? 1 : path.length + 1) +
-              (item.type === 'directory' ? '/' : ''),
-          ),
-        )
-      return { output: [{ kind: 'listing', path, links }] }
+      return { output: [{ kind: 'listing', path, links: directoryLinks(host, path) }] }
     }
 
     if (!resource || resource.type === 'directory') return error(`Expected a file: ${path}`)

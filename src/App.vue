@@ -497,6 +497,10 @@ async function dispatch(action: Action, command?: string) {
     await nextTick()
     if (runtime === active) await terminal.value?.selectCommand(response.compose)
   }
+  if (action.type === 'ls' && response.output?.[0]?.kind === 'listing') {
+    await nextTick()
+    if (isCurrent()) terminal.value?.revealOutput('list', Boolean(action.host))
+  }
   const readable = response.output?.find(
     (row) =>
       row.kind === 'inspection' ||

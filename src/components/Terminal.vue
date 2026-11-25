@@ -28,7 +28,10 @@ const props = defineProps<{
   busy: boolean
   context: string
   operations: readonly OperationBinding[]
-  activity: Pick<Session, 'visitedHosts' | 'deliveredMail' | 'readMail' | 'readResources'>
+  activity: Pick<
+    Session,
+    'updatedLevels' | 'visitedHosts' | 'deliveredMail' | 'readMail' | 'readResources'
+  >
   initialComposer?: ComposerSave
   execute: (action: Action, echo?: string) => Promise<Response | undefined>
 }>()

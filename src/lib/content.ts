@@ -253,6 +253,7 @@ export function createContentLoader(
       const root = await json(file)
       const get = root.object(
         'version',
+        'logicRevision',
         'title',
         'introduction',
         'roles',
@@ -962,6 +963,8 @@ export function createContentLoader(
         ) ?? []
       return {
         id: entry.id,
+        logicRevision:
+          get('logicRevision').optional((item) => item.integer(1, Number.MAX_SAFE_INTEGER)) ?? 1,
         available: entry.available,
         initiallyDiscovered: entry.initiallyDiscovered,
         title: get('title').text(),

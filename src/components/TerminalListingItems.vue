@@ -9,7 +9,7 @@ const props = defineProps<{
   closeout?: 'mail' | 'case'
   tree?: boolean
   branch?: boolean
-  activity: Pick<Session, 'visitedHosts' | 'readMail' | 'readResources'>
+  activity: Pick<Session, 'updatedLevels' | 'visitedHosts' | 'readMail' | 'readResources'>
   prompt: string
   connected: boolean
   busy: boolean
@@ -18,8 +18,16 @@ const emit = defineEmits<{ action: [Action] }>()
 const listId = useId()
 const links = computed(() =>
   props.links.map((link) => {
+    const level =
+      link.action.type === 'scenario'
+        ? link.action.id
+        : link.tracking?.kind === 'host'
+          ? link.tracking.key.split('/')[0]
+          : undefined
+    const updated = level !== undefined && props.activity.updatedLevels.includes(level)
     const status =
-      linkStatus(link, props.activity) ?? (link.tracking?.kind === 'host' ? 'Visited' : undefined)
+      (updated ? 'Update' : linkStatus(link, props.activity)) ??
+      (link.tracking?.kind === 'host' ? 'Visited' : undefined)
     const mail = link.tracking?.kind === 'mail' || link.resourceType === 'mail'
     const icon = mail ? (status === 'Unread' ? Mail : MailOpen) : listingIcon(link.action)
     const highlight = status === 'New' || (mail && status === 'Unread')
@@ -88,7 +96,12 @@ function listingIcon(action: Action) {
       >
         <bdi v-if="link.detail">{{ link.detail }}</bdi>
       </span>
-      <span :id="listId + '-' + index + '-status'" class="listing-status">{{ link.status }}</span>
+      <span
+        :id="listId + '-' + index + '-status'"
+        class="listing-status"
+        :class="{ 'update-sign': link.status === 'Update' }"
+        >{{ link.status }}</span
+      >
       <TerminalListingItems
         v-if="link.children?.length"
         v-bind="props"

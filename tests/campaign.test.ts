@@ -153,16 +153,12 @@ it('keeps campaign progression and inbox separate from replayable sessions', asy
   expect(createCampaign(scenarios, disk).completed(relay.id)).toBe(false)
 })
 
-it('migrates Relay completion from Milestone 003 and handles malformed or old campaign saves', async () => {
+it('starts fresh when campaign storage is missing or malformed', async () => {
   const scenarios = await load()
   const [relay, dead] = scenarios
   const disk = storage()
   disk.setItem('unicodd.objective.' + relay.id, 'true')
-  const migrated = createCampaign(scenarios, disk)
-  expect(migrated.completed(relay.id)).toBe(true)
-  expect(migrated.selectable(dead.id)).toBe(true)
-  expect(migrated.delivered).toEqual(['favor', 'missing-notice'])
-  for (const malformed of ['{', '{"version":0}', '{"version":1,"completed":42}']) {
+  for (const malformed of ['', '{', '{"current":"wrong","levels":[]}']) {
     disk.setItem(campaignKey, malformed)
     const fresh = createCampaign(scenarios, disk)
     expect(fresh.current).toBe(relay.id)
@@ -170,4 +166,65 @@ it('migrates Relay completion from Milestone 003 and handles malformed or old ca
     expect(fresh.delivered).toEqual(['favor'])
   }
   expect(createCampaign(scenarios, undefined, dead.id).current).toBe(dead.id)
+})
+
+it('resets changed levels independently and keeps each update pending until entry', async () => {
+  const scenarios = await load()
+  const [relay, dead, index, backlog] = scenarios
+  const disk = storage()
+  let campaign = createCampaign(scenarios, disk)
+  for (const level of [relay, dead, index]) {
+    expect(campaign.enter(level.id)).toBe(true)
+    campaign.complete(level.id)
+    campaign.markResourceRead(level.id + '/file')
+    campaign.saveLevel(level.id, {
+      runtime: createRuntime(level, engine, campaign).snapshot(),
+      sessionExpanded: false,
+    })
+  }
+  const indexWorkspace = campaign.level(index.id)
+  const changed = [
+    { ...relay, logicRevision: 2 },
+    { ...dead, objective: { ...dead.objective, text: dead.objective.text + ' Updated.' } },
+    index,
+    { ...backlog, logicRevision: 2 },
+    ...scenarios.slice(4),
+  ]
+  for (let reload = 0; reload < 2; reload++) {
+    campaign = createCampaign(changed, disk)
+    expect(campaign.updates).toEqual([relay.id, dead.id])
+    expect(campaign.progress.completed).toBe(1)
+    expect(campaign.current).toBe(index.id)
+    expect(campaign.selectable(backlog.id)).toBe(true)
+    expect(campaign.level(relay.id)).toBeUndefined()
+    expect(campaign.level(dead.id)).toBeUndefined()
+    expect(campaign.level(index.id)).toEqual(indexWorkspace)
+    expect(campaign.readResources).toEqual([index.id + '/file'])
+  }
+  expect(campaign.enter(dead.id)).toBe(true)
+  expect(createCampaign(changed, disk).updates).toEqual([relay.id])
+  expect(campaign.enter(relay.id)).toBe(true)
+  expect(createCampaign(changed, disk).updates).toEqual([])
+
+  createCampaign(
+    changed.filter(({ id }) => id !== index.id),
+    disk,
+  )
+  campaign = createCampaign(changed, disk)
+  expect(campaign.level(index.id)).toEqual(indexWorkspace)
+  expect(campaign.completed(index.id)).toBe(true)
+})
+
+it('does not acknowledge the updated current level merely by reopening the game', async () => {
+  const scenarios = await load()
+  const [relay] = scenarios
+  const disk = storage()
+  createCampaign(scenarios, disk).complete(relay.id)
+  const changed = [{ ...relay, logicRevision: 2 }, ...scenarios.slice(1)]
+  for (let reload = 0; reload < 2; reload++) {
+    const campaign = createCampaign(changed, disk)
+    expect(campaign.current).toBe(relay.id)
+    expect(campaign.updates).toEqual([relay.id])
+    expect(campaign.completed(relay.id)).toBe(false)
+  }
 })

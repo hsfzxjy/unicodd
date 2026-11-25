@@ -1,3 +1,6 @@
+import { campaignSave } from '../campaign-save'
+import { production } from '../scenario-content'
+import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 import { skipOpening } from './opening'
@@ -116,18 +119,12 @@ test('continues from the Dead Letter completion by keyboard at 390 × 430', asyn
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 430 })
-  await page.addInitScript(() => {
-    if (localStorage.getItem('unicodd.campaign')) return
-    localStorage.setItem(
-      'unicodd.campaign',
-      JSON.stringify({
-        version: 1,
-        current: '002-dead-letter',
-        completed: ['001-the-relay'],
-        delivered: ['missing-notice'],
-        read: [],
-      }),
-    )
+  await seedCampaign(page, {
+    version: 1,
+    current: '002-dead-letter',
+    completed: ['001-the-relay'],
+    delivered: ['missing-notice'],
+    read: [],
   })
   await openCampaign(page)
   await expect(session(page)).toHaveAccessibleName(/@postbox-03/)
@@ -473,7 +470,7 @@ test('switches levels in a debug session and keeps the campaign save separate', 
   page,
 }, info) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_TEST_PREVIEW), 'Requires the development server')
-  const saved = JSON.stringify({
+  const saved = campaignSave(await production.manifest().then(production.campaign), {
     version: 1,
     current: '001-the-relay',
     completed: [],
@@ -481,7 +478,8 @@ test('switches levels in a debug session and keeps the campaign save separate', 
     read: ['favor'],
   })
   await page.addInitScript((value) => {
-    if (!localStorage.getItem('unicodd.campaign')) localStorage.setItem('unicodd.campaign', value)
+    if (!localStorage.getItem('unicodd.campaign.v1'))
+      localStorage.setItem('unicodd.campaign.v1', value)
   }, saved)
   await openCampaign(page, '/?debug=1&scenario=006-the-release')
   const levels = page.getByRole('combobox', { name: 'Debug level' })
@@ -502,7 +500,7 @@ test('switches levels in a debug session and keeps the campaign save separate', 
   await expect(page.getByRole('textbox', { name: 'Terminal command' })).toHaveValue(
     'preview grapheme',
   )
-  expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign'))).toBe(saved)
+  expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign.v1'))).toBe(saved)
 
   await openCampaign(page)
   await expect(levels).toHaveCount(0)

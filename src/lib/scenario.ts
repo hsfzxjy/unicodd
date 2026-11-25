@@ -129,6 +129,7 @@ export interface Host {
 
 export interface Scenario {
   id: string
+  logicRevision?: number
   title: string
   available: boolean
   initiallyDiscovered: boolean
@@ -158,6 +159,41 @@ export interface Scenario {
     progress?: { steps: CaseStep[]; finish: string }
     onComplete: ProgressEffect[]
   }
+}
+
+export function levelRevision(scenario: Scenario): string {
+  const {
+    available: _available,
+    initiallyDiscovered: _initial,
+    outputTiming: _timing,
+    dossier,
+    ...material
+  } = scenario
+  const stage = scenario.objective.dossier
+  const dataset = dossier?.dataset as Record<string, unknown> | undefined
+  // Each stage uses the catalog and only the policies it consumes.
+  const { publication, parcel, ...catalog } = dataset ?? {}
+  const puzzle = {
+    ...material,
+    dossier: dossier && {
+      ...dossier,
+      dataset: {
+        ...catalog,
+        ...(stage !== 'selection' && { publication }),
+        ...(stage === 'bundle' && { parcel }),
+      },
+    },
+  }
+  const json = JSON.stringify(puzzle, (_, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : value,
+  )
+  // Use the same fingerprint on secure and plain HTTP origins.
+  let hash = 0xcbf29ce484222325n
+  for (const byte of new TextEncoder().encode(json))
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n)
+  return hash.toString(16).padStart(16, '0')
 }
 
 export function parentPath(path: string): string {

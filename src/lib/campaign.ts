@@ -1,21 +1,22 @@
-import type { MailMessage, Scenario } from './scenario.ts'
+import { levelRevision, type MailMessage, type Scenario } from './scenario.ts'
 import type { Handoff } from './recovery.ts'
 import type { Engine } from '../types.ts'
 import { dossierReview, sameReceipt, validDossierReceipt, type DossierReceipt } from './dossier.ts'
 import type { LevelSave } from './workspace.ts'
 
-export const campaignKey = 'unicodd.campaign'
+export const campaignKey = 'unicodd.campaign.v1'
 
 export interface CampaignProgress {
   completed: number
   total: number
 }
-type StorageAccess = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>
 
 export interface CampaignSnapshot {
   version: 1
   current: string
   completed: string[]
+  discovered?: string[]
   delivered: string[]
   read: string[]
   visitedHosts?: string[]
@@ -23,10 +24,31 @@ export interface CampaignSnapshot {
   milestones?: string[]
   handoffs?: Record<string, Handoff>
   dossierReceipts?: Record<string, DossierReceipt>
+  priorHandoffs?: Record<string, Handoff>
+  priorDossiers?: Record<string, DossierReceipt>
 }
 
-interface Save extends CampaignSnapshot {
-  levels?: Record<string, LevelSave>
+interface LevelProgress {
+  revision: string
+  discovered?: boolean
+  update?: boolean
+  completed?: boolean
+  delivered?: string[]
+  read?: string[]
+  visitedHosts?: string[]
+  readResources?: string[]
+  milestones?: string[]
+  handoff?: Handoff
+  dossierReceipt?: DossierReceipt
+  priorHandoff?: Handoff
+  priorDossier?: DossierReceipt
+  workspace?: LevelSave
+}
+
+interface Save {
+  current: string
+  levels: Record<string, LevelProgress>
+  mailOrder: string[]
 }
 
 export function validHandoff(handoff: Handoff | undefined): handoff is Handoff {
@@ -129,48 +151,19 @@ export function validHandoff(handoff: Handoff | undefined): handoff is Handoff {
   }
 }
 
-function restoreRelease(scenario: Scenario, previous?: Handoff): Handoff | undefined {
-  const dataset = scenario.recovery?.dataset
-  if (scenario.objective.action !== 'commit' || !dataset?.archive) return previous
-  if (previous?.kind === 'release' && previous.outbox) return previous
-  const identities =
-    previous?.kind === 'release'
-      ? previous.identities
-      : dataset.registrations.flatMap(({ id, name, owner }) => {
-          const approval = dataset.receipts.find(
-            (entry) =>
-              entry.registration === id &&
-              entry.owner === owner &&
-              entry.verified &&
-              !entry.diagnostic,
-          )
-          return approval
-            ? [{ canonical: id, name, approval: { registration: id, owner, receipt: approval.id } }]
-            : []
-        })
-  return {
-    kind: 'release',
-    version: 1,
-    incident: dataset.incident,
-    revision: dataset.revision,
-    identities,
-    outbox: dataset.archive.sources,
-  }
-}
-
 function decode(raw: string | null): Save | undefined {
   try {
     const save = JSON.parse(raw ?? 'null') as Partial<Save> | null
     if (
-      save?.version === 1 &&
+      save &&
       typeof save.current === 'string' &&
-      [save.completed, save.delivered, save.read].every(
-        (list) => Array.isArray(list) && list.every((id) => typeof id === 'string'),
-      )
+      save.levels &&
+      typeof save.levels === 'object' &&
+      !Array.isArray(save.levels)
     )
       return save as Save
   } catch {
-    // Invalid or obsolete saves start a fresh campaign.
+    // Invalid saves start a fresh campaign.
   }
 }
 
@@ -198,8 +191,12 @@ export function createCampaign(
   const milestones = new Set<string>()
   const handoffs = new Map<string, Handoff>()
   const dossierReceipts = new Map<string, DossierReceipt>()
-  const staleDossier = new Set<string>()
+  const priorHandoffs = new Map<string, Handoff>()
+  const priorDossiers = new Map<string, DossierReceipt>()
+  const updates = new Set<string>()
+  const revisions = new Map(storage ? available.map((item) => [item.id, levelRevision(item)]) : [])
   const levels = new Map<string, LevelSave>()
+  const inactiveLevels = new Map<string, LevelProgress>()
   let current = ''
   let restoring = true
 
@@ -221,8 +218,11 @@ export function createCampaign(
     milestones.clear()
     handoffs.clear()
     dossierReceipts.clear()
-    staleDossier.clear()
+    priorHandoffs.clear()
+    priorDossiers.clear()
+    updates.clear()
     levels.clear()
+    inactiveLevels.clear()
     for (const scenario of available) {
       if (scenario.initiallyDiscovered) discovered.add(scenario.id)
     }
@@ -234,6 +234,7 @@ export function createCampaign(
       version: 1,
       current,
       completed: [...completed],
+      discovered: [...discovered],
       delivered: [...delivered],
       read: [...read],
       visitedHosts: [...visitedHosts],
@@ -241,22 +242,58 @@ export function createCampaign(
       ...(milestones.size ? { milestones: [...milestones] } : {}),
       handoffs: Object.fromEntries(handoffs),
       ...(dossierReceipts.size ? { dossierReceipts: Object.fromEntries(dossierReceipts) } : {}),
+      ...(priorHandoffs.size ? { priorHandoffs: Object.fromEntries(priorHandoffs) } : {}),
+      ...(priorDossiers.size ? { priorDossiers: Object.fromEntries(priorDossiers) } : {}),
     }
   }
 
   function persist() {
     if (restoring || !storage) return
+    const records: Record<string, LevelProgress> = Object.assign(
+      Object.create(null),
+      Object.fromEntries(inactiveLevels),
+    )
+    for (const scenario of available) {
+      const { id } = scenario
+      if (!discovered.has(id) && !isDirect(id)) continue
+      const owns = (key: string) => key.startsWith(id + '/')
+      const messages = scenario.inbox?.messages.map((message) => message.id) ?? []
+      const deliveredHere = [...delivered].filter((key) => messages.includes(key))
+      records[id] = {
+        revision: revisions.get(id)!,
+        discovered: true,
+        update: updates.has(id) || undefined,
+        completed: completed.has(id) || undefined,
+        delivered: deliveredHere,
+        read: [...read].filter((key) => messages.includes(key)),
+        visitedHosts: [...visitedHosts].filter(owns),
+        readResources: [...readResources].filter(owns),
+        milestones: [...milestones].filter(owns),
+        handoff: handoffs.get(id),
+        dossierReceipt: dossierReceipts.get(id),
+        priorHandoff: priorHandoffs.get(id),
+        priorDossier: priorDossiers.get(id),
+        workspace: levels.get(id),
+      }
+    }
     try {
-      storage?.setItem(
+      storage.setItem(
         campaignKey,
-        JSON.stringify({
-          ...snapshot(),
-          levels: Object.fromEntries(levels),
-        } satisfies Save),
+        JSON.stringify({ current, levels: records, mailOrder: [...delivered] } satisfies Save),
       )
     } catch {
       // The active campaign can continue when storage is unavailable.
     }
+  }
+
+  function priorHandoff(id: string): Handoff | undefined {
+    const prior = byId.get(id)?.recovery?.prior
+    return prior ? (priorHandoffs.get(id) ?? handoffs.get(prior)) : undefined
+  }
+
+  function priorDossier(id: string): DossierReceipt | undefined {
+    const prior = byId.get(id)?.dossier?.prior
+    return prior ? (priorDossiers.get(id) ?? dossierReceipts.get(prior)) : undefined
   }
 
   function deliver(id: string) {
@@ -276,19 +313,27 @@ export function createCampaign(
     const scenario = byId.get(id)
     const destinations: Scenario[] = []
     const newMail: string[] = []
-    if (scenario?.objective.handoff && handoff?.kind !== scenario.objective.handoff)
+    if (
+      (scenario?.objective.handoff && handoff?.kind !== scenario.objective.handoff) ||
+      (scenario?.objective.action === 'commit' && handoff?.kind !== 'release')
+    )
       return { destinations, newMail }
     if (
       scenario?.objective.dossier &&
       (!validDossierReceipt(receipt, scenario.dossier!.snapshot, scenario.objective.dossier) ||
-        (scenario.dossier?.prior && !dossierReceipts.has(scenario.dossier.prior)))
+        (scenario.dossier?.prior && !priorDossier(id)))
     )
       return { destinations, newMail }
     if (scenario && !completed.has(id)) {
       completed.add(id)
       if (handoff) handoffs.set(id, handoff)
       if (receipt) dossierReceipts.set(id, receipt)
-      staleDossier.delete(id)
+      for (const destination of available) {
+        if (handoff && destination.recovery?.prior === id && !priorHandoffs.has(destination.id))
+          priorHandoffs.set(destination.id, handoff)
+        if (receipt && destination.dossier?.prior === id && !priorDossiers.has(destination.id))
+          priorDossiers.set(destination.id, receipt)
+      }
       for (const effect of scenario.objective.onComplete) {
         if (effect.type === 'deliverMail') {
           if (!(restoring && effect.liveOnly) && deliver(effect.message))
@@ -309,124 +354,156 @@ export function createCampaign(
     return { destinations, newMail }
   }
 
-  function enter(id: string) {
+  function enter(id: string, acknowledge = true) {
     if (!selectable(id)) return false
     current = id
+    if (acknowledge) updates.delete(id)
     for (const message of byId.get(id)?.inbox?.initial ?? []) deliver(message)
     persist()
     return true
   }
 
-  function discardDossier(id: string) {
-    const affected = new Set([id])
-    for (const scenario of available) {
-      if (scenario.dossier?.prior && affected.has(scenario.dossier.prior)) {
-        affected.add(scenario.id)
-        discovered.delete(scenario.id)
-        for (const message of scenario.inbox?.initial ?? []) {
-          delivered.delete(message)
-          read.delete(message)
-        }
-      }
-      if (!affected.has(scenario.id)) continue
-      completed.delete(scenario.id)
-      dossierReceipts.delete(scenario.id)
-      const level = levels.get(scenario.id)
-      if (level)
-        levels.set(scenario.id, {
-          ...level,
-          runtime: { ...level.runtime, dossier: undefined },
-          journal: undefined,
-          terminal: undefined,
-        })
-      for (const effect of scenario.objective.onComplete) {
-        if (effect.type !== 'deliverMail') continue
-        delivered.delete(effect.message)
-        read.delete(effect.message)
-      }
+  function invalidate(scenario: Scenario) {
+    const { id } = scenario
+    completed.delete(id)
+    handoffs.delete(id)
+    dossierReceipts.delete(id)
+    priorHandoffs.delete(id)
+    priorDossiers.delete(id)
+    levels.delete(id)
+    for (const message of scenario.inbox?.messages ?? []) {
+      delivered.delete(message.id)
+      read.delete(message.id)
     }
-    staleDossier.add(id)
-    if (affected.has(current)) current = id
-    persist()
+    for (const keys of [visitedHosts, readResources, milestones])
+      for (const key of keys) if (key.startsWith(id + '/')) keys.delete(key)
+    updates.add(id)
   }
 
   async function verifyDossier(engine: Engine) {
     for (const scenario of available) {
       const receipt = dossierReceipts.get(scenario.id)
       if (!receipt) continue
-      const predecessor = scenario.dossier?.prior
       const result = await engine.runDossier(
-        dossierReview(
-          scenario,
-          receipt,
-          predecessor ? dossierReceipts.get(predecessor) : undefined,
-        ),
+        dossierReview(scenario, receipt, priorDossier(scenario.id)),
       )
       if (!result.ok && ['engine_unavailable', 'evaluation_failure'].includes(result.error.code))
         throw new Error(result.error.message)
-      if (!result.ok || !sameReceipt(result.value.handoff, receipt)) discardDossier(scenario.id)
+      if (!result.ok || !sameReceipt(result.value.handoff, receipt)) invalidate(scenario)
     }
-    enter(current)
+    enter(current, false)
+  }
+
+  function restore(saved: CampaignSnapshot) {
+    const savedCompleted = new Set(saved.completed)
+    for (const id of saved.discovered ?? []) if (byId.has(id)) discovered.add(id)
+    for (const [id, handoff] of Object.entries(saved.priorHandoffs ?? {})) {
+      const dataset = byId.get(id)?.recovery?.dataset
+      if (
+        validHandoff(handoff) &&
+        dataset?.incident === handoff.incident &&
+        dataset.revision === handoff.revision
+      )
+        priorHandoffs.set(id, handoff)
+    }
+    for (const [id, receipt] of Object.entries(saved.priorDossiers ?? {})) {
+      const scenario = byId.get(id)
+      const prior = scenario?.dossier?.prior && byId.get(scenario.dossier.prior)
+      if (
+        prior &&
+        prior.objective.dossier &&
+        validDossierReceipt(receipt, prior.dossier!.snapshot, prior.objective.dossier)
+      )
+        priorDossiers.set(id, receipt)
+    }
+    for (const id of saved.delivered) deliver(id)
+    for (const scenario of available) {
+      const { id, recovery } = scenario
+      if (!selectable(id) || !savedCompleted.has(id)) continue
+      const handoff = saved.handoffs?.[id]
+      complete(
+        id,
+        validHandoff(handoff) &&
+          recovery?.dataset.incident === handoff.incident &&
+          recovery.dataset.revision === handoff.revision
+          ? handoff
+          : undefined,
+        saved.dossierReceipts?.[id],
+      )
+    }
+    for (const id of saved.read) if (delivered.has(id)) read.add(id)
+    for (const [values, keys] of [
+      [saved.visitedHosts, visitedHosts],
+      [saved.readResources, readResources],
+      [saved.milestones, milestones],
+    ] as const)
+      if (Array.isArray(values))
+        for (const value of values) if (typeof value === 'string') keys.add(value)
+    if (selectable(saved.current)) current = saved.current
   }
 
   start()
-  try {
-    const raw = storage?.getItem(campaignKey)
-    const saved = decode(replay ? JSON.stringify(replay) : (raw ?? null))
+  if (replay) restore(replay)
+  else if (storage) {
+    let saved
+    try {
+      saved = decode(storage.getItem(campaignKey))
+    } catch {
+      // Browser storage may be blocked.
+    }
     if (saved) {
-      for (const id of saved.delivered) deliver(id)
-      for (const scenario of available) {
-        const { id, recovery } = scenario
-        if (!selectable(id) || !saved.completed.includes(id)) continue
-        if (scenario.objective.dossier) {
-          complete(id, undefined, saved.dossierReceipts?.[id])
-          if (!completed.has(id)) staleDossier.add(id)
+      for (const [id, item] of Object.entries(saved.levels))
+        if (!byId.has(id) && typeof item?.revision === 'string') inactiveLevels.set(id, item)
+      const progress: CampaignSnapshot = {
+        version: 1,
+        current: saved.current,
+        discovered: [],
+        completed: [],
+        delivered: [],
+        read: [],
+        visitedHosts: [],
+        readResources: [],
+        milestones: [],
+        handoffs: Object.create(null),
+        dossierReceipts: Object.create(null),
+        priorHandoffs: Object.create(null),
+        priorDossiers: Object.create(null),
+      }
+      for (const { id } of available) {
+        const item = saved.levels[id]
+        if (typeof item?.revision !== 'string') continue
+        if (item.discovered === true) progress.discovered!.push(id)
+        if (item.revision !== revisions.get(id)) {
+          // A discovered case has earned a destination, but may never have been played.
+          if (item.workspace || item.completed || item.update) updates.add(id)
           continue
         }
-        const handoff = saved.handoffs?.[id]
-        if (
-          validHandoff(handoff) &&
-          recovery &&
-          handoff.incident === recovery.dataset.incident &&
-          handoff.revision === recovery.dataset.revision
-        ) {
-          complete(id, restoreRelease(scenario, handoff))
-        } else {
-          complete(id, restoreRelease(scenario))
-        }
+        if (item.update === true) updates.add(id)
+        if (item.completed === true) progress.completed.push(id)
+        if (item.workspace?.runtime) levels.set(id, item.workspace)
+        if (item.handoff) progress.handoffs![id] = item.handoff
+        if (item.dossierReceipt) progress.dossierReceipts![id] = item.dossierReceipt
+        if (item.priorHandoff) progress.priorHandoffs![id] = item.priorHandoff
+        if (item.priorDossier) progress.priorDossiers![id] = item.priorDossier
+        for (const key of [
+          'delivered',
+          'read',
+          'visitedHosts',
+          'readResources',
+          'milestones',
+        ] as const)
+          if (Array.isArray(item[key])) progress[key]!.push(...item[key])
       }
-      for (const id of saved.read) if (delivered.has(id)) read.add(id)
-      for (const [values, keys] of [
-        [saved.visitedHosts, visitedHosts],
-        [saved.readResources, readResources],
-        [saved.milestones, milestones],
-      ] as const)
-        if (Array.isArray(values))
-          for (const value of values) if (typeof value === 'string') keys.add(value)
-      if (selectable(saved.current)) current = saved.current
-      for (const id of discovered) {
-        const level = saved.levels?.[id]
-        if (level?.version === 1) levels.set(id, level)
+      if (Array.isArray(saved.mailOrder)) {
+        const remaining = new Set(progress.delivered)
+        progress.delivered = [...saved.mailOrder.filter((id) => remaining.delete(id)), ...remaining]
       }
-      for (const id of [...staleDossier]) {
-        discardDossier(id)
-        if (!selectable(saved.current)) current = id
-      }
-    } else if (!raw) {
-      for (const message of byId.get(current)?.inbox?.initial ?? []) deliver(message)
-      for (const { id } of available) {
-        const key = 'unicodd.objective.' + id
-        if (discovered.has(id) && storage?.getItem(key) === 'true') {
-          complete(id)
-          storage.removeItem(key)
-        }
-      }
+      restore(progress)
     }
-  } catch {
-    // Browser storage may be blocked.
   }
+  enter(!replay && initial && selectable(initial) ? initial : current, false)
   restoring = false
-  enter(!replay && initial && selectable(initial) ? initial : current)
+  persist()
 
   return {
     get current() {
@@ -490,7 +567,14 @@ export function createCampaign(
     direct: isDirect,
     handoff: (id: string) => handoffs.get(id),
     dossierReceipt: (id: string) => dossierReceipts.get(id),
-    staleDossier: (id: string) => staleDossier.has(id),
+    priorHandoff,
+    priorDossier,
+    get updates() {
+      return [...updates]
+    },
+    acknowledgeUpdate(id: string) {
+      if (updates.delete(id)) persist()
+    },
     verifyDossier,
     completed: (id: string) => completed.has(id),
     destinations: () => available.filter(({ id }) => selectable(id)),
@@ -498,31 +582,6 @@ export function createCampaign(
     complete,
     snapshot,
     level: (id: string) => levels.get(id),
-    invalidateHistory(revision: string, compatibleRevision?: string) {
-      let changed = false
-      for (const [id, level] of levels) {
-        if (level.revision === revision) continue
-        levels.set(
-          id,
-          compatibleRevision !== undefined && level.revision === compatibleRevision
-            ? { ...level, revision }
-            : {
-                ...level,
-                revision,
-                journal: undefined,
-                terminal: undefined,
-                composer: level.composer && {
-                  ...level.composer,
-                  history: [],
-                  index: 0,
-                  scratch: undefined,
-                },
-              },
-        )
-        changed = true
-      }
-      if (changed) persist()
-    },
     saveLevel(id: string, level: LevelSave) {
       levels.set(id, level)
       persist()

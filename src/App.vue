@@ -7,7 +7,6 @@ import TerminalTitle from './components/TerminalTitle.vue'
 import type { TerminalEntryView } from './composables/terminal-presentation'
 import { useTranscriptFontSize } from './composables/useTranscriptFontSize'
 import { useVisibleViewport } from './composables/useVisibleViewport'
-import logicRevision, { previousRevision } from 'virtual:unicodd-logic-revision'
 import { campaignKey, createCampaign, type DirectEntry } from './lib/campaign'
 import { actionCommand, puzzleAction } from './lib/commands'
 import type { createContentLoader, ScenarioEntry } from './lib/content'
@@ -15,7 +14,6 @@ import { createRuntime, type Action, type Link, type Session } from './lib/runti
 import { type Scenario } from './lib/scenario'
 import { copyText } from './lib/unicode'
 import {
-  historyRevision,
   entryContext,
   replayJournal,
   scrollbackLimit,
@@ -38,18 +36,14 @@ const direct: DirectEntry | undefined = debugSelector
   : requestedScenario
 const catalog = shallowRef<ScenarioEntry[]>([])
 const scenarios = shallowRef<Scenario[]>([])
-const historyDefinitions = computed(() => [
-  catalog.value,
-  scenarios.value.map((scenario) => {
-    // Panel metadata does not affect any recorded command or transcript output.
-    const { progress: _progress, ...objective } = scenario.objective
-    return { ...scenario, objective }
-  }),
-])
 let campaign: ReturnType<typeof createCampaign> | undefined
 const destinations = computed(() =>
   session.value ? catalog.value.filter(({ id }) => campaign?.selectable(id)) : [],
 )
+const updatedDestinations = computed(() => {
+  const updates = session.value?.updatedLevels ?? []
+  return destinations.value.filter(({ id }) => updates.includes(id))
+})
 const campaignProgress = computed(
   () => (session.value ? campaign?.progress : undefined) ?? { completed: 0, total: 0 },
 )
@@ -91,7 +85,6 @@ const operations = computed(() => {
 })
 let runtime: ReturnType<typeof createRuntime> | undefined
 const initialComposer = shallowRef<ComposerSave>()
-let revision = ''
 let baseline: Checkpoint
 let frames: JournalFrame[] = []
 let includeWelcome = true
@@ -109,8 +102,6 @@ function saveLevel(submitted = false) {
   saveTimer = undefined
   if (!workspaceReady || !runtime || !scenario.value || !campaign) return
   campaign.saveLevel(scenario.value.id, {
-    version: 1,
-    revision,
     runtime: runtime.snapshot(),
     composer: terminal.value?.saveComposer(submitted),
     journal: {
@@ -223,11 +214,7 @@ function needsOpening() {
   if (direct !== undefined || first?.id !== relayId || !first.inbox?.initial.includes(requestId))
     return false
   try {
-    return (
-      storage?.getItem(campaignKey) == null &&
-      storage?.getItem('unicodd.objective.' + relayId) !== 'true' &&
-      storage?.getItem(onboardingKey) !== 'seen'
-    )
+    return storage?.getItem(campaignKey) == null && storage?.getItem(onboardingKey) !== 'seen'
   } catch {
     // A storage object can be present while access to its keys is blocked.
     storage = undefined
@@ -238,10 +225,6 @@ function needsOpening() {
 async function startCampaign() {
   campaign = createCampaign(scenarios.value, storage, direct)
   await campaign.verifyDossier(props.engine)
-  campaign.invalidateHistory(
-    revision,
-    previousRevision && (await historyRevision(previousRevision, historyDefinitions.value)),
-  )
   scenarioId.value = campaign.current
 }
 
@@ -266,7 +249,6 @@ async function loadCatalog() {
   try {
     catalog.value = await props.content.manifest()
     scenarios.value = await props.content.campaign(catalog.value)
-    revision = await historyRevision(logicRevision, historyDefinitions.value)
     try {
       if (direct === undefined) storage = window.localStorage
     } catch {
@@ -283,14 +265,13 @@ async function loadCatalog() {
 
 watch([scenarioId, attempt], async ([id]) => {
   const loaded = scenarios.value.find((item) => item.id === id)
-  if (!loaded || !campaign?.enter(id)) return
+  if (!loaded || !campaign?.enter(id, false)) return
   window.clearTimeout(saveTimer)
   workspaceReady = false
   transcriptLive.value = false
   busy.value = true
   loadingError.value = ''
   const saved = campaign.level(id)
-  const historyMatches = saved?.revision === revision
   const active = createRuntime(loaded, props.engine, campaign, saved?.runtime)
   runtime = active
   initialComposer.value = saved?.composer
@@ -311,7 +292,7 @@ watch([scenarioId, attempt], async ([id]) => {
   sequence = 1
   transcript.value = [welcomeEntry(active.welcome(), baseline.runtime)]
   let restored = false
-  if (historyMatches && saved?.journal) {
+  if (saved?.journal) {
     try {
       const replay = await replayJournal(
         saved.journal,
@@ -478,7 +459,12 @@ async function dispatch(action: Action, command?: string) {
     if (action.type !== 'resetCampaign' && response.enter !== id) saveLevel(command !== undefined)
     if (response.enter !== scenarioId.value) scenarioId.value = response.enter
     else if (action.type === 'resetCampaign') attempt.value++
-    if (response.enter !== id || action.type === 'resetCampaign') {
+    else session.value = active.state
+    if (
+      response.enter !== id ||
+      action.type === 'resetCampaign' ||
+      before.updatedLevels.includes(id)
+    ) {
       await nextTick()
       terminal.value?.focusTranscript()
     }
@@ -566,6 +552,7 @@ async function dispatch(action: Action, command?: string) {
               :scenario-id="scenarioId"
               :scenario-title="scenario.title"
               :destinations="destinations"
+              :updated-levels="session.updatedLevels"
               :debug-selector="debugSelector"
               :session="session"
               :host-status="hostStatus"
@@ -593,6 +580,7 @@ async function dispatch(action: Action, command?: string) {
               :host-status="hostStatus"
               :permission-label="permissionLabel"
               :objective="scenario.objective.text"
+              :updated-destinations="updatedDestinations"
               :goal-status="goalStatus"
               :case-complete="caseComplete"
               :case-progress="caseProgress"
@@ -600,6 +588,7 @@ async function dispatch(action: Action, command?: string) {
               :campaign-progress="campaignProgress"
               :campaign-progress-label="campaignProgressLabel"
               :busy="busy"
+              @scenario="dispatch({ type: 'scenario', id: $event, scope: 'local' })"
               @restart="dispatch({ type: 'reset' })"
               @font-size="setTranscriptFontSize"
             />

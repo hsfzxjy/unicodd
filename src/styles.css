@@ -14,6 +14,7 @@
   --evidence: #b7d7ed;
   --error: #f1b1a8;
   --focus: #f3dfad;
+  --update-ink: #f3dfad;
   --editor-well: #10191c;
   --editor-active: #1a2c29;
   --selection-fill: #27453f;
@@ -38,6 +39,11 @@
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 var(--sans);
+}
+
+.update-sign {
+  color: var(--update-ink);
+  font-weight: 650;
 }
 
 @property --edit-cue-opacity {

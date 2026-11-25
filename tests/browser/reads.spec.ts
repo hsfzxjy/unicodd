@@ -1,3 +1,4 @@
+import { seedCampaign } from './campaign-save'
 import { expect, test, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 import { routeFixtures } from './content-routes'
@@ -36,18 +37,12 @@ test.describe('Earlier reads at keyboard height', () => {
   test('returns to the original passage after a rejected command with a Unicode draft', async ({
     page,
   }, info) => {
-    await page.addInitScript(() => {
-      if (localStorage.getItem('unicodd.campaign')) return
-      localStorage.setItem(
-        'unicodd.campaign',
-        JSON.stringify({
-          version: 1,
-          current: '002-dead-letter',
-          completed: ['001-the-relay'],
-          delivered: ['missing-notice'],
-          read: [],
-        }),
-      )
+    await seedCampaign(page, {
+      version: 1,
+      current: '002-dead-letter',
+      completed: ['001-the-relay'],
+      delivered: ['missing-notice'],
+      read: [],
     })
     await page.goto('/')
     await log(page).waitFor({ timeout: 20_000 })
@@ -189,7 +184,9 @@ test('jumps to the original command output and returns without submitting or edi
   await alias.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 3))
   const snapshot = () =>
     page.evaluate(
-      () => JSON.parse(localStorage.getItem('unicodd.campaign')!).levels['001-the-relay'].journal,
+      () =>
+        JSON.parse(localStorage.getItem('unicodd.campaign.v1')!).levels['001-the-relay'].workspace
+          .journal,
     )
   const journal = await snapshot()
   const count = await entries(page).count()
@@ -265,7 +262,9 @@ test('retains only authorized read snapshots beyond scrollback and drops them on
   await expect(original).toHaveCount(0)
   const savedCommands = () =>
     page.evaluate(
-      () => JSON.parse(localStorage.getItem('unicodd.campaign')!).levels.demo.journal.commands,
+      () =>
+        JSON.parse(localStorage.getItem('unicodd.campaign.v1')!).levels.demo.workspace.journal
+          .commands,
     )
   const journal = await savedCommands()
   await reads.click()

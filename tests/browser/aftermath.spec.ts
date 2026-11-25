@@ -1,3 +1,6 @@
+import { releaseHandoff } from '../campaign-save'
+import { production } from '../scenario-content'
+import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 
@@ -11,25 +14,15 @@ const run = (page: Page) => page.getByRole('button', { name: 'Run', exact: true 
 const scenario = (page: Page) => page.getByRole('combobox', { name: 'Case' })
 
 async function seedReleaseSave(page: Page) {
-  await page.addInitScript(() => {
-    if (localStorage.getItem('unicodd.campaign')) return
-    localStorage.setItem(
-      'unicodd.campaign',
-      JSON.stringify({
-        version: 1,
-        current: '006-the-release',
-        completed: [
-          '001-the-relay',
-          '002-dead-letter',
-          '003-the-index',
-          '004-the-backlog',
-          '005-the-handshake',
-          '006-the-release',
-        ],
-        delivered: ['it-worked', 'thank-you'],
-        read: ['it-worked'],
-      }),
-    )
+  const scenarios = await production.manifest().then(production.campaign)
+  const release = scenarios.find(({ id }) => id === '006-the-release')!
+  await seedCampaign(page, {
+    version: 1,
+    current: release.id,
+    completed: scenarios.slice(0, 6).map(({ id }) => id),
+    delivered: ['it-worked', 'thank-you'],
+    read: ['it-worked'],
+    handoffs: { [release.id]: await releaseHandoff(release.recovery!.dataset) },
   })
 }
 
@@ -40,7 +33,7 @@ for (const [width, height] of [
   test.describe('Aftermath · ' + width + 'px', () => {
     test.use({ viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600 })
 
-    test('investigates and retries every stage from a completed legacy release', async ({
+    test('investigates and retries every stage from a completed release', async ({
       page,
     }, info) => {
       test.setTimeout(60_000)

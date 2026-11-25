@@ -1,3 +1,4 @@
+import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 
@@ -10,24 +11,18 @@ const choice = (page: Page, name: string) => page.getByRole('combobox', { name, 
 const run = (page: Page) => page.getByRole('button', { name: 'Run', exact: true })
 
 async function seedIndexSave(page: Page) {
-  await page.addInitScript(() => {
-    if (localStorage.getItem('unicodd.campaign')) return
-    localStorage.setItem(
-      'unicodd.campaign',
-      JSON.stringify({
-        version: 1,
-        current: '003-the-index',
-        completed: ['001-the-relay', '002-dead-letter', '003-the-index'],
-        delivered: [
-          'favor',
-          'missing-notice',
-          'missing-notice-reply',
-          'spoke-to-her',
-          'we-have-the-records',
-        ],
-        read: ['we-have-the-records'],
-      }),
-    )
+  await seedCampaign(page, {
+    version: 1,
+    current: '003-the-index',
+    completed: ['001-the-relay', '002-dead-letter', '003-the-index'],
+    delivered: [
+      'favor',
+      'missing-notice',
+      'missing-notice-reply',
+      'spoke-to-her',
+      'we-have-the-records',
+    ],
+    read: ['we-have-the-records'],
   })
 }
 
@@ -40,7 +35,7 @@ test('prepares the release independently through the development entry', async (
   await choice(page, 'Identity key').selectOption('registration')
   await run(page).click()
   await expect(last(page)).toContainText('Identity mapping staged.')
-  expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign.v1'))).toBeNull()
 })
 
 test('keeps the Release briefing visible in a short viewport', async ({ page }) => {

@@ -12,7 +12,7 @@ const relay = (page: Page) => page.getByRole('heading', { name: 'The Relay', exa
 
 function preferences(page: Page) {
   return page.evaluate(() => ({
-    campaign: localStorage.getItem('unicodd.campaign'),
+    campaign: localStorage.getItem('unicodd.campaign.v1'),
     onboarding: localStorage.getItem('unicodd.onboarding.v1'),
   }))
 }
@@ -400,7 +400,7 @@ test('preserves the preference through cancelled and confirmed campaign reset', 
   await expect(button(page, 'Open local inbox, 1 unread')).toBeVisible()
   await expect(request(page)).toHaveCount(0)
   expect((await preferences(page)).onboarding).toBe('seen')
-  await page.evaluate(() => localStorage.removeItem('unicodd.campaign'))
+  await page.evaluate(() => localStorage.removeItem('unicodd.campaign.v1'))
   await page.reload()
   await expect(button(page, 'Open local inbox, 1 unread')).toBeVisible()
   expect((await preferences(page)).onboarding).toBe('seen')
@@ -425,12 +425,23 @@ test('rechecks the save at activation and resumes progress from another tab', as
   await expect(request(page)).toHaveCount(1)
 })
 
-test('legacy completion bypasses the opening', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('unicodd.objective.001-the-relay', 'true'))
+test('starts fresh when only the previous campaign format is present', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'unicodd.campaign',
+      JSON.stringify({
+        version: 1,
+        current: '001-the-relay',
+        completed: ['001-the-relay'],
+        delivered: ['favor'],
+        read: ['favor'],
+      }),
+    )
+  })
   await page.goto('/')
-  await expect(button(page, 'Goal: Complete')).toBeVisible()
-  await expect(access(page)).toHaveCount(0)
-  expect((await preferences(page)).onboarding).toBeNull()
+  await expect(access(page)).toBeVisible()
+  await primary(page).click()
+  await expect(button(page, 'Goal: In progress')).toBeVisible()
 })
 
 test('development direct entry leaves both onboarding and campaign storage alone', async ({

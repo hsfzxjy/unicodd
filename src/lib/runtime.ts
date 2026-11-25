@@ -115,6 +115,7 @@ export type Output =
   | Inspection
 
 export interface Session {
+  updatedLevels: string[]
   host?: Host
   identity: Identity
   flags: readonly string[]
@@ -210,6 +211,7 @@ export function createRuntime(
             (flag): flag is string => Boolean(flag),
           ),
       completed: completed || released || Boolean(archiveReport),
+      updatedLevels: campaign.updates,
       deliveredMail: campaign.delivered,
       readMail: campaign.read,
       visitedHosts: campaign.visitedHosts,
@@ -337,13 +339,6 @@ export function createRuntime(
     code === 'engine_unavailable' || code === 'evaluation_failure'
   const welcome = (): Output[] => [
     narrative(scenario.introduction),
-    ...(campaign.staleDossier(scenario.id)
-      ? [
-          message(
-            'A saved dossier review no longer matches the available evidence. Run verification again.',
-          ),
-        ]
-      : []),
     ...(state.host ? [narrative(state.host.welcome)] : []),
     ...welcomeMail(),
     ...(state.host ? [] : hosts()),
@@ -403,12 +398,15 @@ export function createRuntime(
   }
 
   function hosts(): Output[] {
+    const links = hostLinks()
     const destinations = otherDestinations()
+    if (!links.length && state.updatedLevels.includes(scenario.id))
+      destinations.unshift(...destinationLinks([scenario]))
     const output: Output[] = [
       {
         kind: 'listing',
         title: 'Local host directory',
-        links: hostLinks(),
+        links,
         empty: state.host
           ? 'No other reachable hosts in this case.'
           : 'No reachable hosts in this case.',
@@ -709,9 +707,8 @@ export function createRuntime(
       const before = state
       pending = before
       try {
-        const prior = scenario.dossier.prior
         const checked = await engine.runDossier(
-          dossierReview(scenario, stored, prior ? campaign.dossierReceipt(prior) : undefined),
+          dossierReview(scenario, stored, campaign.priorDossier(scenario.id)),
         )
         if (state !== before) return {}
         if (!checked.ok)
@@ -793,9 +790,9 @@ export function createRuntime(
           ],
         }
       case 'scenario':
-        return campaign.selectable(action.id)
-          ? { enter: action.id }
-          : error(`Unknown destination: ${action.id}`)
+        if (!campaign.enter(action.id)) return error(`Unknown destination: ${action.id}`)
+        state = { ...state, updatedLevels: campaign.updates }
+        return { enter: action.id }
       case 'hosts':
         return { output: hosts() }
       case 'mail':
@@ -805,7 +802,14 @@ export function createRuntime(
         if (!host || (host.discover && !state.flags.includes(host.discover)))
           return error(`Unknown host in the local directory: ${action.host}`)
         campaign.visitHost(hostKey(host))
-        state = { ...state, host, identity: host.guest, visitedHosts: campaign.visitedHosts }
+        campaign.acknowledgeUpdate(scenario.id)
+        state = {
+          ...state,
+          host,
+          identity: host.guest,
+          visitedHosts: campaign.visitedHosts,
+          updatedLevels: campaign.updates,
+        }
         return { output: [narrative(host.welcome)] }
       }
       case 'ls':
@@ -895,7 +899,7 @@ export function createRuntime(
                     command: binding.command,
                     args: values,
                     candidate: draft?.candidate,
-                    prior: dossier?.prior ? campaign.dossierReceipt(dossier.prior) : undefined,
+                    prior: campaign.priorDossier(scenario.id),
                   })
                 : await engine.runRecovery({
                     version: 1,
@@ -903,7 +907,7 @@ export function createRuntime(
                     command: binding.command,
                     args: values,
                     context: staged?.context,
-                    prior: recovery?.prior ? campaign.handoff(recovery.prior) : undefined,
+                    prior: campaign.priorHandoff(scenario.id),
                     committed: campaign.handoff(scenario.id),
                     direct: campaign.direct(scenario.id),
                   })

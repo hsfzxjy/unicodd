@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ArrowRight, Check, CircleDashed } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import LevelUpdates from './LevelUpdates.vue'
 import {
   maximumTranscriptFontSize,
   minimumTranscriptFontSize,
 } from '../composables/useTranscriptFontSize'
 import type { CampaignProgress } from '../lib/campaign'
+import type { ScenarioEntry } from '../lib/content'
 import type { CaseProgress, createRuntime, Session } from '../lib/runtime'
 import type { TerminalPanel } from '../lib/workspace'
 
@@ -16,6 +18,7 @@ const props = defineProps<{
   hostStatus?: ReturnType<typeof createRuntime>['hostStatus']
   permissionLabel: string
   objective: string
+  updatedDestinations: readonly ScenarioEntry[]
   goalStatus: string
   caseComplete: boolean
   caseProgress: CaseProgress
@@ -24,7 +27,7 @@ const props = defineProps<{
   campaignProgressLabel: string
   busy: boolean
 }>()
-const emit = defineEmits<{ restart: []; fontSize: [number] }>()
+const emit = defineEmits<{ restart: []; fontSize: [number]; scenario: [string] }>()
 const casesRemaining = computed(
   () => props.campaignProgress.total - props.campaignProgress.completed,
 )
@@ -58,6 +61,7 @@ watch(
     <p v-if="caseComplete && !session.completed" class="panel-note">
       You’ve finished this case. You can still run it again.
     </p>
+    <LevelUpdates :levels="updatedDestinations" :busy="busy" @enter="emit('scenario', $event)" />
   </section>
 
   <section
@@ -126,6 +130,7 @@ watch(
       <span v-if="nextStep.detail" class="panel-note">{{ nextStep.detail }}</span>
     </p>
     <p v-else class="case-next reached">{{ goalStatus }}</p>
+    <LevelUpdates :levels="updatedDestinations" :busy="busy" @enter="emit('scenario', $event)" />
     <ol class="case-steps" role="list" aria-label="Case steps">
       <li
         v-for="({ label, complete }, index) in caseProgress.steps"

@@ -1,7 +1,8 @@
+import { campaignSave } from './campaign-save'
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { afterAll, expect, it } from 'vitest'
-import { campaignKey, createCampaign, type CampaignSnapshot } from '../src/lib/campaign'
+import { campaignKey, createCampaign } from '../src/lib/campaign'
 import { parseCommand, puzzleAction } from '../src/lib/commands'
 import type { Handoff, RecoveryCommand, RecoveryContext, RecoveryReport } from '../src/lib/recovery'
 import { createRuntime } from '../src/lib/runtime'
@@ -301,79 +302,88 @@ function memoryStorage() {
   }
 }
 
-it('migrates completed release saves, restores read gates, and applies each handoff and delivery once', async () => {
+it('resumes completed release saves, restores read gates, and applies each handoff and delivery once', async () => {
   const [all, { release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
   const [releaseScenario, gateway, spool, bridge] = all.slice(5)
-  for (const legacy of [undefined, { ...release, outbox: undefined }]) {
-    const disk = memoryStorage()
-    disk.setItem(
-      campaignKey,
-      JSON.stringify({
-        version: 1,
-        current: releaseScenario.id,
-        completed: all.slice(0, 6).map(({ id }) => id),
-        delivered: ['it-worked'],
-        read: ['it-worked'],
-        handoffs: legacy ? { [releaseScenario.id]: legacy } : undefined,
-      } satisfies CampaignSnapshot),
-    )
-    let campaign = createCampaign(all, disk)
-    expect(campaign.handoff(releaseScenario.id)).toEqual(release)
+  const disk = memoryStorage()
+  disk.setItem(
+    campaignKey,
+    campaignSave(all, {
+      version: 1,
+      current: releaseScenario.id,
+      completed: all.slice(0, 6).map(({ id }) => id),
+      delivered: ['it-worked'],
+      read: ['it-worked'],
+      handoffs: { [releaseScenario.id]: release },
+    }),
+  )
+  let campaign = createCampaign(all, disk)
+  expect(campaign.handoff(releaseScenario.id)).toEqual(release)
+  expect(campaign.completed(releaseScenario.id)).toBe(true)
+  expect(campaign.selectable(gateway.id)).toBe(true)
+  expect(campaign.selectable(spool.id)).toBe(false)
+  expect(
+    campaign.delivered.filter((id) =>
+      ['it-worked', 'thank-you', 'audit-receipts-queued'].includes(id),
+    ),
+  ).toEqual(['it-worked'])
+  expect(
+    errors(await createRuntime(releaseScenario, engine, campaign).dispatch({ type: 'commit' })),
+  ).toEqual([])
+  expect(campaign.handoff(releaseScenario.id)).toEqual(release)
+  for (const [scenario, command, args, path, priorEvidence] of [
+    [gateway, 'dispatch', route, '/reports/gateway.txt', dispatch],
+    [spool, 'deframe', framing, '/reports/ingestion.txt', ingestion],
+    [bridge, 'mirror', reconciliation, '/reports/reconciliation.txt', undefined],
+  ] as const) {
+    expect(campaign.enter(scenario.id)).toBe(true)
+    let runtime = createRuntime(scenario, engine, campaign)
+    const read = parseCommand('cat ' + path)!
+    expect(errors(await runtime.dispatch(read))).not.toEqual([])
+    for (let index = 0; index < 2; index++)
+      expect(errors(await runtime.dispatch(puzzleAction(command, args)))).toEqual([])
+    expect(campaign.completed(scenario.id)).toBe(false)
+    expect(campaign.handoff(scenario.id)).toBeUndefined()
+    const staged = runtime.snapshot()
+    campaign = createCampaign(all, disk)
+    runtime = createRuntime(scenario, engine, campaign, staged)
+    expect(errors(await runtime.dispatch(read))).toEqual([])
+    expect(campaign.completed(scenario.id)).toBe(true)
+    const persisted = campaign.handoff(scenario.id)
+    if (priorEvidence) expect(persisted).toEqual(priorEvidence)
+    const mail = campaign.delivered
+    campaign = createCampaign(all, disk)
+    runtime = createRuntime(scenario, engine, campaign)
+    await runtime.dispatch({ type: 'reset' })
+    expect(runtime.state.completed).toBe(true)
+    expect(errors(await runtime.dispatch(read))).toEqual([])
+    expect(campaign.handoff(scenario.id)).toEqual(persisted)
+    expect(campaign.delivered).toEqual(mail)
     expect(campaign.completed(releaseScenario.id)).toBe(true)
-    expect(campaign.selectable(gateway.id)).toBe(true)
-    expect(campaign.selectable(spool.id)).toBe(false)
-    expect(
-      campaign.delivered.filter((id) =>
-        ['it-worked', 'thank-you', 'audit-receipts-queued'].includes(id),
-      ),
-    ).toEqual(['it-worked'])
-    expect(
-      errors(await createRuntime(releaseScenario, engine, campaign).dispatch({ type: 'commit' })),
-    ).toEqual([])
-    expect(campaign.handoff(releaseScenario.id)).toEqual(release)
-    for (const [scenario, command, args, path, priorEvidence] of [
-      [gateway, 'dispatch', route, '/reports/gateway.txt', dispatch],
-      [spool, 'deframe', framing, '/reports/ingestion.txt', ingestion],
-      [bridge, 'mirror', reconciliation, '/reports/reconciliation.txt', undefined],
-    ] as const) {
-      expect(campaign.enter(scenario.id)).toBe(true)
-      let runtime = createRuntime(scenario, engine, campaign)
-      const read = parseCommand('cat ' + path)!
-      expect(errors(await runtime.dispatch(read))).not.toEqual([])
-      for (let index = 0; index < 2; index++)
-        expect(errors(await runtime.dispatch(puzzleAction(command, args)))).toEqual([])
-      expect(campaign.completed(scenario.id)).toBe(false)
-      expect(campaign.handoff(scenario.id)).toBeUndefined()
-      const staged = runtime.snapshot()
-      campaign = createCampaign(all, disk)
-      runtime = createRuntime(scenario, engine, campaign, staged)
-      expect(errors(await runtime.dispatch(read))).toEqual([])
-      expect(campaign.completed(scenario.id)).toBe(true)
-      const persisted = campaign.handoff(scenario.id)
-      if (priorEvidence) expect(persisted).toEqual(priorEvidence)
-      const mail = campaign.delivered
-      campaign = createCampaign(all, disk)
-      runtime = createRuntime(scenario, engine, campaign)
-      await runtime.dispatch({ type: 'reset' })
-      expect(runtime.state.completed).toBe(true)
-      expect(errors(await runtime.dispatch(read))).toEqual([])
-      expect(campaign.handoff(scenario.id)).toEqual(persisted)
-      expect(campaign.delivered).toEqual(mail)
-      expect(campaign.completed(releaseScenario.id)).toBe(true)
-    }
-    expect(campaign.selectable('010-the-needle')).toBe(true)
-    const committed = extract(campaign.handoff(bridge.id), 'mirror')
-    expect(
-      failed(await evaluate('mirror', ['opaque', 'prefix:new_', '18.0'], ingestion, { committed })),
-    ).toEqual(['stable-handles'])
-    expect(
-      failed(await evaluate('mirror', ['opaque', 'id', '15.1'], ingestion, { committed })),
-    ).toEqual(['stable-index'])
-    expect((await evaluate('mirror', reconciliation, ingestion, { committed })).handoff).toEqual(
-      committed,
-    )
-    expect(campaign.reset()).toBe(all[0].id)
-    expect(campaign.handoff(releaseScenario.id)).toBeUndefined()
-    expect(campaign.selectable(gateway.id)).toBe(false)
   }
+  expect(campaign.selectable('010-the-needle')).toBe(true)
+  const committed = extract(campaign.handoff(bridge.id), 'mirror')
+  expect(
+    failed(await evaluate('mirror', ['opaque', 'prefix:new_', '18.0'], ingestion, { committed })),
+  ).toEqual(['stable-handles'])
+  expect(
+    failed(await evaluate('mirror', ['opaque', 'id', '15.1'], ingestion, { committed })),
+  ).toEqual(['stable-index'])
+  expect((await evaluate('mirror', reconciliation, ingestion, { committed })).handoff).toEqual(
+    committed,
+  )
+  campaign = createCampaign(
+    all.map((scenario) =>
+      scenario.id === releaseScenario.id ? { ...scenario, logicRevision: 2 } : scenario,
+    ),
+    disk,
+  )
+  expect(campaign.updates).toEqual([releaseScenario.id])
+  expect(campaign.handoff(releaseScenario.id)).toBeUndefined()
+  expect(campaign.priorHandoff(gateway.id)).toEqual(release)
+  expect(campaign.completed(gateway.id)).toBe(true)
+  expect(campaign.completed(bridge.id)).toBe(true)
+  expect(campaign.reset()).toBe(all[0].id)
+  expect(campaign.handoff(releaseScenario.id)).toBeUndefined()
+  expect(campaign.selectable(gateway.id)).toBe(false)
 })

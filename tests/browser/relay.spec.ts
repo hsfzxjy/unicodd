@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readProduction } from '../scenario-content'
 import { commandControl } from './command-controls'
 import { routeFixtures } from './content-routes'
 import { skipOpening } from './opening'
@@ -401,14 +402,17 @@ test('shows host and mail alerts and updates read status in existing lists', asy
   await expect(row('document')).toHaveAttribute('data-status', 'Unread')
 })
 
-test('saves level workspaces and drops their command history when a game text changes', async ({
+test('invalidates only the updated level and remembers its sign until entry', async ({
   page,
+  context,
 }, info) => {
+  test.setTimeout(45_000)
   await routeFixtures(page, true)
   await skipOpening(page)
   await page.goto('/')
   const selector = page.getByRole('combobox', { name: 'Case' })
   const log = terminal(page)
+  await log.waitFor({ timeout: 20_000 })
   const readme = log.getByRole('region', { name: 'File /README' })
   const readmeEntry = log.locator('.terminal-entry').filter({
     has: page.locator('.command-line').filter({ hasText: 'cat /README' }),
@@ -466,25 +470,75 @@ test('saves level workspaces and drops their command history when a game text ch
   await expect(contextPanel(page)).toBeVisible()
   await expect(runButton).toBeInViewport({ ratio: 1 })
   const saved = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.campaign')!).levels)
+    page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.campaign.v1')!).levels)
   expect(JSON.stringify(await saved())).not.toContain('MONONYM Message Services')
 
-  await page.route('**/001-the-relay/files/README.txt', async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, body: (await response.text()) + '\nRevision test.\n' })
-  })
-  await page.reload()
-  await expect(alias(page)).toHaveValue(draft)
-  await expect(contextPanel(page)).toContainText('maintenance')
-  await expect(log.locator('.command-echo')).toHaveCount(0)
-  const levels = await saved()
-  expect(levels['001-the-relay'].composer.history).toEqual([])
-  expect(levels.demo.journal).toBeUndefined()
   await selector.selectOption('demo')
-  await expect(session).toHaveAttribute('aria-expanded', 'false')
-  await session.click()
   await expect(contextPanel(page)).toContainText('annex')
-  await expect(log.locator('.command-echo')).toHaveCount(0)
+  await expect(log).toContainText('The annex is available.')
+  const before = await saved()
+  const routeUpdate = (target: Page) =>
+    target.route('**/001-the-relay/files/README.txt', async (route) => {
+      const body = await readProduction('scenarios/001-the-relay/files/README.txt')
+      await route.fulfill({
+        contentType: 'text/plain',
+        body: body.toString() + '\nRevision test.\n',
+      })
+    })
+  await routeUpdate(page)
+  await page.reload()
+  await expect(selector).toHaveValue('demo')
+  await expect(selector.locator('option[value="001-the-relay"]')).toContainText('Update')
+  await expect(contextPanel(page)).toContainText('annex')
+  await expect(log).toContainText('The annex is available.')
+  const levels = await saved()
+  expect(levels['001-the-relay']).toMatchObject({ update: true })
+  expect(levels['001-the-relay'].workspace).toBeUndefined()
+  expect(levels.demo.workspace.runtime).toEqual(before.demo.workspace.runtime)
+  expect(levels.demo.workspace.journal).toEqual(before.demo.workspace.journal)
+  const host = () =>
+    log
+      .locator('.transcript-list-row')
+      .filter({
+        has: page.getByRole('button', { name: 'The Relay', exact: true }),
+      })
+      .last()
+  await page.getByRole('button', { name: 'Open local hosts' }).click()
+  await expect(host()).toHaveAttribute('data-status', 'Update')
+  await page.getByRole('button', { name: /^Goal:/ }).click()
+  await expect(
+    page.locator('#goal-details').getByRole('button', { name: 'The Relay Update' }),
+  ).toBeVisible()
+  await page.screenshot({ path: info.outputPath('update-goal-compact.png') })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByRole('button', { name: /^Progress:/ }).click()
+  const update = page.locator('#progress-details').getByRole('button', { name: 'The Relay Update' })
+  await expect(update).toBeVisible()
+  await page.screenshot({ path: info.outputPath('update-progress-desktop.png') })
+
+  const url = page.url()
+  await page.close()
+  const reopened = await context.newPage()
+  await routeFixtures(reopened, true)
+  await routeUpdate(reopened)
+  await reopened.goto(url)
+  const cases = reopened.getByRole('combobox', { name: 'Case' })
+  await expect(cases).toHaveValue('demo')
+  const pending = reopened
+    .locator('#progress-details')
+    .getByRole('button', { name: 'The Relay Update' })
+  await expect(pending).toBeVisible()
+  await pending.click()
+  await expect(cases).toHaveValue('001-the-relay')
+  await expect(cases.locator('option[value="001-the-relay"]')).toHaveText('The Relay')
+  await expect(alias(reopened)).toHaveCount(0)
+  await expect(terminal(reopened).locator('.command-echo')).toHaveCount(0)
+  await expect(contextPanel(reopened)).toContainText('Local console')
+  await reopened.reload()
+  await expect(cases.locator('option[value="001-the-relay"]')).toHaveText('The Relay')
+  await cases.selectOption('demo')
+  await expect(contextPanel(reopened)).toContainText('annex')
+  await expect(terminal(reopened)).toContainText('The annex is available.')
 })
 
 test('supports history, completion, usage feedback, and IME-safe submission', async ({ page }) => {

@@ -108,8 +108,6 @@ export interface Journal {
 export type TerminalPanel = 'goal' | 'session' | 'progress' | 'ui'
 
 export interface LevelSave {
-  version: 1
-  revision: string
   runtime: RuntimeSnapshot
   composer?: ComposerSave
   journal?: Journal
@@ -144,34 +142,6 @@ export interface JournalFrame {
 }
 
 export const scrollbackLimit = 80
-
-// These catalog revisions clarify case evidence. Their journal actions replay
-// with the same effects on secure and plain-HTTP origins.
-const compatibleContent: Readonly<Record<string, string>> = {
-  e2fc4bfab8fb7fc2cb5479b372d0248f3b55e1225ec37d4231b709a4ee038b29:
-    '5b28d0898ad5e51ad67d9f1cd7823aa87dce7994e20cb7f596f2e03cf24e3d67',
-  'fnv64:28cd55d44a370ea1': 'fnv64:78951a9d6c3c3fd1',
-  '98e4d6b2b9b0a6180001e7c72e2d41297d59aacc443b7aed72ade234e79add84':
-    '5b28d0898ad5e51ad67d9f1cd7823aa87dce7994e20cb7f596f2e03cf24e3d67',
-  'fnv64:b27adbbeb2ede282': 'fnv64:78951a9d6c3c3fd1',
-  b950a5e7fe990a5f7c38a5664f6bb004f9099cc6a63bf86f815288df0894be8b:
-    '5b28d0898ad5e51ad67d9f1cd7823aa87dce7994e20cb7f596f2e03cf24e3d67',
-  'fnv64:d27bc6d284ff2773': 'fnv64:78951a9d6c3c3fd1',
-}
-
-export async function historyRevision(logic: string, content: unknown) {
-  const bytes = new TextEncoder().encode(JSON.stringify(content))
-  if (globalThis.crypto?.subtle) {
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-    const key = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
-    return logic + ':' + (compatibleContent[key] ?? key)
-  }
-  // Web Crypto is unavailable on plain HTTP development origins.
-  let hash = 0xcbf29ce484222325n
-  for (const byte of bytes) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n)
-  const key = 'fnv64:' + hash.toString(16)
-  return logic + ':' + (compatibleContent[key] ?? key)
-}
 
 export async function replayJournal(
   journal: Journal,

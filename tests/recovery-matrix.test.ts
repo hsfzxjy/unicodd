@@ -1,3 +1,4 @@
+import { campaignSave } from './campaign-save'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { afterAll, expect, it } from 'vitest'
 import { campaignKey, createCampaign } from '../src/lib/campaign'
@@ -151,7 +152,7 @@ it('rejects malformed UTF-16 at the recovery bridge before encoding', async () =
   ).toMatchObject({ ok: false, error: { code: 'invalid_input', path: 'args.2', offset: 2 } })
 })
 
-it('continues a pre-Recovery save and persists evidence through the atomic release', async () => {
+it('continues a saved campaign and persists evidence through the atomic release', async () => {
   const all = await scenarios
   const [relay, dead, index, backlog, handshake, release] = all
   const values = new Map<string, string>()
@@ -162,7 +163,7 @@ it('continues a pre-Recovery save and persists evidence through the atomic relea
   }
   disk.setItem(
     campaignKey,
-    JSON.stringify({
+    campaignSave(all, {
       version: 1,
       current: index.id,
       completed: [relay.id, dead.id, index.id],

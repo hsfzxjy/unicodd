@@ -6,7 +6,7 @@ import type { Action, Output, Session } from '../lib/runtime'
 defineProps<{
   row: Extract<Output, { kind: 'listing' }>
   closeout?: 'mail' | 'case'
-  activity: Pick<Session, 'visitedHosts' | 'readMail' | 'readResources'>
+  activity: Pick<Session, 'updatedLevels' | 'visitedHosts' | 'readMail' | 'readResources'>
   prompt: string
   connected: boolean
   busy: boolean

@@ -19,7 +19,10 @@ const props = defineProps<{
   omitRow?: Output
   outputId: string
   collapsed: boolean
-  activity: Pick<Session, 'visitedHosts' | 'deliveredMail' | 'readMail' | 'readResources'>
+  activity: Pick<
+    Session,
+    'updatedLevels' | 'visitedHosts' | 'deliveredMail' | 'readMail' | 'readResources'
+  >
   prompt: string
   connected: boolean
   busy: boolean

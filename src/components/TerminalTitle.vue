@@ -22,6 +22,7 @@ const props = defineProps<{
   scenarioId: string
   scenarioTitle: string
   destinations: ScenarioEntry[]
+  updatedLevels: readonly string[]
   debugSelector?: { label: string; optionSuffix: string }
   session: Session
   hostStatus?: ReturnType<typeof createRuntime>['hostStatus']
@@ -120,7 +121,11 @@ watch(titleStatus, (current, previous) => {
       @change="emit('scenario', ($event.target as HTMLSelectElement).value)"
     >
       <option v-for="entry in destinations" :key="entry.id" :value="entry.id">
-        {{ entry.label + (debugSelector?.optionSuffix ?? '') }}
+        {{
+          entry.label +
+          (updatedLevels.includes(entry.id) ? ' · Update' : '') +
+          (debugSelector?.optionSuffix ?? '')
+        }}
       </option>
     </select>
     <div class="title-actions">

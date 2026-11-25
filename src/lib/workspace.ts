@@ -105,7 +105,7 @@ export interface Journal {
   commands: CommandRecord[]
 }
 
-export type TerminalPanel = 'goal' | 'session' | 'progress'
+export type TerminalPanel = 'goal' | 'session' | 'progress' | 'ui'
 
 export interface LevelSave {
   version: 1

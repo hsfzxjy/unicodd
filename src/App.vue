@@ -5,6 +5,7 @@ import Terminal from './components/Terminal.vue'
 import TerminalSession from './components/TerminalSession.vue'
 import TerminalTitle from './components/TerminalTitle.vue'
 import type { TerminalEntryView } from './composables/terminal-presentation'
+import { useTranscriptFontSize } from './composables/useTranscriptFontSize'
 import { useVisibleViewport } from './composables/useVisibleViewport'
 import logicRevision, { previousRevision } from 'virtual:unicodd-logic-revision'
 import { campaignKey, createCampaign, type DirectEntry } from './lib/campaign'
@@ -76,6 +77,7 @@ let storage: Storage | undefined
 let readOpeningRequest = false
 const busy = ref(false)
 const openPanel = ref<TerminalPanel>()
+const { fontSize: transcriptFontSize, setFontSize: setTranscriptFontSize } = useTranscriptFontSize()
 const application = ref<HTMLElement>()
 const shortViewport = useVisibleViewport(application)
 const terminal = ref<InstanceType<typeof Terminal>>()
@@ -295,7 +297,7 @@ watch([scenarioId, attempt], async ([id]) => {
   const savedPanel = saved?.sessionPanel
   openPanel.value =
     saved?.sessionExpanded === true
-      ? savedPanel === 'goal' || savedPanel === 'progress'
+      ? savedPanel === 'goal' || savedPanel === 'progress' || savedPanel === 'ui'
         ? savedPanel
         : 'session'
       : undefined
@@ -545,6 +547,7 @@ async function dispatch(action: Action, command?: string) {
         :connected="Boolean(session.host)"
         :short-viewport="shortViewport"
         :panel-open="Boolean(openPanel)"
+        :transcript-font-size="transcriptFontSize"
         :shortcuts="shortcuts"
         :suggestions="suggestions"
         :busy="busy"
@@ -557,7 +560,7 @@ async function dispatch(action: Action, command?: string) {
         @change="scheduleSave"
         @dismiss-panel="openPanel = undefined"
       >
-        <template #title="{ openTitleList }">
+        <template #title="{ openTitleList, fontSize }">
           <header class="terminal-header" @keydown.esc="closePanelWithEscape">
             <TerminalTitle
               :scenario-id="scenarioId"
@@ -585,6 +588,7 @@ async function dispatch(action: Action, command?: string) {
             />
             <TerminalSession
               :open-panel="openPanel"
+              :font-size="fontSize"
               :session="session"
               :host-status="hostStatus"
               :permission-label="permissionLabel"
@@ -597,6 +601,7 @@ async function dispatch(action: Action, command?: string) {
               :campaign-progress-label="campaignProgressLabel"
               :busy="busy"
               @restart="dispatch({ type: 'reset' })"
+              @font-size="setTranscriptFontSize"
             />
           </header>
         </template>

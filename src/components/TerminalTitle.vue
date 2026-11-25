@@ -8,6 +8,7 @@ import {
   MailOpen,
   Monitor,
   Server,
+  SlidersHorizontal,
   Target,
   Terminal as TerminalIcon,
 } from '@lucide/vue'
@@ -76,6 +77,14 @@ const titleStatus = computed(() => {
       ].join('\n'),
       icon: props.campaignFinished ? Flag : ListChecks,
       reached: props.campaignFinished,
+    },
+    {
+      key: 'ui',
+      label: 'UI',
+      name: 'UI',
+      detail: 'UI settings',
+      icon: SlidersHorizontal,
+      reached: false,
     },
   ] as const
 })

@@ -392,7 +392,7 @@ function helpCommand(name: CommandName, referenceConnected: boolean) {
 .arrival {
   margin-block-end: var(--space-1);
   color: var(--muted);
-  font: 12px/1.35 var(--sans);
+  font: calc(12px + var(--transcript-font-adjustment))/1.35 var(--sans);
 }
 .arrival-host {
   color: var(--text);
@@ -406,7 +406,7 @@ function helpCommand(name: CommandName, referenceConnected: boolean) {
   max-inline-size: 76ch;
 }
 .terminal-line.report-lead {
-  font: 550 14px/1.45 var(--sans);
+  font: 550 var(--transcript-prose-size)/1.45 var(--sans);
   margin-block-end: 4px;
 }
 .terminal-line + .terminal-line {
@@ -457,7 +457,7 @@ function helpCommand(name: CommandName, referenceConnected: boolean) {
 }
 @media (max-width: 600px) {
   .command-line .prompt-host {
-    font-size: 12px;
+    font-size: calc(12px + var(--transcript-font-adjustment));
   }
 }
 @media (max-width: 600px) {

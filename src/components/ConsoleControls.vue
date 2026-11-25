@@ -28,7 +28,7 @@
 .console-controls {
   max-inline-size: 76ch;
   font-family: var(--sans);
-  font-size: 1rem;
+  font-size: calc(1rem + var(--transcript-font-adjustment, 0px));
   color: var(--text);
 }
 .console-controls summary {

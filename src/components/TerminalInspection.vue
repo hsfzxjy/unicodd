@@ -289,7 +289,7 @@ details[open] > summary .disclosure-icon {
   overflow-wrap: anywhere;
 }
 .inspection-identity > .inspection-point bdi {
-  font-size: 20px;
+  font-size: calc(20px + var(--transcript-font-adjustment));
   line-height: 1.2;
 }
 .inspection-point code {
@@ -336,7 +336,7 @@ details[open] > summary .disclosure-icon {
 }
 .normalization-change {
   color: var(--evidence);
-  font: 650 12px/1.25 var(--sans);
+  font: 650 calc(12px + var(--transcript-font-adjustment))/1.25 var(--sans);
 }
 @media (forced-colors: active) {
   .changed-sequence {
@@ -356,7 +356,7 @@ details[open] > summary .disclosure-icon {
     margin: 0;
   }
   .inspection :is(.inspection-metadata, .inspection-encoding) {
-    font-size: var(--compact-meta);
+    font-size: var(--transcript-meta-size);
   }
   .inspection :is(.inspection-metadata, .inspection-encoding) {
     margin: 0;
@@ -388,7 +388,7 @@ details[open] > summary .disclosure-icon {
     gap: var(--compact-tight);
   }
   .inspection-point bdi {
-    font-size: 15px;
+    font-size: calc(15px + var(--transcript-font-adjustment));
   }
   .inspection-form-repeat {
     display: none;
@@ -397,7 +397,7 @@ details[open] > summary .disclosure-icon {
     display: grid;
     align-content: center;
     min-height: var(--control-height);
-    font-size: var(--compact-meta);
+    font-size: var(--transcript-meta-size);
     line-height: 1.15;
   }
   .inspection-form-equivalent {
@@ -426,7 +426,7 @@ details[open] > summary .disclosure-icon {
   .inspection-form .inspection-point {
     padding-inline: var(--compact-tight);
     gap: var(--compact-tight);
-    font-size: 12px;
+    font-size: calc(12px + var(--transcript-font-adjustment));
   }
   .inspection-form dd > button {
     grid-column: 2;

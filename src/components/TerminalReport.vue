@@ -183,7 +183,8 @@ function usePayload(text: string) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 6px;
   color: var(--evidence);
-  font: 12px/16px var(--mono);
+  font: calc(12px + var(--transcript-font-adjustment)) /
+    calc(16px + var(--transcript-font-adjustment)) var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .source-coordinate,

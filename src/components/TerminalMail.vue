@@ -52,7 +52,7 @@ defineProps<{ path?: string; messages: MailMessage[] }>()
   color: #c6bdae;
 }
 .mail-headers {
-  font: 12px/1.35 var(--mono);
+  font: calc(12px + var(--transcript-font-adjustment))/1.35 var(--mono);
   display: grid;
   grid-template-columns: 8ch minmax(0, 1fr);
   margin-block: var(--space-1);
@@ -66,7 +66,7 @@ defineProps<{ path?: string; messages: MailMessage[] }>()
   margin: 0;
 }
 .mail-subject {
-  font: 400 20px/1.2 var(--record-display);
+  font: 400 calc(20px + var(--transcript-font-adjustment))/1.2 var(--record-display);
 }
 .terminal-mail pre {
   max-width: 72ch;
@@ -86,7 +86,7 @@ defineProps<{ path?: string; messages: MailMessage[] }>()
     padding: var(--space-1) var(--mail-inset, var(--space-2)) 6px;
   }
   .mail-subject {
-    font-size: 18px;
+    font-size: calc(18px + var(--transcript-font-adjustment));
   }
   .mail-headers {
     grid-template-columns: 7ch minmax(0, 1fr);

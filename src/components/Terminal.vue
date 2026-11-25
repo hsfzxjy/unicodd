@@ -22,6 +22,7 @@ const props = defineProps<{
   connected: boolean
   shortViewport: boolean
   panelOpen: boolean
+  transcriptFontSize?: number
   shortcuts: Link[]
   suggestions: string[]
   busy: boolean
@@ -42,6 +43,8 @@ const composer = ref<InstanceType<typeof CommandComposer>>()
 const readsControls = ref<InstanceType<typeof TerminalReads>>()
 const compactLayout = window.matchMedia('(max-width: 830px)')
 const compact = ref(compactLayout.matches)
+const defaultFontSize = computed(() => (compact.value ? 13 : 14))
+const fontSize = computed(() => props.transcriptFontSize ?? defaultFontSize.value)
 const updateCompact = () => (compact.value = compactLayout.matches)
 const opening = computed(() => {
   const [welcome, read] = props.transcript
@@ -96,6 +99,7 @@ const {
 } = useTerminalTranscript({
   entries: () => props.transcript,
   live: () => props.live,
+  fontSize: () => fontSize.value,
   scroll,
   frame,
   closeReads: () => readsControls.value?.close(),
@@ -290,7 +294,7 @@ defineExpose({
 
 <template>
   <section ref="frame" class="terminal-frame" aria-label="Terminal">
-    <slot name="title" v-bind="{ openTitleList }" />
+    <slot name="title" v-bind="{ openTitleList, fontSize }" />
     <p class="milestone-announcement" role="status" dir="auto">{{ collapsedAnnouncement }}</p>
     <p :id="unreadId" class="unread-announcement" role="status">
       {{
@@ -302,6 +306,10 @@ defineExpose({
     <div
       ref="scroll"
       class="transcript"
+      :style="{
+        '--transcript-font-size': `${fontSize}px`,
+        '--transcript-font-adjustment': `${fontSize - defaultFontSize}px`,
+      }"
       role="log"
       :aria-live="live ? 'polite' : 'off'"
       aria-relevant="additions"
@@ -505,7 +513,7 @@ defineExpose({
   text-underline-offset: 3px;
 }
 :where(.terminal-frame) :deep(.transcript-prose) {
-  font: 14px/1.5 var(--sans);
+  font: var(--transcript-prose-size)/1.5 var(--sans);
 }
 :where(.terminal-frame) :deep(.transcript-label),
 :where(.terminal-frame) :deep(.transcript-detail) {
@@ -516,7 +524,7 @@ defineExpose({
   font-weight: 650;
 }
 :where(.terminal-frame) :deep(.transcript-detail) {
-  font-size: 12px;
+  font-size: calc(12px + var(--transcript-font-adjustment));
 }
 :where(.terminal-frame) :deep(.transcript-list) {
   display: grid;
@@ -536,12 +544,14 @@ defineExpose({
   box-shadow: inset 0 1px var(--line);
 }
 .transcript {
+  --transcript-prose-size: calc(14px + var(--transcript-font-adjustment));
+  --transcript-meta-size: calc(12px + var(--transcript-font-adjustment));
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: auto;
   scroll-padding-block: 6px;
   padding: var(--space-2) var(--space-3) var(--space-3);
-  font: 14px/1.52 var(--mono);
+  font: var(--transcript-font-size)/1.52 var(--mono);
   overflow-wrap: anywhere;
 }
 .transcript::after {
@@ -670,9 +680,8 @@ defineExpose({
     --compact-leading: 1.25;
   }
   .transcript {
-    --transcript-meta-size: var(--compact-meta);
+    --transcript-meta-size: calc(var(--compact-meta) + var(--transcript-font-adjustment));
     padding: var(--space-2);
-    font-size: var(--compact-text);
     line-height: 1.46;
   }
   .terminal-controls {

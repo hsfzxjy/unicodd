@@ -813,6 +813,7 @@ for (const [width, height] of [
         goalToggle,
         sessionToggle,
         progressToggle,
+        frame.getByRole('button', { name: 'UI', exact: true }),
         frame.getByRole('button', { name: /^Open local hosts/ }),
         frame.getByRole('button', { name: /^Open local inbox/ }),
       ]
@@ -821,9 +822,12 @@ for (const [width, height] of [
         await expect(control).toBeInViewport({ ratio: 1 })
         expect(boxes[index]!.y).toBe(boxes[0]!.y)
         if (index) expect(boxes[index]!.x).toBeGreaterThan(boxes[index - 1]!.x)
-        const label = control.getByText(['Goal', 'Session', 'Progress', 'Hosts', 'Mail'][index], {
-          exact: true,
-        })
+        const label = control.getByText(
+          ['Goal', 'Session', 'Progress', 'UI', 'Hosts', 'Mail'][index],
+          {
+            exact: true,
+          },
+        )
         if (width >= 720) await expect(label).toBeVisible()
         else await expect(label).toBeHidden()
       }

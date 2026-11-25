@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { ArrowRight, Check, CircleDashed } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import {
+  maximumTranscriptFontSize,
+  minimumTranscriptFontSize,
+} from '../composables/useTranscriptFontSize'
 import type { CampaignProgress } from '../lib/campaign'
 import type { CaseProgress, createRuntime, Session } from '../lib/runtime'
 import type { TerminalPanel } from '../lib/workspace'
 
 const props = defineProps<{
   openPanel?: TerminalPanel
+  fontSize: number
   session: Session
   hostStatus?: ReturnType<typeof createRuntime>['hostStatus']
   permissionLabel: string
@@ -19,7 +24,7 @@ const props = defineProps<{
   campaignProgressLabel: string
   busy: boolean
 }>()
-const emit = defineEmits<{ restart: [] }>()
+const emit = defineEmits<{ restart: []; fontSize: [number] }>()
 const casesRemaining = computed(
   () => props.campaignProgress.total - props.campaignProgress.completed,
 )
@@ -176,6 +181,39 @@ watch(
       </dl>
     </details>
   </section>
+
+  <section
+    :hidden="openPanel !== 'ui'"
+    id="ui-details"
+    class="title-panel"
+    aria-label="UI"
+    tabindex="0"
+  >
+    <div class="font-size-setting" role="group" aria-labelledby="font-size-label">
+      <span id="font-size-label">Font size</span>
+      <div class="font-size-stepper">
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Decrease font size"
+          :aria-disabled="fontSize === minimumTranscriptFontSize || undefined"
+          @click="emit('fontSize', fontSize - 1)"
+        >
+          -
+        </button>
+        <output aria-atomic="true">{{ fontSize }} px</output>
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Increase font size"
+          :aria-disabled="fontSize === maximumTranscriptFontSize || undefined"
+          @click="emit('fontSize', fontSize + 1)"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
@@ -196,6 +234,28 @@ watch(
 }
 .title-panel:focus-visible {
   outline-offset: -3px;
+}
+.font-size-setting,
+.font-size-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.font-size-setting {
+  justify-content: space-between;
+}
+.font-size-stepper button {
+  background: var(--surface);
+  font: 650 16px/1 var(--mono);
+}
+.font-size-stepper button:hover:not([aria-disabled='true']) {
+  background: var(--inset);
+}
+.font-size-stepper output {
+  min-inline-size: 5ch;
+  font: 13px/1.4 var(--mono);
+  text-align: center;
+  white-space: nowrap;
 }
 .panel-heading {
   display: flex;
@@ -435,6 +495,9 @@ watch(
     width: 480px;
     margin: 0;
     box-shadow: 0 4px 12px rgb(0 0 0 / 45%);
+  }
+  #ui-details {
+    width: 240px;
   }
 }
 </style>

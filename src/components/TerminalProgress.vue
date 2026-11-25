@@ -51,7 +51,7 @@ watch(
   gap: var(--space-1);
   align-items: center;
   color: var(--progress-ink);
-  font: 700 14px/1.4 var(--sans);
+  font: 700 var(--transcript-prose-size)/1.4 var(--sans);
 }
 .progress-band p {
   max-inline-size: 76ch;
@@ -69,7 +69,7 @@ watch(
   margin-block-end: var(--space-1);
 }
 .progress-band[data-scope='scenario'] h3 {
-  font-size: 17px;
+  font-size: calc(17px + var(--transcript-font-adjustment));
   line-height: 1.3;
 }
 @media (max-width: 830px) {

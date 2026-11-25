@@ -29,6 +29,7 @@ export function sameResult(a: TranscriptResult | undefined, b: TranscriptResult)
 export function useTerminalTranscript({
   entries,
   live,
+  fontSize,
   scroll,
   frame,
   closeReads,
@@ -36,6 +37,7 @@ export function useTerminalTranscript({
 }: {
   entries: () => Entry[]
   live: () => boolean
+  fontSize: () => number
   scroll: Ref<HTMLDivElement | undefined>
   frame: Ref<HTMLElement | undefined>
   closeReads: () => void
@@ -225,13 +227,15 @@ export function useTerminalTranscript({
   }
 
   let resizeFrame = 0
+  function refreshScroll() {
+    if (following.value && !atOpening()) scrollToEnd()
+    trackScroll()
+  }
   const transcriptResize = new ResizeObserver(() => {
     cancelAnimationFrame(resizeFrame)
-    resizeFrame = requestAnimationFrame(() => {
-      if (following.value && !atOpening()) scrollToEnd()
-      trackScroll()
-    })
+    resizeFrame = requestAnimationFrame(refreshScroll)
   })
+  watch(fontSize, refreshScroll, { flush: 'post' })
   onMounted(() => {
     document.addEventListener('selectionchange', readResourceSelection)
     if (scroll.value) transcriptResize.observe(scroll.value)

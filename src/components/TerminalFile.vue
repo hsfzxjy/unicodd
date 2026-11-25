@@ -95,7 +95,7 @@ const lines = computed(() =>
 }
 .terminal-file[data-format='log'] pre {
   max-width: 106ch;
-  font-size: 13px;
+  font-size: calc(13px + var(--transcript-font-adjustment));
   line-height: 1.45;
 }
 .terminal-file[data-format='evidence'] {
@@ -119,7 +119,7 @@ const lines = computed(() =>
   margin: 0;
   text-decoration: none;
   border-bottom-color: var(--control);
-  font-size: 16px;
+  font-size: calc(16px + var(--transcript-font-adjustment));
 }
 .terminal-file .notation-link {
   min-height: 0;

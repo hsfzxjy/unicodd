@@ -6,7 +6,7 @@
       "to": "Nia / Messaging",
       "subject": "Envelope field on a manual route",
       "date": "2026-08-21",
-      "body": "I left the address card under /samples. The envelope has its own gateway. It rejects the canonical alias up front, and the transport slot is six UTF-8 bytes. Lookup still takes compatible forms from the old route sheets.\n\nIf the resolved header and envelope disagree, the body stays held."
+      "body": "The envelope has a six-byte UTF-8 transport slot. Its gateway observes the canonical alias, and the directory uses compatibility resolution for spellings from the old route sheets. I put the stage definitions and the old address card in /tools/router-replay.txt.\n\nOur acceptance run sampled each counter separately. A capacity failure never stops the offline runner."
     }
   ]
 }

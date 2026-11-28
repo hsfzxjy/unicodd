@@ -1,3 +1,4 @@
+import { noticeCase, noticeFixture } from './notice-fixture'
 import { campaignSave } from './campaign-save'
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -71,7 +72,11 @@ async function evaluate(
 }
 
 const lineage = (async () => {
-  const recovery = await brokerHandoffs()
+  const { proofs } = await noticeFixture()
+  const recovery: Record<string, Handoff> = {
+    ...(await brokerHandoffs()),
+    [noticeCase]: proofs[0].handoff,
+  }
   const approvals = recovery['005-the-handshake']
   const plan = await evaluate('prepare', ['registration', 'preserve'], approvals)
   const preview = await evaluate('preview', ['grapheme', '4', 'isolate', 'escape'], undefined, {
@@ -343,7 +348,7 @@ it('resumes completed release saves, restores read gates, and applies each hando
   const disk = memoryStorage()
   disk.setItem(
     campaignKey,
-    campaignSave(all, {
+    await campaignSave(all, {
       version: 1,
       current: releaseScenario.id,
       completed: all.slice(0, 6).map(({ id }) => id),

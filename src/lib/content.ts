@@ -425,6 +425,11 @@ export function createContentLoader(
       const inboxIds = inbox?.messages.map(({ id }) => id) ?? []
       const milestoneIds: Field[] = []
       const canonical = recovery?.dataset.kind === undefined ? recovery?.dataset : undefined
+      const notice = recovery?.dataset.kind === 'notice-replay' ? recovery.dataset : undefined
+      const reviewRole = (access?: Guard) =>
+        access?.roles?.length === 1 &&
+        access.roles[0] === 'incident-reviewer' &&
+        !access.priorHandoff
       const brokerExercise =
         canonical?.exercise?.kind === 'broker-claims' ? canonical.exercise : undefined
       const frameExercise =
@@ -469,6 +474,7 @@ export function createContentLoader(
             'message',
             'resource',
             'milestone',
+            'command',
           )('type').value
           switch (type) {
             case 'session': {
@@ -493,6 +499,15 @@ export function createContentLoader(
               return { type, text: item.object('type', 'text')('text').text() }
             case 'resourceLink':
               return { type, resource: item.object('type', 'resource')('resource').id() }
+            case 'operationLink': {
+              const command = item
+                .object(
+                  'type',
+                  'command',
+                )('command')
+                .ref(Object.keys(recoveryArity) as RecoveryCommand[], 'dataset command')
+              return { type, command }
+            }
             case 'deliverMail':
               return {
                 type,
@@ -526,6 +541,11 @@ export function createContentLoader(
           'dataset command',
         )
         const access = get('access').optional(guard)
+        const noticeCommand = command === 'route-trial' || command === 'restore-notice'
+        if (notice && !noticeCommand)
+          get('command').fail('Only router replay commands use the notice fixture.')
+        if (noticeCommand && (!notice || !reviewRole(access) || access?.flag))
+          get('access').fail('Router replay commands require the scoped reviewer role.')
         if (command === 'lookup' || command === 'fetch-consent' || command === 'bind-consents') {
           if (!brokerExercise || !access?.roles?.length || access.priorHandoff !== 'appeals')
             get('access').fail('Broker commands require a role and the appeals handoff.')
@@ -558,6 +578,18 @@ export function createContentLoader(
         const args = fields.map(({ initial }) => initial)
         const arity = isDossierCommand(command) ? dossierArity[command] : recoveryArity[command]
         if (fields.length !== arity) get('fields').fail('Match the command argument count.')
+        if (
+          noticeCommand &&
+          (fields.some(({ kind }) => kind !== 'text') ||
+            (command === 'route-trial' ? args.join('/') !== 'header//all' : args.join('/') !== '/'))
+        )
+          get('fields').fail('Use text fields with blank orders and the documented trial defaults.')
+        const validationArgs =
+          command === 'route-trial'
+            ? ['header', 'lookup,hold,strip', 'all']
+            : command === 'restore-notice'
+              ? ['lookup,hold,strip', 'resolve,guard,size']
+              : args
         const baseline = isDossierCommand(command)
           ? await engine.runDossier({
               version: 1,
@@ -570,11 +602,16 @@ export function createContentLoader(
               version: 1,
               dataset: recovery?.dataset ?? field.fail('Declare a recovery dataset.'),
               command,
-              args,
+              args: validationArgs,
               direct: true,
             })
         if (!baseline.ok) engineFailure(file, baseline.error)
         const checks = baseline.value.declaredChecks
+        const success = effects(get('success'))
+        const invalidates =
+          get('invalidates').optional((item) => item.list((flag) => flag.ref(flags, 'flag'))) ?? []
+        if (command === 'route-trial' && (success.length || invalidates.length))
+          field.fail('Router trials cannot change the review workspace.')
         return {
           command,
           label: get('label').text(),
@@ -582,12 +619,10 @@ export function createContentLoader(
           submitLabel: get('submitLabel').text(),
           fields,
           access,
-          success: effects(get('success')),
+          success,
           failure: get('failure').text(),
           quick: get('quick').optional((item) => item.bool()) ?? false,
-          invalidates:
-            get('invalidates').optional((item) => item.list((flag) => flag.ref(flags, 'flag'))) ??
-            [],
+          invalidates,
           rejected:
             get('rejected').optional((item) =>
               item.list((field) => {
@@ -876,6 +911,8 @@ export function createContentLoader(
         ]) {
           if (effect.type === 'resourceLink' && !resources.some(({ id }) => id === effect.resource))
             get('resources').fail(`Unknown linked resource "${effect.resource}" on host "${id}".`)
+          if (effect.type === 'operationLink' && !recoveryCommands.has(effect.command))
+            get('recovery').fail(`Unknown linked operation "${effect.command}" on host "${id}".`)
         }
         const status =
           get('status').optional((item) =>
@@ -921,6 +958,7 @@ export function createContentLoader(
         'read',
         'action',
         'handoff',
+        'reopenFiled',
         'dossier',
         'message',
         'completionBand',
@@ -931,6 +969,13 @@ export function createContentLoader(
       const handoff = objective('handoff').optional((item) =>
         item.ref(Object.keys(handoffStages) as HandoffStage[], 'report handoff'),
       )
+      const reopenFiled = objective('reopenFiled').optional((item) => item.bool())
+      if (
+        notice
+          ? handoff !== 'notice' || reopenFiled !== true
+          : handoff === 'notice' || reopenFiled !== undefined
+      )
+        objective('reopenFiled').fail('Only the scoped notice read can reopen a filed copy.')
       if (brokerExercise && handoff !== 'approvals')
         objective('handoff').fail('A broker exercise requires an approvals report.')
       if (frameExercise && handoff !== 'ingestion')
@@ -974,7 +1019,7 @@ export function createContentLoader(
         const resource = host?.resources.find(({ id }) => id === read)
         const gate = resource?.access?.flag
         const operation = host?.recovery?.find(({ command }) => command === handoffStages[handoff])
-        const scoped = handoff === 'appeals' || handoff === 'approvals'
+        const scoped = handoff === 'appeals' || handoff === 'approvals' || handoff === 'notice'
         if (
           !recovery ||
           (!scoped && !recovery.archive) ||
@@ -992,6 +1037,68 @@ export function createContentLoader(
           objective('handoff').fail(
             'Expected a read gate opened by the matching handoff operation.',
           )
+        if (notice && handoff === 'notice') {
+          const { scope, samples } = notice
+          const metadata = host?.resources.find(({ path }) => path === `/spool/${scope.notice}.msg`)
+          const retained = host?.resources.find(({ path }) => path === '/spool/retained-tests.txt')
+          const lines = (item?: Resource) =>
+            item?.type === 'file' ? item.text.split(/\r?\n/u) : []
+          const message =
+            resource?.type === 'mail' && resource.messages.length === 1
+              ? resource.messages[0]
+              : undefined
+          const bindings = [
+            `Incident: ${scope.incident}`,
+            `Notice: ${scope.notice}`,
+            `Scope: ${scope.id}`,
+            `Original registration: ${scope.sender}`,
+            `Destination registration: ${scope.recipient}`,
+            `Writer: ${scope.writer}`,
+            `Retained run: ${scope.retainedRun}`,
+            `Escrow resource: ${scope.escrowResource}`,
+          ]
+          if (
+            entry.initiallyDiscovered ||
+            host?.id !== scope.host ||
+            host.guest.role !== 'incident-reviewer' ||
+            get('initialHost').value !== scope.host ||
+            identity(get('local')).role !== 'guest' ||
+            read !== scope.escrowResource ||
+            resource?.path !== `/delivered/${scope.notice}.msg` ||
+            !reviewRole(resource.access) ||
+            resource.access?.flag !== 'released' ||
+            hosts.length !== 1 ||
+            host.operations.length ||
+            host.recovery?.length !== 2 ||
+            !operation?.success.some(
+              (effect) => effect.type === 'resourceLink' && effect.resource === read,
+            ) ||
+            !message ||
+            message.id !== `message-${scope.notice}` ||
+            message.from !== `Registration ${scope.sender}` ||
+            message.to !== `Registration ${scope.recipient}` ||
+            !bindings.every((line) => lines(metadata).includes(line)) ||
+            !bindings.slice(0, 5).every((line) => message.body.split('\n').includes(line))
+          )
+            objective('handoff').fail(
+              'The reviewer, escrow body and queue record must match the exact notice scope.',
+            )
+          if (
+            !lines(retained).includes(`Retained run: ${scope.retainedRun}`) ||
+            !samples.every(({ id, input, retained: observations }) => {
+              const row = lines(retained).find((line) => line.startsWith(`${id} · `))
+              const values = Object.entries(observations).map(([stage, value]) =>
+                stage === 'size'
+                  ? `size ${value} UTF-8 bytes · ${Number(value) <= 6 ? 'within capacity' : 'over capacity'}`
+                  : typeof value === 'boolean'
+                    ? `${stage} ${value ? 'present' : 'clear'}`
+                    : `${stage} ${value}`,
+              )
+              return row === [id, input, ...values].join(' · ')
+            })
+          )
+            objective('handoff').fail('The retained sample export differs from the replay fixture.')
+        }
         if (handoff === 'approvals' && brokerExercise && canonical) {
           const slips = host?.resources.find(({ path }) => path === '/broker/channels.txt')
           const rows =
@@ -1113,7 +1220,9 @@ export function createContentLoader(
         outputTiming,
         objective: {
           text: objective('text').text(),
-          ...(read ? { read, handoff, dossier: stage } : { action: action! }),
+          ...(read
+            ? { read, handoff, dossier: stage, ...(reopenFiled && { reopenFiled: true as const }) }
+            : { action: action! }),
           message: objective('message').text(),
           completionBand: objective('completionBand').optional((item) => item.bool()),
           progress,
@@ -1131,6 +1240,24 @@ export function createContentLoader(
       const messages = new Set<string>()
       for (const [index, scenario] of scenarios.entries()) {
         const file = entries[index].scenario
+        if (scenario.recovery?.dataset.kind === 'notice-replay') {
+          const relay = scenarios.slice(0, index).find(({ id }) => id === '001-the-relay')
+          const trigger = relay?.hosts
+            .flatMap(({ resources }) => resources)
+            .find(({ id }) => id === relay.objective.read)
+          if (
+            !relay?.available ||
+            !trigger?.access?.roles?.length ||
+            !relay.objective.onComplete.some(
+              (effect) => effect.type === 'discover' && effect.scenario === scenario.id,
+            )
+          )
+            invalid(
+              file,
+              'recovery.dataset',
+              'The notice scope requires discovery through the protected Relay incident read.',
+            )
+        }
         if (scenario.dossier) {
           const stage = scenario.objective.dossier
           const prior = scenario.dossier.prior
@@ -1195,7 +1322,8 @@ export function createContentLoader(
           )
             invalid(file, 'recovery.prior', `The predecessor must produce a ${needed} handoff.`)
         } else if (
-          (scenario.objective.handoff && scenario.objective.handoff !== 'appeals') ||
+          (scenario.objective.handoff &&
+            !['appeals', 'notice'].includes(scenario.objective.handoff)) ||
           scenario.hosts.some((host) =>
             host.recovery?.some(
               ({ command }) => command === 'bind-consents' || command === 'prepare',

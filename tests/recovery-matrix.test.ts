@@ -175,7 +175,7 @@ it('continues a saved campaign and persists evidence through the atomic release'
   }
   disk.setItem(
     campaignKey,
-    campaignSave(all, {
+    await campaignSave(all, {
       version: 1,
       current: index.id,
       completed: [relay.id, dead.id, index.id],

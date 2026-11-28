@@ -31,6 +31,7 @@ import {
 import {
   handoffRows,
   sameApprovalHandoff,
+  sameNoticeHandoff,
   type Handoff,
   type RecoveryCommand,
   type RecoveryContext,
@@ -193,6 +194,7 @@ export function createRuntime(
     .find(({ id }) => id === scenario.objective.read)
   const dossierReportFlag = dossierStage ? objectiveResource?.access?.flag : undefined
   const recoveryDataset = scenario.recovery?.dataset
+  const noticeReplay = recoveryDataset?.kind === 'notice-replay' ? recoveryDataset : undefined
   const hasRecoveryExercise = recoveryDataset && !recoveryDataset.kind && recoveryDataset.exercise
   const brokerExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'broker-claims'
   const frameExercise =
@@ -203,7 +205,9 @@ export function createRuntime(
     ? 'review-consents'
     : frameExercise
       ? 'review-frames'
-      : undefined
+      : noticeReplay
+        ? 'restore-notice'
+        : undefined
   const reportFlags = [
     ...new Set([objectiveResource?.access?.flag, objectiveResource?.discover?.flag]),
   ].filter((flag): flag is string => Boolean(flag))
@@ -233,7 +237,7 @@ export function createRuntime(
       identity: host?.guest ?? scenario.local,
       flags: released
         ? (final?.success.flatMap((effect) => (effect.type === 'flag' ? [effect.flag] : [])) ?? [])
-        : archiveReport
+        : archiveReport && !noticeReplay
           ? reportFlags
           : [],
       completed: completed || released || Boolean(archiveReport),
@@ -307,7 +311,8 @@ export function createRuntime(
               ]),
             ]
           : state.flags,
-        completed: scenario.dossier ? campaign.completed(scenario.id) : saved.completed,
+        completed:
+          scenario.dossier || noticeReplay ? campaign.completed(scenario.id) : saved.completed,
         recovery,
         dossier:
           matchesPrior && scenario.dossier && dossierStage
@@ -444,8 +449,30 @@ export function createRuntime(
   async function restoreWorkspace() {
     const before = state
     const host = before.host?.id
+    if (noticeReplay && host && noticeScope()) {
+      const filed = scenario.objective.reopenFiled ? campaign.handoff(scenario.id) : undefined
+      const staged = before.recovery?.[host]
+      const proof = filed ?? staged?.handoff
+      if (proof?.kind !== 'notice') return
+      const checked = await reviewRecovery(staged?.context, staged?.handoff, filed)
+      if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
+      const handoff =
+        checked.ok && checked.value.solved && sameNoticeHandoff(checked.value.handoff, proof)
+          ? checked.value.handoff
+          : undefined
+      state = {
+        ...before,
+        flags: handoff ? [...new Set([...before.flags, ...reportFlags])] : before.flags,
+        recovery: {
+          ...before.recovery,
+          [host]: { context: handoff && checked.ok ? checked.value.context : {}, handoff },
+        },
+      }
+      return
+    }
     if (
       recoveryReview &&
+      !noticeReplay &&
       host &&
       before.recovery?.[host] &&
       availableOperations().some(
@@ -492,18 +519,34 @@ export function createRuntime(
   }
 
   function matchesReviewedHandoff(checked?: Handoff, stored?: Handoff) {
+    if (noticeReplay) return sameNoticeHandoff(checked, stored)
     return frameExercise
       ? checked?.kind === 'ingestion' && stored?.kind === 'ingestion'
       : sameApprovalHandoff(checked, stored)
   }
 
+  function noticeScope() {
+    return noticeReplay &&
+      state.host?.id === noticeReplay.scope.host &&
+      state.identity.role === 'incident-reviewer' &&
+      campaign.selectable(scenario.id)
+      ? noticeReplay.scope
+      : undefined
+  }
+
   function reviewRecovery(context?: RecoveryContext, staged?: Handoff, committed?: Handoff) {
+    const notice = committed ?? staged
+    const orders =
+      notice?.kind === 'notice'
+        ? [notice.restoredCopy.headerOrder.join(','), notice.restoredCopy.envelopeOrder.join(',')]
+        : []
     return engine.runRecovery({
       version: 1,
       dataset: recoveryDataset!,
       command: recoveryReview!,
-      args: staged?.kind === 'approvals' ? staged.approvals.map(({ receipt }) => receipt) : [],
-      context,
+      args: staged?.kind === 'approvals' ? staged.approvals.map(({ receipt }) => receipt) : orders,
+      context: noticeReplay ? undefined : context,
+      noticeScope: noticeScope(),
       prior: campaign.priorHandoff(scenario.id),
       staged: staged?.kind === 'ingestion' ? staged : undefined,
       committed,
@@ -657,6 +700,7 @@ export function createRuntime(
   }
 
   function availableOperations() {
+    if (noticeReplay && !noticeScope()) return []
     const released = campaign.handoff(scenario.id)?.kind === 'release'
     return [...(state.host?.operations ?? []), ...(state.host?.recovery ?? [])].filter(
       ({ command, access }) =>
@@ -734,6 +778,17 @@ export function createRuntime(
               title: 'Now accessible',
               links: [resourceLink(host, resource, resource.path)],
             })
+          break
+        }
+        case 'operationLink': {
+          const binding = availableOperations().find(({ command }) => command === effect.command)
+          if (binding) {
+            const link: Link = { label: binding.actionLabel, action: { type: effect.command } }
+            const previous = output.at(-1)
+            if (previous?.kind === 'listing' && previous.title === 'Run an operation')
+              previous.links.push(link)
+            else output.push({ kind: 'listing', title: 'Run an operation', links: [link] })
+          }
           break
         }
       }
@@ -849,9 +904,11 @@ export function createRuntime(
           !matchesReviewedHandoff(checked.value.handoff, handoff)
         )
           return error(
-            frameExercise
-              ? 'The ingestion report does not match the verified capture and its recorded frames.'
-              : 'The authorization does not match the verified appeals and owner consents.',
+            noticeReplay
+              ? 'The review copy does not match this incident, escrow record and retained run.'
+              : frameExercise
+                ? 'The ingestion report does not match the verified capture and its recorded frames.'
+                : 'The authorization does not match the verified appeals and owner consents.',
           )
         handoff = checked.value.handoff
         if (frameExercise) recoveryRows = checked.value.rows
@@ -899,7 +956,7 @@ export function createRuntime(
     ]
     apply(resource.onRead, output, 'message', action.type)
     if (objective) {
-      if (scenario.objective.handoff && handoff)
+      if (scenario.objective.handoff && handoff && !noticeReplay)
         output.push({ kind: 'report', rows: recoveryRows ?? handoffRows(handoff) })
       if (dossierReport) output.push(dossierReport)
       completeObjective(output, action.type, handoff, receipt)
@@ -912,6 +969,7 @@ export function createRuntime(
       campaign.clearReadStatus()
       state = start(false)
       pending = undefined
+      if (noticeReplay) await restoreWorkspace()
       return { clear: true, output: welcome() }
     }
     if (action.type === 'resetCampaign') {
@@ -970,6 +1028,7 @@ export function createRuntime(
           visitedHosts: campaign.visitedHosts,
           updatedLevels: campaign.updates,
         }
+        if (noticeReplay) await restoreWorkspace()
         return { output: [narrative(host.welcome)] }
       }
       case 'ls':
@@ -994,6 +1053,8 @@ export function createRuntime(
       case 'collate':
       case 'replay':
       case 'recover':
+      case 'route-trial':
+      case 'restore-notice':
       case 'casing':
       case 'lookup':
       case 'fetch-consent':
@@ -1076,6 +1137,7 @@ export function createRuntime(
                     command: binding.command,
                     args: values,
                     context: staged?.context,
+                    noticeScope: noticeScope(),
                     prior: campaign.priorHandoff(scenario.id),
                     committed: campaign.handoff(scenario.id),
                     direct: campaign.direct(scenario.id),

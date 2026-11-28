@@ -5,7 +5,7 @@
       "from": "Eli / Client Integration",
       "to": "Nia / Messaging",
       "subject": "Recipient import cleanup",
-      "body": "I can reproduce it with a contact copied on the old mobile client. There’s an invisible separator in the header. Sample 14 under /samples is the smallest example I have.\n\nIn 2.8.0 I changed the header resolver only. It drops that separator. I left the joiners alone. They belong to the names.",
+      "body": "I can reproduce it with a contact copied on the old mobile client. There’s an invisible separator in the header. Sample 14 in Rowan’s /tools/router-replay.txt is the smallest example I have.\n\nIn 2.8.0 I changed the header resolver only. It drops that separator. I left the joiners alone. They belong to the names.",
       "date": "2026-08-19"
     }
   ]

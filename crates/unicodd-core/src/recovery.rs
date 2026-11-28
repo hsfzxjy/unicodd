@@ -7,9 +7,17 @@ use crate::{case_fold, international::*, normalize, skeleton, EngineError, Error
 mod archive;
 mod audit;
 mod broker;
+mod notice;
 mod queue;
 
 pub const VERSION: u32 = 1;
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum RecoveryData {
+    Notice(notice::Fixture),
+    Canonical(Dataset),
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -77,6 +85,10 @@ pub struct Handoff {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Evidence {
+    Notice {
+        #[serde(rename = "restoredCopy")]
+        restored_copy: notice::RestoredCopy,
+    },
     Appeals {
         records: Vec<String>,
     },
@@ -127,6 +139,8 @@ pub struct Context {
     broker_claims: Vec<broker::Claim>,
     #[serde(rename = "frameRecovery", skip_serializing_if = "Option::is_none")]
     frame_recovery: Option<archive::FrameRecovery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notice: Option<notice::RestoredCopy>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -190,6 +204,10 @@ impl CaseProfile {
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Operation {
+    #[serde(rename = "route-trial")]
+    RouteTrial,
+    #[serde(rename = "restore-notice")]
+    RestoreNotice,
     Collate,
     Replay,
     Recover,
@@ -238,6 +256,8 @@ impl Operation {
             "formatting-controls",
         ];
         match self {
+            Self::RouteTrial => vec![],
+            Self::RestoreNotice => vec!["observations", "escrow-scope"],
             Self::Collate | Self::Casing => vec![],
             Self::Replay => vec![
                 "cursor-profile",
@@ -294,7 +314,7 @@ impl Operation {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     version: u32,
-    pub dataset: Dataset,
+    pub dataset: RecoveryData,
     pub command: Operation,
     pub args: Vec<String>,
     #[serde(default)]
@@ -302,6 +322,7 @@ pub struct Request {
     prior: Option<Handoff>,
     committed: Option<Handoff>,
     staged: Option<Handoff>,
+    notice_scope: Option<notice::Scope>,
     #[serde(default)]
     direct: bool,
 }
@@ -344,6 +365,8 @@ pub struct Row {
     details: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     serialized: Option<String>,
+    #[serde(rename = "copyLabel", skip_serializing_if = "Option::is_none")]
+    copy_label: Option<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     inspect: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -397,6 +420,7 @@ impl Report {
                 .collect(),
             details: Vec::new(),
             serialized: None,
+            copy_label: None,
             inspect: Vec::new(),
             audit: false,
             hex: None,
@@ -438,7 +462,14 @@ fn identifier(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b".-_".contains(&c))
 }
 
-pub fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
+pub fn validate_data(data: &RecoveryData) -> Result<(), EngineError> {
+    match data {
+        RecoveryData::Notice(fixture) => fixture.validate(),
+        RecoveryData::Canonical(dataset) => validate_dataset(dataset),
+    }
+}
+
+fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
     if data.version != VERSION || !identifier(&data.incident) || !identifier(&data.revision) {
         return Err(invalid("Invalid dataset version, incident, or revision."));
     }
@@ -740,19 +771,20 @@ fn plan_audit(
 pub fn run(request: Request) -> Result<Report, EngineError> {
     let Request {
         version,
-        dataset: data,
+        dataset,
         command,
         args,
         context,
         prior,
         committed,
         staged,
+        notice_scope,
         direct,
     } = request;
     if version != VERSION {
         return Err(invalid("Unsupported recovery request version."));
     }
-    validate_dataset(&data)?;
+    validate_data(&dataset)?;
     if args.iter().enumerate().any(|(index, arg)| {
         let limit = if matches!(command, Operation::Replay) && index == 4 {
             32 * 1024
@@ -767,6 +799,20 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         ));
     }
     let args: Vec<_> = args.iter().map(String::as_str).collect();
+    let data = match dataset {
+        RecoveryData::Notice(fixture) => {
+            let mut report = Report::new(context, command);
+            fixture.run(
+                command,
+                &args,
+                notice_scope.as_ref(),
+                committed.as_ref(),
+                &mut report,
+            )?;
+            return Ok(report);
+        }
+        RecoveryData::Canonical(data) => data,
+    };
     let prior = data.prior_evidence(prior.as_ref());
     let mut report = Report::new(context, command);
     if let Some(exercise) = &data.exercise {
@@ -793,6 +839,11 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         return Ok(report);
     }
     match (command, args.as_slice()) {
+        (Operation::RouteTrial | Operation::RestoreNotice, _) => {
+            return Err(invalid(
+                "The notice operation requires a standalone replay fixture.",
+            ));
+        }
         (Operation::Collate, [locale, strength, left, right]) => {
             let collation = collator(queue::locale(locale)?, queue::strength(strength)?);
             report

@@ -1,3 +1,4 @@
+import { noticeFixture } from '../notice-fixture'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 
@@ -355,7 +356,7 @@ test('cues a visible band once, then points to an earned result during Earlier r
   await run(page, 'login 𝐌AINT')
   await run(page, 'cat /queue/8c2f.msg')
   await button(page, 'Dead Letter').click()
-  await expect(log(page).locator('.arrival')).toHaveText('@postbox-03 · guest')
+  await expect(log(page).locator('.arrival')).toHaveText('@postbox-03 · incident reviewer')
   await page.setViewportSize({ width: 390, height: 430 })
   await run(page, 'cat /mail/01-delivery-hold')
   await run(page, 'cat /spool/router-history.txt')
@@ -364,7 +365,8 @@ test('cues a visible band once, then points to an earned result during Earlier r
   await earlier.getByRole('button', { name: /01-delivery-hold/ }).click()
   const letter = log(page).getByRole('region', { name: 'Mail /mail/01-delivery-hold' })
   await expect(letter).toBeInViewport()
-  await run(page, String.raw`route Mi\u00200Bra \u00FF2Dira`)
+  const { proofs } = await noticeFixture()
+  await run(page, 'restore-notice ' + proofs[0].args.join(' '))
   const cue = JSON.stringify([{ target: 'View result', duration: 180, waiting: false }])
   await expect(last).toHaveAttribute('data-outcome-cues', cue)
   await expect(letter).toBeInViewport()
@@ -375,7 +377,7 @@ test('cues a visible band once, then points to an earned result during Earlier r
     input.evaluate((el: HTMLInputElement) => [el.value, el.selectionStart, el.selectionEnd])
   const draft = await selection()
   await button(page, 'View result').press('Enter')
-  await expect(page.getByRole('heading', { name: 'Notice 2917 released' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Notice 2917 review copy ready' })).toBeFocused()
   await button(page, 'Back to read').press('Enter')
   await expect(letter).toBeFocused()
   await expect(last).toHaveAttribute('data-outcome-cues', cue)
@@ -450,7 +452,7 @@ test('development direct entry leaves both onboarding and campaign storage alone
   test.skip(Boolean(process.env.PLAYWRIGHT_TEST_PREVIEW), 'Requires the development server')
   await page.goto('/?scenario=002-dead-letter')
   await expect(page.getByRole('button', { name: /^Session:.*postbox-03/ })).toBeVisible()
-  await expect(log(page).locator('.arrival')).toHaveText('@postbox-03 · guest')
+  await expect(log(page).locator('.arrival')).toHaveText('@postbox-03 · incident reviewer')
   await expect(access(page)).toHaveCount(0)
   expect(await preferences(page)).toEqual({ campaign: null, onboarding: null })
 })

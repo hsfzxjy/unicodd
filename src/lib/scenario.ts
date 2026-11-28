@@ -53,6 +53,7 @@ export type Effect =
   | { type: 'message'; text: string }
   | { type: 'deliverMail'; message: string }
   | { type: 'resourceLink'; resource: string }
+  | { type: 'operationLink'; command: RecoveryCommand }
 
 export interface MailMessage {
   id: string
@@ -172,8 +173,20 @@ export interface Scenario {
   }
   outputTiming?: Partial<Record<Action['type'], OutputPause[]>>
   objective: (
-    | { read: string; handoff?: HandoffStage; dossier?: DossierStage; action?: never }
-    | { read?: never; handoff?: never; dossier?: never; action: RecoveryCommand }
+    | {
+        read: string
+        handoff?: HandoffStage
+        dossier?: DossierStage
+        reopenFiled?: true
+        action?: never
+      }
+    | {
+        read?: never
+        handoff?: never
+        dossier?: never
+        reopenFiled?: never
+        action: RecoveryCommand
+      }
   ) & {
     text: string
     message: string

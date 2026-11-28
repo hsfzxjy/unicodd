@@ -124,6 +124,19 @@ const baseCommands = [
     'cursor',
   ),
   recoveryCommand('recover', 'Recover two appeals from a verified replay.', 'appeal-a', 'appeal-b'),
+  recoveryCommand(
+    'route-trial',
+    'Compare simulated router stages with retained observations.',
+    'branch',
+    'order',
+    'sample',
+  ),
+  recoveryCommand(
+    'restore-notice',
+    'Verify both router orders and open the scoped review copy.',
+    'header-order',
+    'envelope-order',
+  ),
   recoveryCommand('casing', 'Compare original and mapped channel labels.', 'profile', 'label'),
   recoveryCommand(
     'lookup',

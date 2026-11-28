@@ -362,11 +362,7 @@ fn run(
             let scalar = scalar(*value).ok_or_else(|| {
                 EngineError::new(ErrorCode::InvalidInput, "Expected a Unicode scalar value.")
             })?;
-            Ok(Value::Text(
-                text.chars()
-                    .filter(|character| *character != scalar)
-                    .collect(),
-            ))
+            Ok(Value::Text(crate::unicode::remove_scalar(text, scalar)))
         }
         (Utf16Length, [Some(Value::Text(text))]) => {
             Ok(Value::Integer(text.encode_utf16().count() as u64))

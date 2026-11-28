@@ -1,6 +1,8 @@
 import type { WorkspaceTransition } from './engine.ts'
 
 export const recoveryArity = {
+  'route-trial': 3,
+  'restore-notice': 2,
   collate: 4,
   replay: 5,
   recover: 2,
@@ -25,6 +27,7 @@ export const recoveryArity = {
 export type RecoveryCommand = keyof typeof recoveryArity
 
 export const handoffStages = {
+  notice: 'restore-notice',
   appeals: 'recover',
   approvals: 'bind-consents',
   dispatch: 'dispatch',
@@ -90,19 +93,49 @@ export interface CanonicalRecoveryDataset {
   exercise?: RecoveryExercise
 }
 
-export type RecoveryDataset =
-  | CanonicalRecoveryDataset
-  | {
-      version: 1
-      kind: 'notice-replay'
-      incident: string
-      revision: string
-      scope: unknown
-      samples: unknown
-    }
+const headerStages = ['hold', 'strip', 'lookup'] as const
+const envelopeStages = ['size', 'guard', 'resolve'] as const
+type HeaderStage = (typeof headerStages)[number]
+type EnvelopeStage = (typeof envelopeStages)[number]
+
+export interface NoticeScope {
+  id: string
+  incident: string
+  notice: string
+  host: string
+  sender: string
+  recipient: string
+  writer: string
+  retainedRun: string
+  escrowResource: string
+}
+
+export interface NoticeDataset {
+  version: 1
+  kind: 'notice-replay'
+  incident: string
+  revision: string
+  scope: NoticeScope
+  samples: ({ id: string; input: string } & (
+    | { branch: 'header'; retained: { hold?: boolean; lookup?: string } }
+    | { branch: 'envelope'; retained: { size?: number; guard?: boolean; resolve?: string } }
+  ))[]
+}
+
+interface RestoredNoticeCopy {
+  notice: string
+  incident: string
+  recipient: string
+  headerOrder: HeaderStage[]
+  envelopeOrder: EnvelopeStage[]
+  fixtureRevision: string
+}
+
+export type RecoveryDataset = CanonicalRecoveryDataset | NoticeDataset
 
 export type RecoveryContext = Readonly<
   Record<string, unknown> & {
+    notice?: RestoredNoticeCopy
     brokerClaims?: BrokerClaim[]
     frameRecovery?: {
       incident: string
@@ -197,6 +230,7 @@ export type Handoff = {
   incident: string
   revision: string
 } & (
+  | { kind: 'notice'; restoredCopy: RestoredNoticeCopy }
   | { kind: 'appeals'; records: string[] }
   | { kind: 'approvals'; approvals: Approval[] }
   | { kind: 'release'; identities: RestoredIdentity[]; outbox?: OutboxReceipt[] }
@@ -212,6 +246,7 @@ export interface RecoveryRequest {
   args: string[]
   context?: RecoveryContext
   prior?: Handoff
+  noticeScope?: NoticeScope
   committed?: Handoff
   staged?: Extract<Handoff, { kind: 'ingestion' }>
   direct?: boolean
@@ -305,5 +340,36 @@ export function sameApprovalHandoff(checked?: Handoff, stored?: Handoff): boolea
         receipt === approval.receipt
       )
     })
+  )
+}
+
+export function validNoticeCopy(copy?: RestoredNoticeCopy): boolean {
+  const text = (value: unknown) => typeof value === 'string' && value.length > 0
+  const order = (value: unknown, stages: readonly string[]) =>
+    Array.isArray(value) &&
+    value.length === stages.length &&
+    stages.every((stage) => value.includes(stage))
+  return Boolean(
+    copy &&
+    [copy.notice, copy.incident, copy.recipient, copy.fixtureRevision].every(text) &&
+    order(copy.headerOrder, headerStages) &&
+    order(copy.envelopeOrder, envelopeStages),
+  )
+}
+
+export function sameNoticeHandoff(checked?: Handoff, stored?: Handoff): boolean {
+  if (checked?.kind !== 'notice' || stored?.kind !== 'notice') return false
+  const a = checked.restoredCopy
+  const b = stored.restoredCopy
+  return (
+    checked.version === stored.version &&
+    checked.incident === stored.incident &&
+    checked.revision === stored.revision &&
+    a.notice === b.notice &&
+    a.incident === b.incident &&
+    a.recipient === b.recipient &&
+    a.fixtureRevision === b.fixtureRevision &&
+    a.headerOrder.every((stage, index) => stage === b.headerOrder[index]) &&
+    a.envelopeOrder.every((stage, index) => stage === b.envelopeOrder[index])
   )
 }

@@ -1,10 +1,19 @@
 DELIVERY NOTICE 2917
 
+Incident: 8C2F
+Notice: 2917
+Scope: 8C2F-2917
+Original registration: 0001842
 Destination registration: 0002917
+Writer: 2.8.1-r1
+Retained run: R-2917
+Escrow resource: body
+
 Legacy delivery alias: Mira
 Disposition at intake: QUARANTINED
 Header recipient field captured: 7 UTF-8 bytes
 Original header and envelope: NOT RETAINED
-Body retained for manual delivery.
 
-Replay checks the recorded header size for this notice. The envelope is rebuilt for transport.
+The Relay incident closeout issued this ticket. Security recorded the destination slot from the account record independently of the router.
+Review copy permitted on this console after adapter review.
+Live delivery hold remains in force.

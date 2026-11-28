@@ -9,6 +9,6 @@ export async function seedCampaign(page: Page, snapshot: CampaignSnapshot) {
     ({ key, value }) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, value)
     },
-    { key: campaignKey, value: campaignSave(scenarios, snapshot) },
+    { key: campaignKey, value: await campaignSave(scenarios, snapshot) },
   )
 }

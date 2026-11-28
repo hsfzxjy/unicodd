@@ -1,5 +1,5 @@
 import { levelRevision, type MailMessage, type Scenario } from './scenario.ts'
-import type { Handoff } from './recovery.ts'
+import { validNoticeCopy, type Handoff } from './recovery.ts'
 import type { Engine } from '../types.ts'
 import { dossierReview, sameReceipt, validDossierReceipt, type DossierReceipt } from './dossier.ts'
 import type { LevelSave } from './workspace.ts'
@@ -120,6 +120,8 @@ export function validHandoff(handoff: Handoff | undefined): handoff is Handoff {
         ['accepted', 'heartbeat', 'quarantined'].includes(frame.disposition?.kind),
     )
   switch (handoff.kind) {
+    case 'notice':
+      return validNoticeCopy(handoff.restoredCopy)
     case 'appeals':
       return Array.isArray(handoff.records) && handoff.records.every(text)
     case 'approvals':

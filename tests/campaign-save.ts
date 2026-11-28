@@ -2,8 +2,13 @@ import { createCampaign, type CampaignSnapshot } from '../src/lib/campaign'
 import type { Handoff, RecoveryContext, RecoveryDataset } from '../src/lib/recovery'
 import type { Scenario } from '../src/lib/scenario'
 import { engine } from './scenario-content'
+import { noticeCase, noticeFixture } from './notice-fixture'
 
-export function campaignSave(scenarios: readonly Scenario[], snapshot: CampaignSnapshot) {
+export async function campaignSave(scenarios: readonly Scenario[], snapshot: CampaignSnapshot) {
+  if (snapshot.completed.includes(noticeCase) && !snapshot.handoffs?.[noticeCase]) {
+    const { proofs } = await noticeFixture()
+    snapshot = { ...snapshot, handoffs: { ...snapshot.handoffs, [noticeCase]: proofs[0].handoff } }
+  }
   let value = ''
   createCampaign(
     scenarios,

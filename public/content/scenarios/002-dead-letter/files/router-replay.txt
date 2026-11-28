@@ -1,0 +1,28 @@
+POSTBOX-03 / OFFLINE ROUTER RUNNER
+
+route-trial branch order sample
+
+Enter header or envelope, a comma-separated order using each stage of that branch once, and a sample ID or all. A trial starts from the exact sample text. Every stage runs, including after a hold, a capacity failure or a miss. The two branches run separately and send no mail.
+
+Header stages
+hold     Observe whether the current text contains contiguous Mira.
+strip    Remove every U+200B. Preserve U+200D and all other scalars.
+lookup   Resolve the exact current text without changing it.
+
+Envelope stages
+size     Measure current UTF-8 bytes. The limit is six.
+guard    Compare NFC of the current text to exact Mira. Keep the buffer as it was.
+resolve  Replace the current text with NFKC and resolve the result.
+
+The fixture directory accepts exact Mira for 0002917 and exact ops for the test mailbox. Everything else misses.
+Try route-trial header lookup,hold,strip H-12 to see the columns for the test mailbox. Compare the retained and simulated observations.
+
+The seven bytes in the notice intake are one measurement of a discarded field. They give us neither the original spelling nor any missing counter values from R-2917.
+
+restore-notice header-order envelope-order
+
+When your two orders match every retained observation, the reviewer can open the authenticated copy of 2917 on this incident console. The live delivery hold stays in force.
+
+Historical examples
+Contact import sample 14 displayed ops, from U+006F U+0070 U+200B U+0073.
+The printed legacy transport card used Ｍｉｒａ, with U+FF2D U+FF49 U+FF52 U+FF41.

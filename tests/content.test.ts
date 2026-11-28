@@ -283,7 +283,9 @@ it('rejects unknown progression destinations and unreachable scenarios', async (
     /Invalid discovery destination/,
   )
   data.objective.onComplete.pop()
-  await expect(override(relay, data).campaign(entries)).rejects.toThrow(/Unreachable scenario/)
+  await expect(override(relay, data).campaign(entries)).rejects.toThrow(
+    /protected Relay incident read/,
+  )
   data.objective.onComplete.push({ type: 'discover', scenario: entries[0].id })
   await expect(override(relay, data).campaign(entries)).rejects.toThrow(
     /Invalid discovery destination/,
@@ -292,57 +294,80 @@ it('rejects unknown progression destinations and unreachable scenarios', async (
 
 it('rejects invalid scalar references, resource links, and operation names', async () => {
   const [, entry] = await production.manifest()
-  const sample = entry.scenario.replace('scenario.json', 'files/legacy-address.txt')
+  const sample = entry.scenario.replace('scenario.json', 'files/retained-tests.txt')
   for (const invalid of ['U+D800', 'U+110000', 'U+NOTHEX']) {
     await expect(
       override(sample, new TextEncoder().encode(invalid)).scenario(entry),
     ).rejects.toThrow(/Invalid scalar notation/)
   }
   const data = JSON.parse((await readProduction(entry.scenario)).toString())
-  data.hosts[0].operation.success[2].resource = 'absent'
+  data.hosts[0].recovery[1].success[3].resource = 'absent'
   await expect(override(entry.scenario, data).scenario(entry)).rejects.toThrow(
     /Unknown linked resource/,
   )
-  data.hosts[0].operation.command = 'transfer'
+  data.hosts[0].recovery[1].command = 'transfer'
   await expect(override(entry.scenario, data).scenario(entry)).rejects.toThrow(
-    /Unknown puzzle command/,
+    /Unknown dataset command/,
   )
 })
 
 it('validates multi-field bindings and distinct commands', async () => {
-  const [, dead, index] = await production.manifest()
-  const route = JSON.parse((await readProduction(dead.scenario)).toString())
-  const fields = route.hosts[0].operation.fields
-  fields[0].inspectors = ['utf-32']
-  await expect(override(dead.scenario, route).scenario(dead)).rejects.toThrow(
-    /Unknown argument inspector/,
-  )
-  fields[0].inspectors = ['utf-8', 'utf-8']
-  await expect(override(dead.scenario, route).scenario(dead)).rejects.toThrow(
-    /Duplicate value "utf-8"/,
-  )
-  fields[0].inspectors = ['utf-8', 'code-points']
-  fields[1].input = fields[0].input
-  await expect(override(dead.scenario, route).scenario(dead)).rejects.toThrow(
-    /Duplicate value "header"/,
-  )
-  fields[1].input = 'envelope'
-  fields[1].fixed = 'Mira'
-  await expect(override(dead.scenario, route).scenario(dead)).rejects.toThrow(
-    /Fixed fields cannot have a draft/,
-  )
-  delete fields[1].initial
-  await expect(override(dead.scenario, route).scenario(dead)).rejects.toThrow(
-    /Fixed fields cannot have inspectors/,
-  )
-  delete fields[1].inspectors
-  await expect(override(dead.scenario, route).scenario(dead)).rejects.toThrow(
-    /command argument count/,
-  )
+  const [, , index] = await production.manifest()
   const audit = JSON.parse((await readProduction(index.scenario)).toString())
+  const fields = audit.hosts[0].operations[1].fields
+  const first = fields[1]
+  const second = fields[3]
+  const invalid = (issue: RegExp) =>
+    expect(override(index.scenario, audit).scenario(index)).rejects.toThrow(issue)
+  first.inspectors = ['utf-32']
+  await invalid(/Unknown argument inspector/)
+  first.inspectors = ['utf-8', 'utf-8']
+  await invalid(/Duplicate value "utf-8"/)
+  first.inspectors = ['utf-8', 'code-points']
+  second.input = first.input
+  await invalid(/Duplicate value "name_a"/)
+  second.input = 'name_b'
+  second.fixed = 'Mira'
+  second.initial = 'Mira'
+  await invalid(/Fixed fields cannot have a draft/)
+  delete second.initial
+  await invalid(/Fixed fields cannot have inspectors/)
+  delete second.inspectors
+  await invalid(/command argument count/)
+  delete second.fixed
   audit.hosts[0].operations.push(audit.hosts[0].operations[0])
-  await expect(override(index.scenario, audit).scenario(index)).rejects.toThrow(
-    /Duplicate puzzle command/,
+  await invalid(/Duplicate puzzle command/)
+})
+
+it('binds the archived router evidence, reviewer and body to the same scope', async () => {
+  const [, dead] = await production.manifest()
+  const read = async (path: string) => JSON.parse((await readProduction(path)).toString())
+  const authored = await read(dead.scenario)
+  const { dataset: path } = authored.recovery
+  const dataset = await read(path)
+  await expect(
+    override(path, {
+      ...dataset,
+      samples: dataset.samples.slice(0, -1),
+    }).scenario(dead),
+  ).rejects.toThrow(/five unique notice sample IDs/)
+  const samples = structuredClone(dataset.samples)
+  samples[1].input = 'ops'
+  await expect(override(path, { ...dataset, samples }).scenario(dead)).rejects.toThrow(
+    /retained sample export differs/,
+  )
+  const body = dead.scenario.replace('scenario.json', 'mail/2917.json')
+  const letter = await read(body)
+  letter.messages[0].to = 'Registration 2917'
+  await expect(override(body, letter).scenario(dead)).rejects.toThrow(/exact notice scope/)
+  authored.objective.reopenFiled = false
+  await expect(override(dead.scenario, authored).scenario(dead)).rejects.toThrow(
+    /scoped notice read/,
+  )
+  authored.objective.reopenFiled = true
+  authored.hosts[0].recovery[0].access.roles = ['guest']
+  await expect(override(dead.scenario, authored).scenario(dead)).rejects.toThrow(
+    /scoped reviewer role/,
   )
 })
 

@@ -3,6 +3,7 @@ import { campaignKey, createCampaign } from '../src/lib/campaign'
 import { parseCommand } from '../src/lib/commands'
 import { createRuntime } from '../src/lib/runtime'
 import { engine, production } from './scenario-content'
+import { noticeFixture } from './notice-fixture'
 
 function storage() {
   const entries = new Map<string, string>()
@@ -62,21 +63,36 @@ it('keeps campaign progression and inbox separate from replayable sessions', asy
   campaign = createCampaign(scenarios, disk)
   expect(campaign.current).toBe(dead.id)
   runtime = createRuntime(dead, engine, campaign)
-  expect(runtime.state.identity.role).toBe('guest')
+  expect(runtime.state.identity.role).toBe('incident-reviewer')
   expect(await run('cat /spool/2917.msg')).toMatchObject({ output: [{ kind: 'file' }] })
   expect(await run('cat /delivered/2917.msg')).toMatchObject({ output: [{ kind: 'error' }] })
-  expect(await run('route')).toEqual({ compose: 'route' })
-  expect(await run('route Mira Mira')).toMatchObject({
-    output: [{ text: expect.stringContaining('under delivery hold') }],
+  expect(await run('route-trial')).toEqual({ compose: 'route-trial' })
+  expect(await run('route-trial header strip,hold,lookup all')).toMatchObject({
+    output: [
+      {
+        kind: 'report',
+        rows: [
+          expect.objectContaining({ label: 'H-11' }),
+          expect.objectContaining({ label: 'H-12' }),
+          expect.objectContaining({ label: 'H-13' }),
+        ],
+      },
+    ],
   })
-  expect(await run('route Other Mira')).toMatchObject({
-    output: [{ text: expect.stringContaining('could not be resolved') }],
+  expect(await run('restore-notice strip,hold,lookup size,guard,resolve')).toMatchObject({
+    output: [
+      expect.objectContaining({ kind: 'error', text: expect.stringContaining('diverge') }),
+      expect.objectContaining({ kind: 'report' }),
+    ],
   })
-  await run(String.raw`route Mi\u00200Bra \u00FF2Dira`)
+  const { proofs } = await noticeFixture()
+  await run('restore-notice ' + proofs[0].args.join(' '))
   expect(runtime.state.flags).toContain('released')
   expect(runtime.state.completed).toBe(false)
   expect(campaign.progress.completed).toBe(1)
+  await run('restore-notice ' + proofs[1].args.join(' '))
   await run('cat /delivered/2917.msg')
+  expect(campaign.handoff(dead.id)).toEqual(proofs[0].handoff)
   expect(runtime.state.completed).toBe(true)
   await run('cat /delivered/2917.msg')
   expect(campaign.delivered).toEqual(['favor', 'missing-notice', 'missing-notice-reply'])
@@ -173,9 +189,10 @@ it('resets changed levels independently and keeps each update pending until entr
   const [relay, dead, index, backlog] = scenarios
   const disk = storage()
   let campaign = createCampaign(scenarios, disk)
+  const { proofs } = await noticeFixture()
   for (const level of [relay, dead, index]) {
     expect(campaign.enter(level.id)).toBe(true)
-    campaign.complete(level.id)
+    campaign.complete(level.id, level === dead ? proofs[0].handoff : undefined)
     campaign.markResourceRead(level.id + '/file')
     campaign.saveLevel(level.id, {
       runtime: createRuntime(level, engine, campaign).snapshot(),

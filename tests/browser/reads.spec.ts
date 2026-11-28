@@ -62,13 +62,14 @@ test.describe('Earlier reads at keyboard height', () => {
       .getByRole('button', { name: 'Toggle command output', exact: true })
     await disclosure.tap()
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
-    await commandControl(page, 'route', (target) => target.tap())
-    const envelope = page.getByRole('textbox', { name: 'Envelope recipient' })
+    await commandControl(page, 'restore-notice', (target) => target.tap())
+    const envelope = page.getByRole('textbox', { name: 'Envelope order' })
     const setDraft = async () => {
       await envelope.focus()
       await envelope.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(0, 2))
     }
     const draft = '🧪e\u0301'
+    await page.getByRole('textbox', { name: 'Header order' }).fill('lookup,strip,hold')
     await envelope.fill(draft)
     await setDraft()
     await log(page).evaluate((el) => {
@@ -107,14 +108,14 @@ test.describe('Earlier reads at keyboard height', () => {
     await setDraft()
     await expect(button(page, 'Run')).toBeInViewport({ ratio: 1 })
     await button(page, 'Run').tap()
-    await expect(entries(page).last()).toContainText('under delivery hold')
+    await expect(entries(page).last()).toContainText('Envelope order · Use each stage once')
     await expect(button(page, 'View diagnostic')).toBeVisible()
     await expect.poll(async () => Math.abs((await passageTop()) - before)).toBeLessThanOrEqual(1)
     await button(page, 'View diagnostic').tap()
     await expect(
       entries(page)
         .last()
-        .getByText(/under delivery hold/u),
+        .getByText(/Envelope order · Use each stage once/u),
     ).toBeInViewport()
     await page.screenshot({ path: info.outputPath('route-diagnostic-390x430.png') })
     await button(page, 'Back to read').tap()

@@ -18,6 +18,7 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
     'cursor-strategy': ['title', 'composite', 'inclusive'],
   },
   casing: { profile: casingProfiles },
+  'route-trial': { branch: ['header', 'envelope'] },
   lookup: { shard: ['intake', 'desk'] },
   prepare: {
     'identity-key': ['registration', 'skeleton', 'name', 'fold'],

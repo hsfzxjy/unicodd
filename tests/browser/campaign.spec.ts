@@ -1,3 +1,4 @@
+import { noticeFixture } from '../notice-fixture'
 import { campaignSave } from '../campaign-save'
 import { brokerFixture } from '../broker-fixture'
 import { frameFixture } from '../frame-fixture'
@@ -37,49 +38,47 @@ async function run(page: Page, text: string) {
 type Activate = (target: Locator) => Promise<void>
 
 async function recoverNotice(page: Page, act: Activate) {
+  const { proofs } = await noticeFixture()
+  const [headerOrder, envelopeOrder] = proofs[1].args
   await commandControl(page, 'ls', act, true)
   await act(link(page, 'delivered/'))
   await act(link(page, '2917.msg'))
-  await expect(transcript(page)).toContainText('still quarantined')
-  await act(link(page, 'mail/'))
-  await act(link(page, '02-contact-import'))
-  await expect(transcript(page)).toContainText('invisible separator')
-  await act(link(page, '03-queue-review'))
-  await expect(transcript(page)).toContainText('raw header')
-  await commandControl(page, 'route', act)
-  const recipient = page.getByRole('textbox', { name: 'Header recipient', exact: true })
-  const submit = page.getByRole('button', { name: 'Run', exact: true })
-  await act(submit)
   await expect(transcript(page)).toContainText('under delivery hold')
-  await act(link(page, 'samples/'))
-  await act(link(page, 'legacy-address.txt'))
-  await act(link(page, 'Inspect U+200B'))
-  const details = transcript(page).getByRole('region', { name: 'Unicode U+200B' })
-  await act(page.getByRole('button', { name: 'Code points', exact: false }))
-  await act(page.getByRole('button', { name: 'Code point offset 1, U+0069, i' }))
-  await act(page.getByRole('button', { name: 'Caret after' }))
-  await act(details.getByRole('button', { name: 'Insert', exact: true }))
-  await expect(recipient).toHaveValue('Mi\u200bra')
-  const envelope = page.getByRole('textbox', { name: 'Envelope recipient', exact: true })
-  await expect(envelope).toHaveValue('Mira')
+  await act(link(page, 'README'))
+  await act(link(page, '/spool/retained-tests.txt'))
+  await act(link(page, 'Inspect U+200D'))
+  await expect(transcript(page).getByRole('region', { name: 'Unicode U+200D' })).toBeVisible()
+  await act(link(page, '/tools/router-replay.txt'))
+  await act(link(page, 'Run a router trial'))
+  const order = page.getByRole('textbox', { name: 'Stage order' })
+  const submit = page.getByRole('button', { name: 'Run', exact: true })
+  await expect(order).toHaveValue('')
+  await expect(page.getByRole('combobox', { name: 'Branch' })).toHaveValue('header')
+  await expect(page.getByRole('textbox', { name: 'Sample' })).toHaveValue('all')
+  await order.fill('strip,hold,lookup')
   await act(submit)
-  await expect(transcript(page).locator('.terminal-entry').last()).toContainText('Envelope gateway')
-  await expect(transcript(page).locator('.terminal-entry').last()).not.toContainText('Header')
-  await act(link(page, 'address-card.txt'))
-  await act(link(page, /Inspect U\+FF2D/))
-  const widthVariant = transcript(page).getByRole('region', { name: 'Unicode U+FF2D' })
-  await act(envelope)
-  await envelope.press('Home')
-  await envelope.press('Shift+ArrowRight')
-  await act(widthVariant.getByRole('button', { name: 'Replace', exact: true }))
-  await expect(envelope).toHaveValue('Ｍira')
-  await expect(recipient).toHaveValue('Mi\u200bra')
+  const firstSample = transcript(page).getByRole('listitem').filter({ hasText: 'H-11' }).last()
+  await expect(firstSample).toContainText(/Retained · .*hold clear.*This run · .*hold present/)
+  await expect(transcript(page)).toContainText('No observation retained')
+  await act(link(page, 'Run a router trial'))
+  const sample = page.getByRole('textbox', { name: 'Sample' })
+  await sample.selectText()
+  await act(link(page, 'Use sample ID'))
+  await expect(sample).toHaveValue('H-13')
+  await act(link(page, 'Restore the notice copy'))
+  const header = page.getByRole('textbox', { name: 'Header order' })
+  const envelope = page.getByRole('textbox', { name: 'Envelope order' })
+  await expect(header).toHaveValue('')
+  await expect(envelope).toHaveValue('')
+  await header.fill(headerOrder)
+  await envelope.fill(envelopeOrder)
   await act(submit)
-  await expect(transcript(page)).toContainText('Message released from quarantine')
-  await expect(transcript(page)).toContainText('The notice is out of quarantine and ready to read.')
+  await expect(transcript(page)).toContainText('Adapter behavior reconciled.')
+  await expect(transcript(page)).toContainText('Escrow copy 2917 ready for this incident.')
   await expect(page.getByRole('heading', { name: 'Dead Letter · Complete' })).toHaveCount(0)
   await act(link(page, '/delivered/2917.msg'))
   await expect(transcript(page)).toContainText('I think we have the same account')
+  await expect(transcript(page)).toContainText('Scope: 8C2F-2917')
   await expect(transcript(page)).toContainText('Directory reference: index-09')
 }
 
@@ -90,29 +89,36 @@ test('recovers Dead Letter by graphical actions from the development entry', asy
   )
   await page.setViewportSize({ width: 390, height: 420 })
   await openCampaign(page, '/?scenario=002-dead-letter')
-  await expect(session(page)).toHaveAccessibleName(/guest/)
+  await expect(session(page)).toHaveAccessibleName(/incident reviewer/)
   const notice = page.getByRole('button', { name: /^Progress:/ })
   await expect(notice.locator('.status-mark')).toBeInViewport()
   await notice.click()
   const progress = panel(page, 'Progress')
   await expect(progress.getByRole('progressbar', { name: 'Case steps complete' })).toBeInViewport()
-  await expect(progress.locator('.case-next')).toHaveText(/Next step\s*Release the held notice/)
+  await expect(progress.locator('.case-next')).toHaveText(
+    /Next step\s*Restore the scoped review copy/,
+  )
   await progress.getByText('Host checks', { exact: true }).click()
   await expect(progress.getByText('Held in the queue', { exact: true })).toBeVisible()
-  const hold = progress.getByText('The hold keeps recovery mail from reaching the wrong account.')
+  const hold = progress.getByText(
+    'The live hold remains in force while the incident console reviews the escrow copy.',
+  )
   await hold.scrollIntoViewIfNeeded()
   await expect(hold).toBeInViewport()
   const goal = page.getByRole('button', { name: 'Goal: In progress' })
   await goal.click()
   await expect(
-    panel(page, 'Goal').getByText('Release and read notice 2917.', {
-      exact: false,
-    }),
+    panel(page, 'Goal').getByText(
+      'Reconstruct the historical router and read the escrowed copy of notice 2917.',
+      {
+        exact: false,
+      },
+    ),
   ).toBeInViewport({ ratio: 1 })
   await goal.click()
   await page.setViewportSize({ width: 1280, height: 800 })
   await recoverNotice(page, (target) => target.click())
-  await expect(notice).toHaveAttribute('title', /Notice 2917: Body ready to read/)
+  await expect(notice).toHaveAttribute('title', /Notice 2917: Review copy ready/)
   await expect(notice).toHaveAccessibleName(/2 of 2 case steps complete, 1 of 12 cases complete/)
   await expect(goalButton(page, 'Complete')).toBeVisible()
 })
@@ -130,7 +136,7 @@ test('continues from the Dead Letter completion by keyboard at 390 × 430', asyn
   })
   await openCampaign(page)
   await expect(session(page)).toHaveAccessibleName(/@postbox-03/)
-  await expect(transcript(page).locator('.arrival')).toHaveText('@postbox-03 · guest')
+  await expect(transcript(page).locator('.arrival')).toHaveText('@postbox-03 · incident reviewer')
   await recoverNotice(page, (target) => target.click())
   const letter = transcript(page).getByRole('region', { name: 'Mail /delivered/2917.msg' })
   const complete = transcript(page).getByRole('heading', { name: 'Dead Letter · Complete' })
@@ -342,16 +348,27 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(goalButton(page, 'Complete')).toBeVisible()
   await run(page, 'local scenario 002-dead-letter')
   await expect(session(page)).toHaveAccessibleName(/@postbox-03/)
-  await run(page, 'route Mira Mira')
-  await expect(transcript(page)).toContainText('under delivery hold')
-  await run(page, 'route stranger Mira')
-  await expect(transcript(page)).toContainText('could not be resolved')
-  await run(page, String.raw`route Mi\u00200Bra \u00FF2Dira`)
+  const { proofs } = await noticeFixture()
+  await run(page, 'route-trial envelope guard,resolve,size E-21')
+  await expect(transcript(page)).toContainText('Retained · size 8 UTF-8 bytes')
+  await expect(transcript(page)).toContainText('This run · size 4 UTF-8 bytes')
+  await run(page, 'restore-notice strip,hold,lookup ' + proofs[0].args[1])
+  await expect(transcript(page)).toContainText('diverge from the retained observations')
+  await run(page, 'restore-notice ' + proofs[0].args.join(' '))
   await run(page, 'cat /delivered/2917.msg')
   await expect(transcript(page)).toContainText('I think we have the same account')
   await page.reload()
   await expect(session(page)).toHaveAccessibleName(/@postbox-03/)
   await expect(goalButton(page, 'Complete')).toBeVisible()
+  await run(page, 'cat /delivered/2917.msg')
+  await expect(transcript(page)).toContainText('Scope: 8C2F-2917')
+  await run(page, 'logout')
+  await run(page, 'restore-notice ' + proofs[1].args.join(' '))
+  await expect(transcript(page)).toContainText('Connect to a host first.')
+  await run(page, 'connect postbox-03')
+  await run(page, 'cat /delivered/2917.msg')
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText('Scope: 8C2F-2917')
+  await expect(page.getByRole('heading', { name: 'Dead Letter · Complete' })).toHaveCount(1)
   await run(page, 'local scenario 003-the-index')
   await expect(session(page)).toHaveAccessibleName(/@index-09/)
   await run(page, 'reconcile outsider')
@@ -489,7 +506,7 @@ test('switches levels in a debug session and keeps the campaign save separate', 
   page,
 }, info) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_TEST_PREVIEW), 'Requires the development server')
-  const saved = campaignSave(await production.manifest().then(production.campaign), {
+  const saved = await campaignSave(await production.manifest().then(production.campaign), {
     version: 1,
     current: '001-the-relay',
     completed: [],

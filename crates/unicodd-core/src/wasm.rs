@@ -108,7 +108,7 @@ pub fn validate_recovery_dataset(dataset: &[u8]) -> String {
             ErrorCode::InvalidProgram,
             "dataset",
         )
-        .and_then(|dataset| core::recovery::validate_dataset(&dataset)),
+        .and_then(|dataset| core::recovery::validate_data(&dataset)),
     )
 }
 

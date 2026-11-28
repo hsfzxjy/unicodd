@@ -1,3 +1,4 @@
+import { noticeFixture } from '../notice-fixture'
 import { expect, test } from '@playwright/test'
 import { skipOpening } from './opening'
 
@@ -19,7 +20,7 @@ for (const [width, height] of [
       reducedMotion: 'reduce',
     })
 
-    test('keeps a long route draft editable with the Goal and Unicode tools open', async ({
+    test('keeps a long reconstruction draft editable with the Goal and Unicode tools open', async ({
       page,
     }) => {
       const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -35,6 +36,11 @@ for (const [width, height] of [
       await run('login 𝐌AINT')
       await run('cat /queue/8c2f.msg')
       await page.getByRole('combobox', { name: 'Case' }).selectOption('002-dead-letter')
+      const { proofs } = await noticeFixture()
+      await run('restore-notice ' + proofs[0].args.join(' '))
+      await run('cat /delivered/2917.msg')
+      await page.getByRole('combobox', { name: 'Case' }).selectOption('003-the-index')
+      await run('reconcile Mіra')
       const goal = button('Goal: In progress')
       if (phone) {
         const picker = button('Commands')
@@ -47,11 +53,11 @@ for (const [width, height] of [
         await expect(free).toHaveValue('draft 🧪')
         expect(await free.evaluate((field: HTMLInputElement) => field.selectionStart)).toBe(0)
         await picker.tap()
-        await page.getByRole('menuitemradio', { name: /^route / }).tap()
-      } else await run('route')
+        await page.getByRole('menuitemradio', { name: /^reconstruct / }).tap()
+      } else await run('reconstruct')
 
-      const header = input('Header recipient')
-      const envelope = input('Envelope recipient')
+      const header = input('Original name A')
+      const envelope = input('Original name B')
       const draft = (phone ? 'a🧪é\u200b' : 'a🧪é\n').repeat(28)
       await expect(header).toBeFocused()
       await header.fill(draft)
@@ -61,7 +67,7 @@ for (const [width, height] of [
       await expect(
         page.getByText('140 total', { exact: true }).filter({ visible: true }),
       ).toBeVisible()
-      const label = page.getByText('Header recipient', { exact: true })
+      const label = page.getByText('Original name A', { exact: true })
       await expect(label).toHaveCSS('font-family', /^system-ui\b/u)
       if (phone) {
         const field = (await header.boundingBox())!
@@ -71,11 +77,11 @@ for (const [width, height] of [
 
       await goal.click()
       await expect(page.getByRole('region', { name: 'Goal', exact: true })).toContainText(
-        'Release and read',
+        'Verify both original registrations',
       )
-      const kind = page.getByRole('combobox', { name: 'Header recipient inspector type' })
+      const kind = page.getByRole('combobox', { name: 'Original name A inspector type' })
       await kind.selectOption('utf-8')
-      const inspector = page.getByRole('region', { name: 'Header recipient Unicode inspector' })
+      const inspector = page.getByRole('region', { name: 'Original name A Unicode inspector' })
       const status = inspector.getByText(/^Page \d+ of \d+$/)
       const byteGroups = inspector.getByRole('button', { name: /^Byte offset/ })
       await expect(status).toBeHidden()
@@ -94,7 +100,7 @@ for (const [width, height] of [
         await kind.selectOption('code-points')
         await expect(status).toHaveCount(0)
         const points = inspector
-          .getByRole('group', { name: 'Header recipient code points' })
+          .getByRole('group', { name: 'Original name A code points' })
           .getByRole('button')
         await expect(points).toHaveCount(140)
         await expect(points.first()).toBeInViewport({ ratio: 1 })

@@ -1,6 +1,11 @@
 MONONYM / POSTBOX-03
 Legacy delivery gateway
 
-/spool retains intake records and deployment history. Released messages are filed under /delivered.
+The notice stays in the delivery queue while we review the adapter.
 
-Operations correspondence is archived in /mail. Transport and contact-import samples are kept under /samples.
+/spool/2917.msg             Intake record and review scope
+/spool/router-history.txt   Rollout and partial rollback
+/spool/retained-tests.txt   Observations retained from the active writer
+/tools/router-replay.txt    Offline runner and historical examples
+
+Operations correspondence is archived in /mail.

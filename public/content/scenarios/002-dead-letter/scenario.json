@@ -1,9 +1,9 @@
 {
   "version": 1,
   "title": "Dead Letter",
-  "introduction": "Notice 2917 is at postbox-03 under a delivery hold.",
+  "introduction": "Notice 2917 remains under a delivery hold. Postbox-03 received the Relay closeout ticket for its escrow copy.",
   "outputTiming": {
-    "route": [
+    "restore-notice": [
       {
         "afterRows": 0,
         "minMs": 100,
@@ -11,7 +11,7 @@
       }
     ]
   },
-  "roles": ["guest"],
+  "roles": ["guest", "incident-reviewer"],
   "flags": ["released"],
   "local": {
     "user": "operator",
@@ -23,23 +23,27 @@
       "id": "postbox-03",
       "name": "Legacy mail gateway",
       "guest": {
-        "user": "guest",
-        "role": "guest"
+        "user": "operator",
+        "role": "incident-reviewer"
       },
-      "welcome": "Postbox queue online. Held notices remain in the spool.",
+      "welcome": "Postbox queue online. Incident review scope 8C2F-2917 active.",
       "status": [
         {
           "label": "Notice 2917",
           "value": "Held in the queue",
           "after": {
             "flag": "released",
-            "value": "Body ready to read"
+            "value": "Review copy ready"
           },
-          "description": "The hold keeps recovery mail from reaching the wrong account."
+          "description": "The live hold remains in force while the incident console reviews the escrow copy."
         },
         {
           "label": "Router version",
           "value": "2.8.1-r1"
+        },
+        {
+          "label": "Review scope",
+          "value": "8C2F-2917"
         }
       ],
       "resources": [
@@ -47,7 +51,25 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/README.txt"
+          "content": "files/README.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "metadata"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "deployments"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "retained"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "runner"
+            }
+          ]
         },
         {
           "id": "mail",
@@ -79,25 +101,6 @@
           "content": "mail/envelope-field.json"
         },
         {
-          "id": "samples",
-          "path": "/samples",
-          "type": "directory"
-        },
-        {
-          "id": "sample",
-          "path": "/samples/legacy-address.txt",
-          "type": "file",
-          "content": "files/legacy-address.txt",
-          "inspectNotation": true
-        },
-        {
-          "id": "address_card",
-          "path": "/samples/address-card.txt",
-          "type": "file",
-          "content": "files/address-card.txt",
-          "inspectLines": [4]
-        },
-        {
           "id": "spool",
           "path": "/spool",
           "type": "directory"
@@ -117,6 +120,40 @@
           "format": "log"
         },
         {
+          "id": "retained",
+          "path": "/spool/retained-tests.txt",
+          "type": "file",
+          "content": "files/retained-tests.txt",
+          "inspectNotation": true,
+          "format": "evidence"
+        },
+        {
+          "id": "tools",
+          "path": "/tools",
+          "type": "directory"
+        },
+        {
+          "id": "runner",
+          "path": "/tools/router-replay.txt",
+          "type": "file",
+          "content": "files/router-replay.txt",
+          "inspectNotation": true,
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "route-trial"
+            },
+            {
+              "type": "operationLink",
+              "command": "restore-notice"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "retained"
+            }
+          ]
+        },
+        {
           "id": "delivered",
           "path": "/delivered",
           "type": "directory"
@@ -127,84 +164,99 @@
           "type": "mail",
           "content": "mail/2917.json",
           "access": {
+            "roles": ["incident-reviewer"],
             "flag": "released"
           },
-          "denied": "Message 2917 is still quarantined."
+          "denied": "Notice 2917 is under delivery hold. Restore the scoped review copy from this reviewer session."
         }
       ],
-      "operation": {
-        "command": "route",
-        "label": "Recipient",
-        "actionLabel": "Route message",
-        "submitLabel": "Submit route",
-        "puzzle": "puzzle.json",
-        "success": [
-          {
-            "type": "flag",
-            "flag": "released",
-            "milestone": {
-              "id": "notice-released",
-              "title": "Notice 2917 released",
-              "text": "The notice is out of quarantine and ready to read."
+      "recovery": [
+        {
+          "command": "route-trial",
+          "label": "Router trial",
+          "actionLabel": "Run a router trial",
+          "submitLabel": "Run trial",
+          "access": {
+            "roles": ["incident-reviewer"]
+          },
+          "fields": [
+            {
+              "input": "branch",
+              "label": "Branch",
+              "initial": "header"
+            },
+            {
+              "input": "order",
+              "label": "Stage order",
+              "initial": ""
+            },
+            {
+              "input": "sample",
+              "label": "Sample",
+              "initial": "all"
             }
+          ],
+          "success": [],
+          "failure": "The router trial could not be run."
+        },
+        {
+          "command": "restore-notice",
+          "label": "Escrow review copy",
+          "actionLabel": "Restore the notice copy",
+          "submitLabel": "Verify orders",
+          "access": {
+            "roles": ["incident-reviewer"]
           },
-          {
-            "type": "message",
-            "text": "Route accepted. Resolved recipient: Mira. Message released from quarantine."
-          },
-          {
-            "type": "resourceLink",
-            "resource": "body"
-          }
-        ],
-        "failure": "Routing rejected. Resolved header and envelope recipients differ.",
-        "rejected": [
-          {
-            "check": "delivery_hold",
-            "message": "Header quarantine: recipient is under delivery hold.",
-            "stage": "header"
-          },
-          {
-            "check": "header_resolves",
-            "message": "Header cleanup: recipient could not be resolved.",
-            "stage": "header"
-          },
-          {
-            "check": "header_bytes",
-            "message": "Header replay: byte length differs from the captured header.",
-            "stage": "header"
-          },
-          {
-            "check": "envelope_reserved",
-            "message": "Envelope gateway: canonical recipient is restricted on manual routes.",
-            "stage": "envelope"
-          },
-          {
-            "check": "envelope_capacity",
-            "message": "Envelope transport: recipient exceeds six UTF-8 bytes.",
-            "stage": "envelope"
-          },
-          {
-            "check": "envelope_resolves",
-            "message": "Envelope lookup: recipient could not be resolved.",
-            "stage": "envelope"
-          }
-        ],
-        "fields": [
-          {
-            "input": "header",
-            "inspectors": ["code-points", "utf-8"],
-            "label": "Header recipient",
-            "initial": "Mira"
-          },
-          {
-            "input": "envelope",
-            "inspectors": ["utf-8", "code-points"],
-            "label": "Envelope recipient",
-            "initial": "Mira"
-          }
-        ]
-      }
+          "fields": [
+            {
+              "input": "header-order",
+              "label": "Header order",
+              "initial": ""
+            },
+            {
+              "input": "envelope-order",
+              "label": "Envelope order",
+              "initial": ""
+            }
+          ],
+          "success": [
+            {
+              "type": "flag",
+              "flag": "released",
+              "milestone": {
+                "id": "notice-copy-ready",
+                "title": "Notice 2917 review copy ready",
+                "text": "The scope permits review of the escrowed copy. The live delivery hold remains in force."
+              }
+            },
+            {
+              "type": "message",
+              "text": "Adapter behavior reconciled."
+            },
+            {
+              "type": "message",
+              "text": "Escrow copy 2917 ready for this incident."
+            },
+            {
+              "type": "resourceLink",
+              "resource": "body"
+            }
+          ],
+          "failure": "The notice copy is unavailable.",
+          "rejected": [
+            {
+              "check": "observations",
+              "message": "The proposed orders diverge from the retained observations.",
+              "stage": "replay"
+            },
+            {
+              "check": "escrow-scope",
+              "message": "The session does not match the notice escrow scope.",
+              "stage": "scope"
+            }
+          ]
+        }
+      ]
     }
   ],
   "objective": {
@@ -213,12 +265,12 @@
         {
           "host": "postbox-03",
           "status": "Notice 2917",
-          "label": "Release the held notice"
+          "label": "Restore the scoped review copy"
         }
       ],
       "finish": "Read notice 2917"
     },
-    "text": "Release and read notice 2917.",
+    "text": "Reconstruct the historical router and read the escrowed copy of notice 2917.",
     "read": "body",
     "message": "Notice 2917 recovered.",
     "completionBand": true,
@@ -231,10 +283,16 @@
         "type": "discover",
         "scenario": "003-the-index"
       }
-    ]
+    ],
+    "handoff": "notice",
+    "reopenFiled": true
   },
   "inbox": {
     "content": "mail/inbox.json",
     "initial": []
+  },
+  "logicRevision": 2,
+  "recovery": {
+    "dataset": "scenarios/002-dead-letter/notice-replay.json"
   }
 }

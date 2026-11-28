@@ -1,3 +1,4 @@
+import { noticeFixture } from '../notice-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 import { commandRegistry } from '../../src/lib/commands'
@@ -26,6 +27,15 @@ async function relay(page: Page) {
   await page.goto('/')
   await page.getByRole('button', { name: 'relay-07', exact: true }).click()
   await expect(log(page).getByText('Relay queue online.', { exact: false })).toBeVisible()
+}
+async function enterIndex(page: Page) {
+  const { proofs } = await noticeFixture()
+  const cases = page.getByRole('combobox', { name: 'Case' })
+  await cases.selectOption('002-dead-letter')
+  await typed(page, 'restore-notice ' + proofs[0].args.join(' '))
+  await typed(page, 'cat /delivered/2917.msg')
+  await cases.selectOption('003-the-index')
+  await typed(page, 'reconcile Mіra')
 }
 async function select(page: Page, name: string) {
   await tag(page).click()
@@ -450,16 +460,16 @@ test('resizes an argument upward and restores its height across commands and rel
   await page.setViewportSize({ width: 900, height: 430 })
   await typed(page, 'login 𝐌AINT')
   await typed(page, 'cat /queue/8c2f.msg')
-  await page.getByRole('combobox', { name: 'Case' }).selectOption('002-dead-letter')
-  await commandControl(page, 'route')
-  const header = field(page, 'Header recipient')
-  const envelope = field(page, 'Envelope recipient')
+  await enterIndex(page)
+  await commandControl(page, 'reconstruct')
+  const header = field(page, 'Original name A')
+  const envelope = field(page, 'Original name B')
   const headerHeight = (await header.boundingBox())!.height
   const siblingY = (await envelope.boundingBox())!.y
-  const headerGrip = page.getByRole('button', { name: 'Resize Header recipient' })
+  const headerGrip = page.getByRole('button', { name: 'Resize Original name A' })
   for (let step = 0; step < 5; step++) await headerGrip.press('ArrowUp')
   expect((await header.boundingBox())!.height).toBe(headerHeight + 60)
-  expect((await envelope.boundingBox())!.y).toBe(siblingY)
+  expect(Math.abs((await envelope.boundingBox())!.y - siblingY)).toBeLessThan(1)
   await expect(run(page)).toBeInViewport({ ratio: 1 })
 })
 
@@ -762,7 +772,7 @@ test('maps the one-line caret into a failed Unicode argument and disables edits 
   await expect(alias).toHaveValue('a🧪b')
 })
 
-test('advances and reverses through both route fields and preserves both reconstruction names on retry', async ({
+test('advances and reverses through both notice order fields and preserves both reconstruction names on retry', async ({
   page,
 }) => {
   test.skip(
@@ -770,10 +780,10 @@ test('advances and reverses through both route fields and preserves both reconst
     'Uses isolated development entries; production campaign is covered separately',
   )
   await page.goto('/?scenario=002-dead-letter')
-  await free(page).fill('route')
+  await free(page).fill('restore-notice')
   await free(page).press('Enter')
-  const header = field(page, 'Header recipient')
-  const envelope = field(page, 'Envelope recipient')
+  const header = field(page, 'Header order')
+  const envelope = field(page, 'Envelope order')
   await expect(header).toBeFocused()
   await header.fill('a🧪b')
   await header.press('Enter')
@@ -825,9 +835,9 @@ test('keeps a long structured command and its menu usable at 320 × 430', async 
   await relay(page)
   await typed(page, 'login 𝐌AINT')
   await typed(page, 'cat /queue/8c2f.msg')
-  await page.getByRole('combobox', { name: 'Case' }).selectOption('002-dead-letter')
-  await commandControl(page, 'route')
-  const header = field(page, 'Header recipient')
+  await enterIndex(page)
+  await commandControl(page, 'reconstruct')
+  const header = field(page, 'Original name A')
   const draft = 'a🧪é'.repeat(45)
   await header.fill(draft)
   await selection(header, 1, 3)

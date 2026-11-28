@@ -5,7 +5,7 @@
       "from": "Rowan / Messaging",
       "to": "Mara / Security",
       "subject": "Re: Temporary delivery hold",
-      "body": "We rolled back the quarantine adapter this morning. Its normalized-header dependency was dropping requests on retry. The current adapter sees the raw header and searches for the held alias as a contiguous string. Eli's resolver cleanup is still live downstream.\n\nI've put the actual rollout record under /spool. The older hold instructions describe a different build.",
+      "body": "The normalized-header dependency was dropping requests on retry. We partially rolled back the adapter this morning. I've exported the counters that survived acceptance run R-2917 to /spool/retained-tests.txt, with the active writer in the rollout record. My offline runner can check which order fits those records.",
       "date": "2026-08-20"
     },
     {
@@ -13,7 +13,7 @@
       "from": "Mara / Security",
       "to": "Rowan / Messaging",
       "subject": "Re: Temporary delivery hold",
-      "body": "Please open a ticket. If this comes back to us on a weekend, the person on call needs the running version and the rollback scope.",
+      "body": "I've signed the incident console's copy ticket 8C2F-2917 against the Relay closeout and the verified account record. After the adapter review, the scoped reviewer may read the escrow copy of notice 2917 on this console. Keep the live delivery hold in force. Neither branch of the offline runner should send mail.",
       "date": "2026-08-20"
     }
   ]

@@ -1,0 +1,20 @@
+POSTBOX-03 / ACCEPTANCE OBSERVATIONS
+Retained run: R-2917
+Writer: 2.8.1-r1
+Synthetic recipients. Live messages sent: 0
+
+Header
+H-11 · Mi​ra · hold clear
+       U+004D U+0069 U+200B U+0072 U+0061 · intake counter
+H-12 · op​s · lookup ops
+       U+006F U+0070 U+200B U+0073 · fixture directory
+H-13 · Mi‍ra · lookup miss
+       U+004D U+0069 U+200D U+0072 U+0061 · fixture directory
+
+Envelope
+E-21 · Ｍｉra · size 8 UTF-8 bytes · over capacity
+       U+FF2D U+FF49 U+0072 U+0061 · transport monitor
+E-22 · Ｍira · guard clear · resolve 0002917
+       U+FF2D U+0069 U+0072 U+0061 · intake counter and fixture directory
+
+Every other column: No observation retained.

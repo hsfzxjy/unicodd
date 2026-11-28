@@ -14,6 +14,9 @@ type Operations = Pick<
   | 'validate_dossier_dataset'
   | 'run_dossier'
 >
+
+export type WorkspaceTransition = 'unchanged' | 'replace-workspace' | 'replace-and-invalidate'
+
 const encoder = new TextEncoder()
 const programLimit = 13 * 1024 * 1024
 const inputLimit = 2 * 1024 * 1024
@@ -74,6 +77,14 @@ function jsonBytes(
   }
 }
 
+function requestBytes(request: { args: string[] }) {
+  for (const [index, arg] of request.args.entries()) {
+    const invalid = surrogateError(arg, 'invalid_input', 'args.' + index)
+    if (invalid) return invalid
+  }
+  return jsonBytes(request, inputLimit, 'request', 'invalid_input')
+}
+
 export function createEngine(load: () => Promise<Operations>): Engine {
   let loading: Promise<Operations> | undefined
 
@@ -110,19 +121,11 @@ export function createEngine(load: () => Promise<Operations>): Engine {
       return data.ok ? call((module) => module.validate_dossier_dataset(data.value)) : data
     },
     async runDossier(request) {
-      for (const [index, arg] of request.args.entries()) {
-        const invalid = surrogateError(arg, 'invalid_input', 'args.' + index)
-        if (invalid) return invalid
-      }
-      const data = jsonBytes(request, inputLimit, 'request', 'invalid_input')
+      const data = requestBytes(request)
       return data.ok ? call((module) => module.run_dossier(data.value)) : data
     },
     async runRecovery(request) {
-      for (const [index, arg] of request.args.entries()) {
-        const invalid = surrogateError(arg, 'invalid_input', 'args.' + index)
-        if (invalid) return invalid
-      }
-      const data = jsonBytes(request, inputLimit, 'request', 'invalid_input')
+      const data = requestBytes(request)
       return data.ok ? call((module) => module.run_recovery(data.value)) : data
     },
     async evaluate(program, inputs, trace = false) {

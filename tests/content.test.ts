@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createContentLoader } from '../src/lib/content'
+import { levelRevision } from '../src/lib/scenario'
 import { engine, fixtures, production, productionRoot, readProduction } from './scenario-content'
 
 it('loads the production scenario catalog in progression order', async () => {
@@ -398,5 +399,91 @@ it('validates recovery datasets, authoring parameters and cross-scenario handoff
   audit.objective.action = 'verify'
   await expect(override(release.scenario, audit).scenario(release)).rejects.toThrow(
     /Unknown recovery completion action/,
+  )
+})
+
+it('loads case-local exercise references without mixing sibling datasets or revisions', async () => {
+  const entries = await production.manifest()
+  const [backlog, handshake] = entries.slice(3)
+  const other = await production.scenario(handshake)
+  const authored = JSON.parse((await readProduction(backlog.scenario)).toString())
+  authored.recovery.exercise = 'exercise.json'
+  const path = backlog.scenario.replace('scenario.json', 'exercise.json')
+  const exercise = { version: 1, kind: 'queue-resume', marker: 'E\u0301' }
+  const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+  const read = (file: string) =>
+    file === path
+      ? Promise.resolve(encode(exercise))
+      : file === backlog.scenario
+        ? Promise.resolve(encode(authored))
+        : readProduction(file)
+  const validateRecovery = vi
+    .fn<Parameters<typeof createContentLoader>[1]['validateRecovery']>()
+    .mockResolvedValue({ ok: true, value: null })
+  const runRecovery = vi.fn<typeof engine.runRecovery>(({ dataset, ...request }) => {
+    if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
+    const { exercise: _exercise, ...base } = dataset
+    return engine.runRecovery({ ...request, dataset: base })
+  })
+  const loader = createContentLoader(read, { ...engine, validateRecovery, runRecovery })
+  const [queue, broker] = await Promise.all([loader.scenario(backlog), loader.scenario(handshake)])
+  expect(queue.recovery).toMatchObject({ exercisePath: path, dataset: { exercise } })
+  expect(broker.recovery?.dataset).not.toHaveProperty('exercise')
+  expect(levelRevision(broker)).toEqual(levelRevision(other))
+  expect(validateRecovery).toHaveBeenCalledWith(expect.objectContaining({ exercise }))
+  expect(runRecovery).toHaveBeenCalledWith(
+    expect.objectContaining({ dataset: queue.recovery?.dataset }),
+  )
+
+  exercise.marker = 'É'
+  const changed = await createContentLoader(read, {
+    ...engine,
+    validateRecovery,
+    runRecovery,
+  }).scenario(backlog)
+  expect(levelRevision(changed)).not.toEqual(levelRevision(queue))
+  await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
+    /exercise\.json.*invalid_program/,
+  )
+  exercise.version = 2
+  await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
+    /exercise\.json.*version.*Unsupported/,
+  )
+  exercise.version = 1
+  exercise.kind = 'unknown'
+  await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
+    /exercise\.json.*kind.*Unknown/,
+  )
+  authored.recovery.exercise = '../exercise.json'
+  await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
+    /recovery\.exercise.*relative/,
+  )
+})
+
+it('passes the dossier exercise separately from the sealed catalog', async () => {
+  const entry = (await production.manifest())[9]
+  const original = await production.scenario(entry)
+  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
+  authored.dossier.exercise = 'exercise.json'
+  const exercise = { version: 1, kind: 'needle-rule' }
+  const read = async (path: string) => {
+    if (path === entry.scenario) return new TextEncoder().encode(JSON.stringify(authored))
+    if (path === entry.scenario.replace('scenario.json', 'exercise.json'))
+      return new TextEncoder().encode(JSON.stringify(exercise))
+    return readProduction(path)
+  }
+  const runDossier = vi.fn<typeof engine.runDossier>(({ exercise: _exercise, ...request }) =>
+    engine.runDossier(request),
+  )
+  const loader = createContentLoader(read, { ...engine, runDossier })
+  const loaded = await loader.scenario(entry)
+  expect(loaded.dossier?.snapshot).toBe(original.dossier?.snapshot)
+  expect(levelRevision(loaded)).not.toBe(levelRevision(original))
+  expect(runDossier).toHaveBeenCalledWith(
+    expect.objectContaining({ exercise, dataset: original.dossier?.dataset }),
+  )
+  exercise.kind = 'mask-patches'
+  await expect(loader.scenario(entry)).rejects.toThrow(
+    /exercise kind must match this dossier stage/,
   )
 })

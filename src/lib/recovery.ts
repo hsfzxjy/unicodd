@@ -1,3 +1,5 @@
+import type { WorkspaceTransition } from './engine.ts'
+
 export const recoveryArity = {
   collate: 4,
   replay: 5,
@@ -34,8 +36,24 @@ export interface Registration {
   verified: boolean
 }
 
-// The complete dataset and evaluator context are validated and interpreted by Rust.
-export interface RecoveryDataset {
+export const recoveryExerciseKinds = [
+  'queue-resume',
+  'broker-claims',
+  'audit-layout',
+  'delivery-ledger',
+  'frame-recovery',
+  'index-migration',
+] as const
+
+// Rust validates and interprets the body of each exercise.
+export type ExerciseFixture<Kind extends string> = Readonly<
+  { version: 1; kind: Kind } & Record<string, unknown>
+>
+
+export type RecoveryExercise = ExerciseFixture<(typeof recoveryExerciseKinds)[number]>
+
+export interface CanonicalRecoveryDataset {
+  kind?: never
   incident: string
   revision: string
   registrations: Registration[]
@@ -47,7 +65,19 @@ export interface RecoveryDataset {
     diagnostic: boolean
   }[]
   archive?: { sources: OutboxReceipt[] }
+  exercise?: RecoveryExercise
 }
+
+export type RecoveryDataset =
+  | CanonicalRecoveryDataset
+  | {
+      version: 1
+      kind: 'notice-replay'
+      incident: string
+      revision: string
+      scope: unknown
+      samples: unknown
+    }
 
 export type RecoveryContext = Readonly<Record<string, unknown>>
 
@@ -177,6 +207,7 @@ export interface RecoveryReport {
   rows: RecoveryRow[]
   context: RecoveryContext
   handoff?: Handoff
+  transition?: WorkspaceTransition
 }
 
 export function archiveRows(handoff: Handoff): RecoveryRow[] {

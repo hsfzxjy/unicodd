@@ -274,6 +274,8 @@ watch([scenarioId, attempt], async ([id]) => {
   const saved = campaign.level(id)
   const active = createRuntime(loaded, props.engine, campaign, saved?.runtime)
   runtime = active
+  await active.restoreWorkspace()
+  if (runtime !== active) return
   initialComposer.value = saved?.composer
   const savedPanel = saved?.sessionPanel
   openPanel.value =

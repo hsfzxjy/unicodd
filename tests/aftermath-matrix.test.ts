@@ -271,6 +271,7 @@ it('rejects absent prerequisites, modified ownership, substituted captures and u
   expect(failed(await evaluate('mirror', reconciliation))).toEqual(['ingestion-required'])
   const boundary = all.find(({ id }) => id === '009-the-boundary')!
   const dataset = structuredClone(boundary.recovery!.dataset)
+  if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
   dataset.archive!.sources[1].archiveId = dataset.archive!.sources[0].archiveId
   expect(await engine.validateRecovery(dataset)).toMatchObject({
     ok: false,

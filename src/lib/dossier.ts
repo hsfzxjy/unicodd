@@ -1,5 +1,7 @@
-import type { RecoveryRow } from './recovery.ts'
+import type { WorkspaceTransition } from './engine.ts'
+import type { ExerciseFixture, RecoveryRow } from './recovery.ts'
 import type { Scenario } from './scenario.ts'
+import { unpairedSurrogate } from './unicode.ts'
 
 export const dossierArity = {
   search: 3,
@@ -34,6 +36,14 @@ export const dossierPredecessor: Partial<Record<DossierStage, DossierStage>> = {
   bundle: 'publication',
 }
 export type DossierStage = keyof typeof dossierStages
+
+export const dossierExerciseKinds = {
+  selection: 'needle-rule',
+  publication: 'mask-patches',
+  bundle: 'parcel-layout',
+} as const satisfies Record<DossierStage, string>
+
+export type DossierExercise = ExerciseFixture<(typeof dossierExerciseKinds)[DossierStage]>
 
 export function isDossierCommand(command: string): command is DossierCommand {
   return Object.hasOwn(dossierArity, command)
@@ -82,6 +92,7 @@ export function dossierReview(
   return {
     version: 1,
     dataset: scenario.dossier!.dataset,
+    exercise: scenario.dossier!.exercise,
     command: dossierStages[stage],
     args: [],
     candidate: stage === 'selection' ? receipt.selection : receipt[stage]!.args,
@@ -112,13 +123,17 @@ export function validArguments(value: unknown, count: number): value is string[]
   return (
     Array.isArray(value) &&
     value.length === count &&
-    value.every((item) => typeof item === 'string' && item.length <= 2048)
+    Array.from(value).every(
+      (item) =>
+        typeof item === 'string' && item.length <= 2048 && unpairedSurrogate(item) === undefined,
+    )
   )
 }
 
 export interface DossierRequest {
   version: 1
   dataset: unknown
+  exercise?: DossierExercise
   command: DossierCommand
   args: string[]
   candidate?: string[]
@@ -132,4 +147,5 @@ export interface DossierReport {
   rows: RecoveryRow[]
   candidate: string[] | null
   handoff: DossierReceipt | null
+  transition?: WorkspaceTransition
 }

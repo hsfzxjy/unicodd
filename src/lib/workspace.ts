@@ -150,13 +150,15 @@ export async function replayJournal(
   engine: Engine,
   direct?: DirectEntry,
 ) {
-  function open(checkpoint: Checkpoint) {
+  async function open(checkpoint: Checkpoint) {
     if (!checkpoint?.runtime || !checkpoint.campaign) throw new Error('Invalid checkpoint')
     const campaign = createCampaign(scenarios, undefined, direct, checkpoint.campaign)
-    return { campaign, runtime: createRuntime(scenario, engine, campaign, checkpoint.runtime) }
+    const runtime = createRuntime(scenario, engine, campaign, checkpoint.runtime)
+    await runtime.restoreWorkspace()
+    return { campaign, runtime }
   }
 
-  let { campaign, runtime } = open(journal.start)
+  let { campaign, runtime } = await open(journal.start)
   const entries: Entry[] = journal.welcome ? [{ id: 0, output: runtime.welcome() }] : []
   const frames: JournalFrame[] = []
   let lastId = 0
@@ -168,7 +170,7 @@ export async function replayJournal(
     )
       throw new Error('Invalid command record')
     lastId = record.id
-    if (record.checkpoint) ({ campaign, runtime } = open(record.checkpoint))
+    if (record.checkpoint) ({ campaign, runtime } = await open(record.checkpoint))
     const before = { runtime: runtime.snapshot(), campaign: campaign.snapshot() }
     const { action } = record
     const output =

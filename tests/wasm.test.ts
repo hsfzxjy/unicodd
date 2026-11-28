@@ -126,6 +126,36 @@ describe('generated WASM bindings', () => {
     expect(loaded).toBe(false)
   })
 
+  it('checks Unicode in exercise data and staged context before WASM transport', async () => {
+    const guard = createEngine(async () => {
+      throw new Error('Unexpected load')
+    })
+    await expect(
+      guard.runDossier({
+        version: 1,
+        dataset: {},
+        exercise: { version: 1, kind: 'needle-rule', marker: '🧪\ud800' },
+        command: 'select',
+        args: [],
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_input', path: 'request.marker', offset: 2 },
+    })
+    await expect(
+      guard.runRecovery({
+        version: 1,
+        dataset: { incident: 'sample', revision: 'test', registrations: [], receipts: [] },
+        context: { 'key\udfff': 'value' },
+        command: 'verify',
+        args: [],
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_input', path: 'request', offset: 3 },
+    })
+  })
+
   it('reports a failed initialization and permits a retry', async () => {
     let first = true
     const retry = createEngine(async () => {

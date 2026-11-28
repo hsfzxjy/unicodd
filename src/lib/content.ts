@@ -4,6 +4,7 @@ import { commandRegistry } from './commands.ts'
 import {
   dossierArity,
   dossierCandidates,
+  dossierExerciseKinds,
   dossierPredecessor,
   dossierStages,
   isDossierCommand,
@@ -12,7 +13,9 @@ import {
 import {
   archiveStages,
   recoveryArity,
+  recoveryExerciseKinds,
   type ArchiveStage,
+  type ExerciseFixture,
   type RecoveryCommand,
   type RecoveryDataset,
 } from './recovery.ts'
@@ -220,13 +223,40 @@ export function createContentLoader(
     return { dataset, snapshot: validation.value }
   }
 
-  async function loadDataset(path: string, archive?: string): Promise<RecoveryDataset> {
+  async function loadExercise<Kind extends string>(
+    path: string,
+    kinds: readonly Kind[],
+  ): Promise<ExerciseFixture<Kind>> {
+    const field = await json(path)
+    if (!field.value || typeof field.value !== 'object' || Array.isArray(field.value))
+      return field.fail('Expected an exercise object.')
+    const data = field.value as Record<string, unknown>
+    field.at('version', data.version).version()
+    const kind = field.at('kind', data.kind).ref(kinds, 'exercise kind')
+    return { ...data, version: 1, kind }
+  }
+
+  async function loadDataset(
+    path: string,
+    archive?: string,
+    exercisePath?: string,
+  ): Promise<RecoveryDataset> {
     const data = await json(path)
-    const value = archive
-      ? { ...(data.value as object), archive: (await json(archive)).value }
-      : data.value
+    const standalone = (data.value as { kind?: unknown } | null)?.kind === 'notice-replay'
+    if (standalone && (archive || exercisePath))
+      data.fail('A standalone notice dataset cannot have an archive or exercise asset.')
+    const value =
+      archive || exercisePath
+        ? {
+            ...(data.value as object),
+            ...(archive && { archive: (await json(archive)).value }),
+            ...(exercisePath && {
+              exercise: await loadExercise(exercisePath, recoveryExerciseKinds),
+            }),
+          }
+        : data.value
     const validation = await engine.validateRecovery(value)
-    if (!validation.ok) engineFailure(archive ?? path, validation.error)
+    if (!validation.ok) engineFailure(exercisePath ?? archive ?? path, validation.error)
     return value as RecoveryDataset
   }
 
@@ -298,20 +328,26 @@ export function createContentLoader(
       const roles = ids(get('roles'))
       const flags = ids(get('flags'))
       const recovery = await get('recovery').optional(async (field) => {
-        const data = field.object('dataset', 'source', 'prior', 'archive')
+        const data = field.object('dataset', 'source', 'prior', 'archive', 'exercise')
         const path = data('dataset').asset(true)
         const archive = data('archive').optional((item) => item.asset(true))
-        const key = JSON.stringify([path, archive])
+        const exercisePath = data('exercise').optional((item) => folder + item.asset(true))
+        const key = JSON.stringify([path, archive, exercisePath])
         if (!datasets.has(key)) {
           datasets.set(
             key,
-            loadDataset(path, archive).catch((error) => {
+            loadDataset(path, archive, exercisePath).catch((error) => {
               datasets.delete(key)
               throw error
             }),
           )
         }
         const dataset = await datasets.get(key)!
+        if (dataset.kind === 'notice-replay') {
+          if (data('source').value !== undefined || data('prior').value !== undefined)
+            field.fail('A standalone notice dataset cannot have an original export or predecessor.')
+          return { path, dataset }
+        }
         const source = data('source').asset(true)
         const originals = (await json(source)).object(
           'merge_event',
@@ -349,6 +385,7 @@ export function createContentLoader(
           dataset,
           source,
           archive,
+          exercisePath,
           prior: data('prior').optional((item) => item.id()),
         }
       })
@@ -363,8 +400,9 @@ export function createContentLoader(
         return { messages, initial }
       })
       const dossier = await get('dossier').optional(async (field) => {
-        const get = field.object('dataset', 'prior')
+        const get = field.object('dataset', 'prior', 'exercise')
         const path = get('dataset').asset(true)
+        const exercisePath = get('exercise').optional((item) => folder + item.asset(true))
         if (!dossiers.has(path)) {
           dossiers.set(
             path,
@@ -378,6 +416,10 @@ export function createContentLoader(
           path,
           ...(await dossiers.get(path)!),
           prior: get('prior').optional((item) => item.id()),
+          exercisePath,
+          exercise: exercisePath
+            ? await loadExercise(exercisePath, Object.values(dossierExerciseKinds))
+            : undefined,
         }
       })
       const inboxIds = inbox?.messages.map(({ id }) => id) ?? []
@@ -492,6 +534,7 @@ export function createContentLoader(
           ? await engine.runDossier({
               version: 1,
               dataset: dossier?.dataset ?? field.fail('Declare a dossier snapshot.'),
+              exercise: dossier?.exercise,
               command,
               args,
             })
@@ -860,6 +903,8 @@ export function createContentLoader(
       const stage = objective('dossier').optional((item) =>
         item.ref(Object.keys(dossierStages) as DossierStage[], 'dossier stage'),
       )
+      if (dossier?.exercise && (!stage || dossier.exercise.kind !== dossierExerciseKinds[stage]))
+        objective('dossier').fail('The exercise kind must match this dossier stage.')
       const action = objective('action').optional((item) =>
         item.ref(
           hosts

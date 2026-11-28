@@ -83,7 +83,9 @@ it('counts both authentic receipts once and leaves the authorization read as the
   await run('lookup tr IRIS')
   await run('lookup tr IRIS')
   const saved = structuredClone(runtime.snapshot())
-  const diagnostic = scenario.recovery!.dataset.receipts.find(({ diagnostic }) => diagnostic)!
+  const dataset = scenario.recovery!.dataset
+  if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
+  const diagnostic = dataset.receipts.find(({ diagnostic }) => diagnostic)!
   const receipts = saved.recovery?.['recovery-05'].context.receipts
   if (!Array.isArray(receipts)) throw new Error('Expected a staged receipt.')
   receipts.push(diagnostic.id)

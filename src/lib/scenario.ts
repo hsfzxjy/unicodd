@@ -1,6 +1,11 @@
 import type { Program } from '../types.ts'
-import type { ArchiveStage, RecoveryCommand, RecoveryDataset } from './recovery.ts'
-import type { DossierCommand, DossierStage } from './dossier.ts'
+import type {
+  ArchiveStage,
+  CanonicalRecoveryDataset,
+  RecoveryCommand,
+  RecoveryDataset,
+} from './recovery.ts'
+import type { DossierCommand, DossierExercise, DossierStage } from './dossier.ts'
 import type { Action } from './runtime.ts'
 import type { ArgumentInspector } from './argument-inspectors.ts'
 
@@ -140,14 +145,30 @@ export interface Scenario {
   initialHost?: string
   hosts: Host[]
   inbox?: { messages: MailMessage[]; initial: string[] }
-  recovery?: {
+  recovery?: { path: string } & (
+    | {
+        dataset: CanonicalRecoveryDataset
+        source: string
+        prior?: string
+        archive?: string
+        exercisePath?: string
+      }
+    | {
+        dataset: Extract<RecoveryDataset, { kind: 'notice-replay' }>
+        source?: never
+        prior?: never
+        archive?: never
+        exercisePath?: never
+      }
+  )
+  dossier?: {
     path: string
-    dataset: RecoveryDataset
-    source: string
+    dataset: unknown
+    snapshot: string
     prior?: string
-    archive?: string
+    exercisePath?: string
+    exercise?: DossierExercise
   }
-  dossier?: { path: string; dataset: unknown; snapshot: string; prior?: string }
   outputTiming?: Partial<Record<Action['type'], OutputPause[]>>
   objective: (
     | { read: string; handoff?: ArchiveStage; dossier?: DossierStage; action?: never }
@@ -184,7 +205,11 @@ export function levelRevision(scenario: Scenario): string {
       },
     },
   }
-  const json = JSON.stringify(puzzle, (_, value: unknown) =>
+  return materialFingerprint(puzzle)
+}
+
+export function materialFingerprint(data: unknown): string {
+  const json = JSON.stringify(data, (_, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
       : value,

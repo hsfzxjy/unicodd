@@ -36,6 +36,7 @@ import {
   type RecoveryRow,
 } from './recovery.ts'
 import {
+  materialFingerprint,
   parentPath,
   type CaseStep,
   type Effect,
@@ -154,6 +155,7 @@ export interface RuntimeSnapshot {
   recovery?: Session['recovery']
   dossier?: Session['dossier']
   dataset?: { incident: string; revision: string }
+  priorBinding?: string
 }
 
 export function linkStatus(
@@ -185,11 +187,23 @@ export function createRuntime(
   const hostKey = (host: Host, destination = scenario.id) => destination + '/' + host.id
   const resourceKey = (host: Host, resource: Resource) => hostKey(host) + '/' + resource.id
   const dossierStage = scenario.objective.dossier
-  const dossierReportFlag = dossierStage
-    ? scenario.hosts
-        .flatMap(({ resources }) => resources)
-        .find(({ id }) => id === scenario.objective.read)?.access?.flag
+  const objectiveResource = scenario.hosts
+    .flatMap(({ resources }) => resources)
+    .find(({ id }) => id === scenario.objective.read)
+  const dossierReportFlag = dossierStage ? objectiveResource?.access?.flag : undefined
+  const recoveryDataset = scenario.recovery?.dataset
+  const hasRecoveryExercise = recoveryDataset && !recoveryDataset.kind && recoveryDataset.exercise
+  const priorBindingRequired =
+    (hasRecoveryExercise && scenario.recovery?.prior) ||
+    (scenario.dossier?.exercise && scenario.dossier.prior)
+  const prior = priorBindingRequired
+    ? (campaign.priorHandoff(scenario.id) ?? campaign.priorDossier(scenario.id))
     : undefined
+  const priorBinding = prior && materialFingerprint(prior)
+  const matchesPrior =
+    !priorBindingRequired ||
+    ((priorBinding !== undefined || campaign.direct(scenario.id)) &&
+      saved?.priorBinding === priorBinding)
   const start = (completed: boolean): Session => {
     const host = scenario.hosts.find(({ id }) => id === scenario.initialHost)
     if (host) campaign.visitHost(hostKey(host))
@@ -198,9 +212,7 @@ export function createRuntime(
     const final = host?.recovery?.find(({ command }) => command === scenario.objective.action)
     const archiveReport =
       (kind && kind === scenario.objective.handoff) || campaign.dossierReceipt(scenario.id)
-        ? scenario.hosts
-            .flatMap(({ resources }) => resources)
-            .find(({ id }) => id === scenario.objective.read)
+        ? objectiveResource
         : undefined
     return {
       host,
@@ -223,20 +235,21 @@ export function createRuntime(
     const host = scenario.hosts.find(({ id }) => id === saved.host)
     if (saved.host === undefined || host) {
       const guest = host?.guest ?? scenario.local
-      const identities = host
-        ? [
-            ...host.operations.flatMap(({ success }) => success),
-            ...(host.recovery ?? []).flatMap(({ success }) => success),
-            ...host.resources.flatMap((resource) =>
-              resource.type === 'directory' ? [] : resource.onRead,
-            ),
-          ].flatMap((effect) => (effect.type === 'session' ? [effect.identity] : []))
-        : []
-      const dataset = scenario.recovery?.dataset
+      const identities =
+        host && matchesPrior
+          ? [
+              ...host.operations.flatMap(({ success }) => success),
+              ...(host.recovery ?? []).flatMap(({ success }) => success),
+              ...host.resources.flatMap((resource) =>
+                resource.type === 'directory' ? [] : resource.onRead,
+              ),
+            ].flatMap((effect) => (effect.type === 'session' ? [effect.identity] : []))
+          : []
       const recovery =
-        dataset &&
-        saved.dataset?.incident === dataset.incident &&
-        saved.dataset.revision === dataset.revision &&
+        recoveryDataset &&
+        matchesPrior &&
+        saved.dataset?.incident === recoveryDataset.incident &&
+        saved.dataset.revision === recoveryDataset.revision &&
         saved.recovery
           ? Object.fromEntries(
               scenario.hosts.flatMap(({ id, recovery }) => {
@@ -265,41 +278,44 @@ export function createRuntime(
           identities.find(
             ({ user, role }) => user === saved.identity?.user && role === saved.identity.role,
           ) ?? guest,
-        flags: saved.flags.filter(
-          (flag) => scenario.flags.includes(flag) && flag !== dossierReportFlag,
-        ),
+        flags: matchesPrior
+          ? saved.flags.filter(
+              (flag) => scenario.flags.includes(flag) && flag !== dossierReportFlag,
+            )
+          : state.flags,
         completed: scenario.dossier ? campaign.completed(scenario.id) : saved.completed,
         recovery,
         dossier:
-          scenario.dossier &&
-          dossierStage &&
-          Object.fromEntries(
-            scenario.hosts.flatMap(({ id }) => {
-              const draft = saved.dossier?.[id]
-              if (draft?.snapshot !== scenario.dossier!.snapshot) return []
-              return [
-                [
-                  id,
-                  {
-                    snapshot: draft.snapshot,
-                    candidate: validArguments(
-                      draft.candidate,
-                      dossierArity[dossierCandidates[dossierStage]],
-                    )
-                      ? draft.candidate
-                      : undefined,
-                    receipt: validDossierReceipt(draft.receipt, draft.snapshot, dossierStage)
-                      ? draft.receipt
-                      : undefined,
-                  },
-                ],
-              ]
-            }),
-          ),
+          matchesPrior && scenario.dossier && dossierStage
+            ? Object.fromEntries(
+                scenario.hosts.flatMap(({ id }) => {
+                  const draft = saved.dossier?.[id]
+                  if (draft?.snapshot !== scenario.dossier!.snapshot) return []
+                  return [
+                    [
+                      id,
+                      {
+                        snapshot: draft.snapshot,
+                        candidate: validArguments(
+                          draft.candidate,
+                          dossierArity[dossierCandidates[dossierStage]],
+                        )
+                          ? draft.candidate
+                          : undefined,
+                        receipt: validDossierReceipt(draft.receipt, draft.snapshot, dossierStage)
+                          ? draft.receipt
+                          : undefined,
+                      },
+                    ],
+                  ]
+                }),
+              )
+            : undefined,
       }
       if (
         dossierReportFlag &&
-        (campaign.completed(scenario.id) || (host && state.dossier?.[host.id]?.receipt))
+        campaign.dossierReceipt(scenario.id) &&
+        !state.flags.includes(dossierReportFlag)
       ) {
         state = { ...state, flags: [...state.flags, dossierReportFlag] }
       }
@@ -363,9 +379,11 @@ export function createRuntime(
         return { label, complete: Boolean(state.dossier?.[host]?.candidate) }
       case 'approval-receipts': {
         const expected =
-          scenario.recovery?.dataset.receipts.filter(
-            ({ diagnostic, verified }) => verified && !diagnostic,
-          ) ?? []
+          (!recoveryDataset?.kind &&
+            recoveryDataset?.receipts.filter(
+              ({ diagnostic, verified }) => verified && !diagnostic,
+            )) ||
+          []
         const retrieved = state.recovery?.[host]?.context.receipts
         const count = Array.isArray(retrieved)
           ? expected.filter(({ id }) => retrieved.includes(id)).length
@@ -375,6 +393,29 @@ export function createRuntime(
           complete: expected.length > 0 && count === expected.length,
           detail: `${count} of ${expected.length} receipts retrieved`,
         }
+      }
+    }
+  }
+
+  async function restoreWorkspace() {
+    const before = state
+    const host = before.host?.id
+    const draft = host ? before.dossier?.[host] : undefined
+    const receipt = draft?.receipt
+    if (!host || !dossierReportFlag || !receipt || before.flags.includes(dossierReportFlag)) return
+    const checked =
+      draft.candidate &&
+      (await engine.runDossier({
+        ...dossierReview(scenario, receipt, campaign.priorDossier(scenario.id)),
+        candidate: draft.candidate,
+      }))
+    if (state !== before || (checked && !checked.ok && isTransient(checked.error.code))) return
+    if (checked?.ok && checked.value.solved && sameReceipt(checked.value.handoff, receipt)) {
+      state = { ...before, flags: [...before.flags, dossierReportFlag] }
+    } else {
+      state = {
+        ...before,
+        dossier: { ...before.dossier, [host]: { ...draft, receipt: undefined } },
       }
     }
   }
@@ -865,17 +906,23 @@ export function createRuntime(
         if (!state.host) return error('Connect to a host first.')
         const binding = availableOperations().find(({ command }) => command === action.type)
         if (!binding) return error(`${action.type} is unavailable with the current access.`)
-        const payload =
+        const single = action.type === 'login' || action.type === 'reconcile'
+        const text =
           action.type === 'login'
             ? action.alias
             : action.type === 'reconcile'
               ? action.payload
-              : action.payloads
-        if (payload === undefined && operationArity[action.type]) {
+              : undefined
+        const submitted = single ? (text === undefined ? undefined : [text]) : action.payloads
+        if (submitted === undefined && operationArity[action.type]) {
           return { compose: action.type }
         }
-        const values = typeof payload === 'string' ? [payload] : (payload ?? [])
-        if (values.length !== operationArity[action.type])
+        const values = submitted === undefined ? [] : submitted
+        if (
+          !Array.isArray(values) ||
+          values.length !== operationArity[action.type] ||
+          Array.from(values).some((value) => typeof value !== 'string')
+        )
           return error('Supply all arguments for this operation.')
         let index = 0
         const inputs = Object.fromEntries(
@@ -896,6 +943,7 @@ export function createRuntime(
                 ? await engine.runDossier({
                     version: 1,
                     dataset: dossier!.dataset,
+                    exercise: dossier!.exercise,
                     command: binding.command,
                     args: values,
                     candidate: draft?.candidate,
@@ -928,49 +976,94 @@ export function createRuntime(
             return response
           }
           const output: Output[] = []
+          const report = 'rows' in result.value ? result.value : undefined
+          const transition = report?.transition
           let handoff: Handoff | undefined
-          if ('candidate' in result.value) {
-            const { rows, candidate, handoff } = result.value
-            state = {
-              ...state,
-              dossier: {
-                ...state.dossier,
-                [hostId]: {
-                  snapshot: dossier!.snapshot,
-                  candidate: candidate ?? undefined,
-                  receipt:
-                    handoff ??
-                    (isDossierCommand(action.type) &&
-                    !stagesDossierCandidate(action.type) &&
-                    action.type !== dossierStages[scenario.objective.dossier!]
-                      ? draft?.receipt
-                      : undefined),
+          if (report?.rows.length) output.push({ kind: 'report', rows: report.rows })
+          if (report && 'invalidates' in binding && transition !== 'unchanged') {
+            const legacy = transition === undefined
+            const isDossier = 'candidate' in report
+            if (!legacy && report.solved) {
+              const opensReport = binding.success.some(
+                (effect) =>
+                  effect.type === 'flag' && effect.flag === objectiveResource?.access?.flag,
+              )
+              const requiredHandoff =
+                scenario.objective.action === action.type
+                  ? 'release'
+                  : opensReport
+                    ? scenario.objective.handoff
+                    : undefined
+              if (
+                (isDossier &&
+                  opensReport &&
+                  dossierStage &&
+                  !validDossierReceipt(
+                    report.handoff ?? undefined,
+                    dossier!.snapshot,
+                    dossierStage,
+                  )) ||
+                (requiredHandoff &&
+                  (isDossier ||
+                    !validHandoff(report.handoff) ||
+                    report.handoff.kind !== requiredHandoff ||
+                    report.handoff.incident !== recoveryDataset?.incident ||
+                    report.handoff.revision !== recoveryDataset.revision))
+              )
+                return error('The evaluator did not return valid evidence for this result.')
+            }
+            const filed = isDossier
+              ? campaign.dossierReceipt(scenario.id)
+              : campaign.handoff(scenario.id)
+            const flags =
+              legacy || transition === 'replace-and-invalidate'
+                ? state.flags.filter(
+                    (flag) =>
+                      !binding.invalidates.includes(flag) ||
+                      (legacy && isDossier && campaign.completed(scenario.id)) ||
+                      (!legacy &&
+                        Boolean(filed) &&
+                        (flag === objectiveResource?.access?.flag ||
+                          flag === objectiveResource?.discover?.flag)),
+                  )
+                : state.flags
+            if (isDossier) {
+              const keepReceipt = legacy
+                ? isDossierCommand(binding.command) &&
+                  !stagesDossierCandidate(binding.command) &&
+                  binding.command !== dossierStages[dossierStage!]
+                : transition === 'replace-workspace'
+              state = {
+                ...state,
+                flags,
+                dossier: {
+                  ...state.dossier,
+                  [hostId]: {
+                    snapshot: dossier!.snapshot,
+                    candidate: report.candidate ?? undefined,
+                    receipt:
+                      (legacy || report.solved ? report.handoff : undefined) ??
+                      (keepReceipt ? draft?.receipt : undefined),
+                  },
                 },
-              },
-              flags:
-                'invalidates' in binding
-                  ? state.flags.filter(
-                      (flag) =>
-                        !binding.invalidates.includes(flag) || campaign.completed(scenario.id),
-                    )
-                  : state.flags,
+              }
+            } else {
+              // Partial progress can replace context even though it cannot file a handoff.
+              handoff = legacy || report.solved ? report.handoff : undefined
+              state = {
+                ...state,
+                flags,
+                recovery: {
+                  ...state.recovery,
+                  [hostId]: {
+                    context: report.context,
+                    handoff:
+                      handoff ??
+                      (transition === 'replace-and-invalidate' ? undefined : staged?.handoff),
+                  },
+                },
+              }
             }
-            if (rows.length) output.push({ kind: 'report', rows })
-          } else if ('rows' in result.value) {
-            const { rows, context, handoff: next } = result.value
-            handoff = next
-            state = {
-              ...state,
-              recovery: {
-                ...state.recovery,
-                [hostId]: { context, handoff: handoff ?? staged?.handoff },
-              },
-              flags:
-                'invalidates' in binding
-                  ? state.flags.filter((flag) => !binding.invalidates.includes(flag))
-                  : state.flags,
-            }
-            if (rows.length) output.push({ kind: 'report', rows })
           }
           if (!result.value.solved) {
             const messages = new Map<string | undefined, string>()
@@ -994,12 +1087,13 @@ export function createRuntime(
             output.push(message('Transaction already applied.'))
             return { output }
           }
-          const report = output.pop()
+          if (transition === 'unchanged') return { output }
+          const evidence = output.pop()
           apply(binding.success, output, action.type === 'login' ? 'auth' : 'message', action.type)
-          if (report) {
+          if (evidence) {
             const milestone = output.findIndex(({ kind }) => kind === 'milestone')
             if (milestone > 0) output.unshift(...output.splice(milestone, 1))
-            output.push(report)
+            output.push(evidence)
           }
           if (scenario.objective.action === action.type)
             completeObjective(output, action.type, handoff)
@@ -1069,8 +1163,10 @@ export function createRuntime(
         recovery: state.recovery,
         dossier: state.dossier,
         dataset: dataset && { incident: dataset.incident, revision: dataset.revision },
+        priorBinding,
       }
     },
+    restoreWorkspace,
     get state() {
       return state
     },

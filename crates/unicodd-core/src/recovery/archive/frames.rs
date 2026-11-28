@@ -1,12 +1,40 @@
+use std::collections::BTreeSet;
+use std::str::Utf8Error;
+
 use serde::{Deserialize, Serialize};
 
 use super::{
-    bad_input, digest, inspect_non_ascii, normalize, number, option, Archive, Dispatch,
-    EngineError, Form, Report, Source,
+    bad_input, digest, inspect_non_ascii, invalid, normalize, number, option, Archive, Dataset,
+    Dispatch, EngineError, Evidence, Form, Ingestion, Operation, Report, Source,
 };
+use crate::recovery::{Context, Handoff, Transition, VERSION};
 
 const MAX_CAPTURE: usize = 4096;
 const MAX_FRAME: usize = 256;
+const MAX_MARKS: usize = 24;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::recovery) struct FrameExercise {
+    version: u32,
+    capture_digest: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::recovery) struct FrameRecovery {
+    incident: String,
+    capture_digest: String,
+    intervals: Vec<Interval>,
+    cursor: usize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Interval {
+    prefix: usize,
+    end: usize,
+}
 
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -49,6 +77,8 @@ pub(in crate::recovery) struct HexRow {
     chunk_start: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     highlight: Option<[usize; 2]>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) decimal_offsets: bool,
 }
 
 pub(super) fn ack(source: &Source) -> String {
@@ -57,7 +87,7 @@ pub(super) fn ack(source: &Source) -> String {
 
 pub(super) fn capture(archive: &Archive, sources: &[Source]) -> Option<Vec<u8>> {
     let mut wire = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for frame in &archive.frames {
         let encoded;
         let bytes = match frame {
@@ -167,6 +197,7 @@ fn hexdump(
             bytes: bytes.to_vec(),
             chunk_start: chunk_start && line == 0,
             highlight,
+            decimal_offsets: false,
         });
     }
 }
@@ -304,18 +335,124 @@ fn chunks(capture: &[u8], edges: &[usize], decoder: Decoder, report: &mut Report
     chunks
 }
 
+fn error_span(error: Utf8Error, start: usize, len: usize) -> [usize; 2] {
+    let valid = error.valid_up_to();
+    [
+        start + valid,
+        start + valid + error.error_len().unwrap_or(len - valid),
+    ]
+}
+
+fn consumed(records: &[Frame]) -> usize {
+    records
+        .last()
+        .map_or(0, |frame| frame.offset + 2 + frame.payload.len())
+}
+
+fn decimal_offset(text: &str, index: usize) -> Result<usize, EngineError> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(bad_input("Enter a decimal byte offset.", index));
+    }
+    text.parse()
+        .ok()
+        .filter(|offset| *offset <= MAX_CAPTURE)
+        .ok_or_else(|| bad_input("The byte offset exceeds the capture limit.", index))
+}
+
+fn payload_at(capture: &[u8], prefix: usize) -> Option<&[u8]> {
+    let bytes = capture.get(prefix..)?;
+    let length = u16::from_be_bytes(*bytes.first_chunk::<2>()?) as usize;
+    if length > MAX_FRAME {
+        return None;
+    }
+    bytes.get(2..2 + length)
+}
+
+fn invalid_frame_at(capture: &[u8], prefix: usize) -> Option<&[u8]> {
+    let mut cursor = 0;
+    while cursor < prefix {
+        cursor += 2 + payload_at(capture, cursor)?.len();
+    }
+    if cursor != prefix {
+        return None;
+    }
+    let payload = payload_at(capture, cursor)?;
+    std::str::from_utf8(payload).is_err().then_some(payload)
+}
+
+fn frame_check(capture: &[u8], prefix: usize, report: &mut Report) {
+    let bytes = capture.get(prefix..);
+    report.check("frame-offset", bytes.is_some());
+    let Some(bytes) = bytes else {
+        report.row("Capture EOF", [format!("{} bytes received", capture.len())]);
+        return;
+    };
+    hexdump(report, prefix, &bytes[..bytes.len().min(2)], false, None);
+    let Some(header) = bytes.first_chunk::<2>() else {
+        report.row(
+            "Incomplete length prefix",
+            [format!(
+                "{} of 2 bytes available at prefix {prefix}",
+                bytes.len()
+            )],
+        );
+        return;
+    };
+    let length = u16::from_be_bytes(*header) as usize;
+    let available = bytes.len() - 2;
+    report.row(
+        "Frame length",
+        [format!(
+            "{length} payload bytes · {available} bytes available after the prefix"
+        )],
+    );
+    if length > MAX_FRAME {
+        report.row(
+            "Oversized frame",
+            [format!("Maximum payload is {MAX_FRAME} bytes")],
+        );
+        return;
+    }
+    let Some(payload) = bytes.get(2..2 + length) else {
+        report.row(
+            "Incomplete payload",
+            [format!("{available} of {length} declared bytes available")],
+        );
+        return;
+    };
+    report.row("Payload SHA-256", [digest(payload)]);
+    let highlight = match std::str::from_utf8(payload) {
+        Ok("") => {
+            report.row("Heartbeat", ["zero-length frame"]);
+            None
+        }
+        Ok(text) => {
+            inspect_non_ascii(report.row("Strict UTF-8", [text]), text);
+            None
+        }
+        Err(error) => {
+            let [start, end] = error_span(error, prefix + 2, length);
+            report.row("Invalid UTF-8", [format!("Original bytes [{start},{end})")]);
+            Some([start, end])
+        }
+    };
+    hexdump(report, prefix + 2, payload, false, highlight);
+}
+
 fn evaluate(
     dispatch: &Dispatch,
     options: &Options,
     edges: &[usize],
+    marks: Option<&[Interval]>,
     report: &mut Report,
 ) -> Result<Vec<Frame>, EngineError> {
     let mut framer = Framer::new(options.framing);
     let mut records = Vec::new();
     let mut complete = true;
-    let mut imported = std::collections::BTreeSet::new();
+    let mut imported = BTreeSet::new();
     let mut authentic = true;
     let mut isolation = true;
+    let mut used_marks = 0;
     if matches!(options.decoder, Decoder::Replacement) {
         report.check("authoritative-bytes", false);
     }
@@ -341,18 +478,28 @@ fn evaluate(
             };
             let payload_offset = offset + 2;
             let hash = digest(&payload);
-            report.row(
-                "Frame",
-                [
-                    format!(
-                        "prefix @{offset} · payload @{payload_offset} · {} bytes",
-                        payload.len()
-                    ),
-                    hash.clone(),
-                ],
-            );
+            let decoded = std::str::from_utf8(&payload);
+            let marked = marks.is_some_and(|marks| {
+                marks.contains(&Interval {
+                    prefix: offset,
+                    end: framer.position,
+                })
+            });
+            let range = if marks.is_some() && (marked || decoded.is_ok()) {
+                format!(
+                    "prefix @{offset} · payload [{payload_offset},{}) · {} bytes",
+                    framer.position,
+                    payload.len()
+                )
+            } else {
+                format!(
+                    "prefix @{offset} · payload @{payload_offset} · {} bytes",
+                    payload.len()
+                )
+            };
+            report.row("Frame", [range, hash.clone()]);
             let mut highlight = None;
-            let disposition = match std::str::from_utf8(&payload) {
+            let disposition = match decoded {
                 Ok("") => {
                     report.row("Heartbeat", ["zero-length frame"]);
                     Disposition::Heartbeat
@@ -376,6 +523,9 @@ fn evaluate(
                             "Verified ACK",
                             [&source.id, &source.registration, &source.owner],
                         );
+                        if marks.is_some() {
+                            report.row("Source receipt digest", [&source.digest]);
+                        }
                         Disposition::Accepted {
                             receipt: source.id.clone(),
                             registration: source.registration.clone(),
@@ -389,18 +539,35 @@ fn evaluate(
                     }
                 }
                 Err(error) => {
-                    let start = error.valid_up_to();
-                    let length = error.error_len().unwrap_or(payload.len() - start);
-                    highlight = Some([payload_offset + start, payload_offset + start + length]);
+                    let [start, end] = error_span(error, payload_offset, payload.len());
+                    highlight = Some([start, end]);
                     report.row(
                         "Invalid UTF-8",
-                        [format!(
-                            "bytes {}..{} · frame resumes at {}",
-                            payload_offset + start,
-                            payload_offset + start + length,
-                            framer.position
-                        )],
+                        [if marks.is_some() {
+                            format!("Original bytes [{start},{end})")
+                        } else {
+                            format!(
+                                "bytes {start}..{end} · frame resumes at {}",
+                                framer.position
+                            )
+                        }],
                     );
+                    if marks.is_some() {
+                        if !marked {
+                            report.row(
+                                "Quarantine required",
+                                [format!("Unmarked invalid frame at prefix {offset}")],
+                            );
+                            hexdump(report, payload_offset, &payload, false, highlight);
+                            isolation = false;
+                            break 'stream;
+                        }
+                        used_marks += 1;
+                        report.row(
+                            "Retained in quarantine",
+                            [format!("Original frame [{offset},{})", framer.position)],
+                        );
+                    }
                     if matches!(options.decoder, Decoder::Replacement) {
                         report.row(
                             "Diagnostic replacement",
@@ -408,8 +575,8 @@ fn evaluate(
                         );
                     }
                     Disposition::Quarantined {
-                        offset: payload_offset + start,
-                        length,
+                        offset: start,
+                        length: end - start,
                     }
                 }
             };
@@ -446,11 +613,19 @@ fn evaluate(
             )],
         );
     }
-    report.check(
-        "complete-framing",
-        complete && framer.position == dispatch.capture.len(),
-    );
-    report.check("isolated-errors", isolation);
+    if let Some(marks) = marks {
+        report.check("quarantine-span", isolation && used_marks == marks.len());
+        report.check(
+            "complete-framing",
+            complete && consumed(&records) == dispatch.capture.len(),
+        );
+    } else {
+        report.check(
+            "complete-framing",
+            complete && framer.position == dispatch.capture.len(),
+        );
+        report.check("isolated-errors", isolation);
+    }
     report.check(
         "ack-integrity",
         authentic && imported.len() == sources.len(),
@@ -458,7 +633,7 @@ fn evaluate(
     Ok(records)
 }
 
-pub(super) fn ingest(
+pub(super) fn deframe(
     archive: &Archive,
     dispatch: &Dispatch,
     args: [&str; 5],
@@ -480,19 +655,255 @@ pub(super) fn ingest(
             4,
         ));
     }
-    evaluate(dispatch, &options, &edges, report)
+    evaluate(dispatch, &options, &edges, None, report)
 }
 
 pub(super) fn valid_ingestion(dispatch: &Dispatch, recorded: &[Frame]) -> bool {
     let mut report = Report::new(Default::default(), super::Operation::Deframe);
-    evaluate(dispatch, &Options::REFERENCE, &[], &mut report)
+    evaluate(dispatch, &Options::REFERENCE, &[], None, &mut report)
         .is_ok_and(|frames| report.solved && frames == recorded)
+}
+
+impl FrameRecovery {
+    fn restore(data: &Dataset, dispatch: &Dispatch, saved: Option<&Self>) -> Self {
+        let bytes = &dispatch.capture;
+        let mut intervals = saved
+            .filter(|state| {
+                state.incident == data.incident
+                    && state.capture_digest == dispatch.capture_digest
+                    && state.intervals.len() <= MAX_MARKS
+                    && state
+                        .intervals
+                        .windows(2)
+                        .all(|pair| pair[0].prefix < pair[1].prefix)
+            })
+            .map(|state| state.intervals.clone())
+            .unwrap_or_default();
+        intervals.retain(|mark| {
+            invalid_frame_at(bytes, mark.prefix)
+                .is_some_and(|payload| mark.end == mark.prefix + 2 + payload.len())
+        });
+        Self {
+            incident: data.incident.clone(),
+            capture_digest: dispatch.capture_digest.clone(),
+            intervals,
+            cursor: 0,
+        }
+    }
+
+    fn update_mark(
+        &mut self,
+        dispatch: &Dispatch,
+        prefix: usize,
+        end: &str,
+        report: &mut Report,
+    ) -> Result<bool, EngineError> {
+        let end = (end != "clear")
+            .then(|| decimal_offset(end, 1))
+            .transpose()?;
+        let payload = invalid_frame_at(&dispatch.capture, prefix);
+        let index = self
+            .intervals
+            .binary_search_by_key(&prefix, |mark| mark.prefix);
+        let valid = payload.is_some_and(|payload| {
+            end.is_none_or(|end| end == prefix + 2 + payload.len())
+                && (end.is_none() || index.is_ok() || self.intervals.len() < MAX_MARKS)
+        });
+        report.check("quarantine-span", valid);
+        if !valid {
+            report.row(
+                "Mark rejected",
+                ["Use the full interval of one reachable frame with invalid UTF-8."],
+            );
+            return Ok(false);
+        }
+        if let Some(end) = end {
+            let mark = Interval { prefix, end };
+            report.row(
+                "Marked for quarantine",
+                [format!("Original frame [{prefix},{end})")],
+            );
+            if let Err(insert) = index {
+                self.intervals.insert(insert, mark);
+                return Ok(true);
+            }
+        } else if let Ok(index) = index {
+            self.intervals.remove(index);
+            report.row("Quarantine cleared", [format!("Original prefix {prefix}")]);
+            return Ok(true);
+        } else {
+            report.row("No quarantine mark", [format!("Original prefix {prefix}")]);
+        }
+        Ok(false)
+    }
+
+    fn replay(
+        &mut self,
+        archive: &Archive,
+        dispatch: &Dispatch,
+        report: &mut Report,
+    ) -> Result<Vec<Frame>, EngineError> {
+        let frames = evaluate(
+            dispatch,
+            &Options::REFERENCE,
+            &archive.chunk_edges,
+            Some(&self.intervals),
+            report,
+        )?;
+        self.cursor = consumed(&frames);
+        Ok(frames)
+    }
+}
+
+fn ingestion_summary(cursor: usize, len: usize, frames: &[Frame], report: &mut Report) {
+    let mut acks = 0;
+    let mut retained = 0;
+    let mut heartbeats = 0;
+    for frame in frames {
+        match frame.disposition {
+            Disposition::Accepted { .. } => acks += 1,
+            Disposition::Quarantined { .. } => retained += 1,
+            Disposition::Heartbeat => heartbeats += 1,
+        }
+    }
+    report.row(
+        "Application ingestion",
+        [format!("{cursor} of {len} original bytes · {acks} verified ACKs · {retained} retained rejected payloads · {heartbeats} heartbeat{}", if heartbeats == 1 { "" } else { "s" })],
+    );
+    if let Some(summary) = report.rows.pop() {
+        report.rows.insert(0, summary);
+    }
+}
+
+impl FrameExercise {
+    pub(super) fn validate(&self, archive: &Archive) -> Result<(), EngineError> {
+        if self.version != VERSION
+            || !capture(archive, &archive.sources)
+                .is_some_and(|bytes| digest(&bytes) == self.capture_digest)
+        {
+            return Err(invalid(
+                "The receiver exercise does not match the canonical capture digest.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn run(
+        &self,
+        data: &Dataset,
+        archive: &Archive,
+        dispatch: Option<&Dispatch>,
+        command: Operation,
+        args: &[&str],
+        staged: Option<&Handoff>,
+        committed: Option<&Handoff>,
+        report: &mut Report,
+    ) -> Result<(), EngineError> {
+        report.transition = Some(Transition::Unchanged);
+        let Some(dispatch) = dispatch else {
+            return Ok(());
+        };
+        match (command, args) {
+            (Operation::Capture, [start, count]) => {
+                show_capture(archive, dispatch, start, count, report)?
+            }
+            (Operation::FrameCheck, [prefix]) => {
+                frame_check(&dispatch.capture, decimal_offset(prefix, 0)?, report)
+            }
+            (Operation::Quarantine, [prefix, end]) => {
+                let mut state =
+                    FrameRecovery::restore(data, dispatch, report.context.frame_recovery.as_ref());
+                if state.update_mark(dispatch, decimal_offset(prefix, 0)?, end, report)? {
+                    let mut review = Report::new(Context::default(), Operation::Ingest);
+                    state.replay(archive, dispatch, &mut review)?;
+                    report.context = Context {
+                        frame_recovery: Some(state),
+                        ..Context::default()
+                    };
+                    report.transition = Some(Transition::ReplaceAndInvalidate);
+                }
+            }
+            (Operation::Ingest | Operation::ReviewFrames, []) => {
+                let mut state =
+                    FrameRecovery::restore(data, dispatch, report.context.frame_recovery.as_ref());
+                let recorded = committed
+                    .or(staged)
+                    .filter(|_| matches!(command, Operation::ReviewFrames));
+                let recorded_frames = match data.prior_evidence(recorded) {
+                    Some(Evidence::Ingestion { evidence })
+                        if &evidence.dispatch == dispatch && evidence.frames.len() <= MAX_MARKS =>
+                    {
+                        Some(&evidence.frames)
+                    }
+                    _ => None,
+                };
+                if let Some(frames) = recorded_frames.filter(|_| committed.is_some()) {
+                    state.intervals = frames
+                        .iter()
+                        .filter_map(|frame| {
+                            matches!(frame.disposition, Disposition::Quarantined { .. }).then_some(
+                                Interval {
+                                    prefix: frame.offset,
+                                    end: frame
+                                        .offset
+                                        .saturating_add(2)
+                                        .saturating_add(frame.payload.len()),
+                                },
+                            )
+                        })
+                        .collect();
+                }
+                let frames = state.replay(archive, dispatch, report)?;
+                ingestion_summary(state.cursor, dispatch.capture.len(), &frames, report);
+                if recorded.is_some() {
+                    report.check("recorded-proof", recorded_frames == Some(&frames));
+                }
+                if report.solved {
+                    report.handoff = Some(data.handoff(Evidence::Ingestion {
+                        evidence: Ingestion {
+                            dispatch: dispatch.clone(),
+                            frames,
+                        },
+                    }));
+                }
+                report.context = Context {
+                    frame_recovery: Some(state),
+                    ..Context::default()
+                };
+                report.transition =
+                    Some(if matches!(command, Operation::Ingest) && !report.solved {
+                        Transition::ReplaceAndInvalidate
+                    } else {
+                        Transition::ReplaceWorkspace
+                    });
+            }
+            _ => {
+                return Err(bad_input(
+                    "Incorrect number of operation arguments.",
+                    args.len(),
+                ))
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::recovery::{archive::Release, Operation};
+
+    fn dispatch_with(capture: Vec<u8>) -> Dispatch {
+        Dispatch {
+            capture_digest: digest(&capture),
+            capture,
+            release: Release {
+                identities: vec![],
+                outbox: vec![],
+            },
+            routes: vec![],
+        }
+    }
 
     #[test]
     fn framing_waits_for_prefix_and_payload_and_keeps_next_frame() {
@@ -543,7 +954,7 @@ mod tests {
                 routes: vec![],
             };
             let mut report = Report::new(Default::default(), Operation::Deframe);
-            let frames = evaluate(&dispatch, &Options::REFERENCE, &[], &mut report).unwrap();
+            let frames = evaluate(&dispatch, &Options::REFERENCE, &[], None, &mut report).unwrap();
             assert!(frames.is_empty());
             assert!(!report.solved);
             assert!(report
@@ -557,6 +968,62 @@ mod tests {
                     .find(|check| check.id == "complete-framing")
                     .unwrap()
                     .passed
+            );
+        }
+    }
+
+    #[test]
+    fn marked_replay_preserves_the_trusted_prefix_at_invalid_input() {
+        let mut complete = vec![0, 0, 1, 0];
+        complete.extend([0xc0; MAX_FRAME]);
+        let dispatch = dispatch_with(complete);
+        let mark = Interval {
+            prefix: 2,
+            end: 260,
+        };
+        assert_eq!(invalid_frame_at(&dispatch.capture, 2).unwrap().len(), 256);
+        assert!(invalid_frame_at(&dispatch.capture, 4).is_none());
+        for (marks, end) in [(&[][..], 2), (&[mark][..], 260)] {
+            for split in 1..dispatch.capture.len() {
+                let mut report = Report::new(Context::default(), Operation::Ingest);
+                let records = evaluate(
+                    &dispatch,
+                    &Options::REFERENCE,
+                    &[split],
+                    Some(marks),
+                    &mut report,
+                )
+                .unwrap();
+                assert_eq!(consumed(&records), end);
+                assert_eq!(report.solved, end == 260);
+            }
+        }
+        for tail in [vec![1], vec![0, 3, 0xc0], vec![1, 1], vec![0, 1, b'A']] {
+            let dispatch = dispatch_with([vec![0, 0], tail].concat());
+            assert!(invalid_frame_at(&dispatch.capture, 2).is_none());
+            let mut report = Report::new(Context::default(), Operation::Ingest);
+            let records =
+                evaluate(&dispatch, &Options::REFERENCE, &[], Some(&[]), &mut report).unwrap();
+            assert_eq!(consumed(&records), 2);
+            assert!(matches!(records[0].disposition, Disposition::Heartbeat));
+            assert!(!report.solved);
+        }
+    }
+
+    #[test]
+    fn inspect_distinguishes_incomplete_and_oversized_frames_from_invalid_utf8() {
+        for (bytes, verdict) in [
+            (&[0][..], "Incomplete length prefix"),
+            (&[0, 2, 0xc0][..], "Incomplete payload"),
+            (&[1, 1][..], "Oversized frame"),
+            (&[0, 2, 0xe2, 0x82][..], "Invalid UTF-8"),
+        ] {
+            let mut report = Report::new(Context::default(), Operation::FrameCheck);
+            frame_check(bytes, 0, &mut report);
+            assert!(report.rows.iter().any(|row| row.label == verdict));
+            assert_eq!(
+                report.rows.iter().any(|row| row.label == "Payload SHA-256"),
+                verdict == "Invalid UTF-8"
             );
         }
     }

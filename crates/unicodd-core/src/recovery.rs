@@ -32,6 +32,7 @@ pub struct Dataset {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Exercise {
     BrokerClaims(broker::Fixture),
+    FrameRecovery(archive::FrameExercise),
 }
 
 #[derive(Deserialize)]
@@ -124,6 +125,8 @@ pub struct Context {
     verified: bool,
     #[serde(rename = "brokerClaims", skip_serializing_if = "Vec::is_empty")]
     broker_claims: Vec<broker::Claim>,
+    #[serde(rename = "frameRecovery", skip_serializing_if = "Option::is_none")]
+    frame_recovery: Option<archive::FrameRecovery>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -208,6 +211,12 @@ pub enum Operation {
     Dispatch,
     Capture,
     Deframe,
+    #[serde(rename = "frame-check")]
+    FrameCheck,
+    Quarantine,
+    Ingest,
+    #[serde(rename = "review-frames")]
+    ReviewFrames,
     Identifier,
     Mirror,
 }
@@ -271,6 +280,10 @@ impl Operation {
             | Self::Dispatch
             | Self::Capture
             | Self::Deframe
+            | Self::FrameCheck
+            | Self::Quarantine
+            | Self::Ingest
+            | Self::ReviewFrames
             | Self::Identifier
             | Self::Mirror => archive::checks(self).to_vec(),
         }
@@ -288,6 +301,7 @@ pub struct Request {
     context: Context,
     prior: Option<Handoff>,
     committed: Option<Handoff>,
+    staged: Option<Handoff>,
     #[serde(default)]
     direct: bool,
 }
@@ -311,6 +325,7 @@ pub struct Report {
 enum Transition {
     Unchanged,
     ReplaceWorkspace,
+    ReplaceAndInvalidate,
 }
 
 #[derive(Serialize)]
@@ -499,8 +514,10 @@ pub fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
     if let Some(archive) = &data.archive {
         archive.validate(data)?;
     }
-    if let Some(Exercise::BrokerClaims(fixture)) = &data.exercise {
-        fixture.validate(data)?;
+    match &data.exercise {
+        Some(Exercise::BrokerClaims(fixture)) => fixture.validate(data)?,
+        Some(Exercise::FrameRecovery(fixture)) => archive::validate_frame_exercise(data, fixture)?,
+        None => {}
     }
     Ok(())
 }
@@ -729,6 +746,7 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         context,
         prior,
         committed,
+        staged,
         direct,
     } = request;
     if version != VERSION {
@@ -751,15 +769,27 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     let prior = data.prior_evidence(prior.as_ref());
     let mut report = Report::new(context, command);
-    if let Some(Exercise::BrokerClaims(fixture)) = &data.exercise {
-        fixture.run(
-            &data,
-            command,
-            &args,
-            prior,
-            data.prior_evidence(committed.as_ref()),
-            &mut report,
-        )?;
+    if let Some(exercise) = &data.exercise {
+        match exercise {
+            Exercise::BrokerClaims(fixture) => fixture.run(
+                &data,
+                command,
+                &args,
+                prior,
+                data.prior_evidence(committed.as_ref()),
+                &mut report,
+            )?,
+            Exercise::FrameRecovery(fixture) => archive::run_frame_exercise(
+                &data,
+                fixture,
+                command,
+                &args,
+                prior,
+                staged.as_ref(),
+                committed.as_ref(),
+                &mut report,
+            )?,
+        }
         return Ok(report);
     }
     match (command, args.as_slice()) {
@@ -821,6 +851,15 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         (Operation::Probe, [key]) => routing_audit(&data, route_key(key)?, &mut report)?,
         (Operation::FetchConsent | Operation::BindConsents | Operation::ReviewConsents, _) => {
             return Err(invalid("The consent operation requires a broker exercise."));
+        }
+        (
+            Operation::FrameCheck
+            | Operation::Quarantine
+            | Operation::Ingest
+            | Operation::ReviewFrames,
+            _,
+        ) => {
+            return Err(invalid("The frame operation requires a receiver exercise."));
         }
         (Operation::Bind, [key, first, second]) => bind(
             &data,

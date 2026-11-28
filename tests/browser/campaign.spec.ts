@@ -1,5 +1,6 @@
 import { campaignSave } from '../campaign-save'
 import { brokerFixture } from '../broker-fixture'
+import { frameFixture } from '../frame-fixture'
 import { production } from '../scenario-content'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -439,8 +440,11 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await run(page, 'cat /reports/gateway.txt')
   await expect(link(page, 'The Fragments')).toBeVisible()
   await run(page, 'local scenario 008-the-fragments')
-  await run(page, 'deframe be strict quarantine raw network')
-  await expect(transcript(page)).toContainText('Both owner-bound ACKs verified.')
+  const { marks } = await frameFixture()
+  for (const interval of [...marks].reverse()) await run(page, 'quarantine ' + interval.join(' '))
+  await run(page, 'ingest')
+  await expect(transcript(page)).toContainText('49 of 49 original bytes · 2 verified ACKs')
+  await page.reload()
   await run(page, 'cat /reports/ingestion.txt')
   await expect(link(page, 'The Boundary')).toBeVisible()
   await page.reload()

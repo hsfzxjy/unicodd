@@ -20,6 +20,10 @@ function hexadecimal(value: number, width: number) {
   return value.toString(16).toUpperCase().padStart(width, '0')
 }
 
+function offsetText(value: number, decimal?: boolean) {
+  return decimal ? String(value) : '0x' + hexadecimal(value, 4)
+}
+
 function usePayload(text: string) {
   if (!props.busy && props.canInsert)
     emit('action', { type: 'editPayload', mode: props.canReplace ? 'replace' : 'insert', text })
@@ -55,13 +59,13 @@ function usePayload(text: string) {
                 record.hex.offset + index < record.hex.highlight[1],
             }"
             :aria-label="
-              'Use offset 0x' +
-              hexadecimal(record.hex.offset + index, 4) +
+              'Use offset ' +
+              offsetText(record.hex.offset + index, record.hex.decimalOffsets) +
               ' for byte ' +
               hexadecimal(byte, 2)
             "
             :aria-disabled="busy || !canInsert || undefined"
-            @click="usePayload('0x' + hexadecimal(record.hex.offset + index, 4))"
+            @click="usePayload(offsetText(record.hex.offset + index, record.hex.decimalOffsets))"
           >
             {{ hexadecimal(byte, 2) }}
           </button>

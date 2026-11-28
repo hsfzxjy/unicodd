@@ -4,12 +4,19 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { afterAll, expect, it } from 'vitest'
 import { campaignKey, createCampaign } from '../src/lib/campaign'
 import { parseCommand, puzzleAction } from '../src/lib/commands'
-import type { Handoff, RecoveryCommand, RecoveryContext, RecoveryReport } from '../src/lib/recovery'
+import type {
+  Handoff,
+  RecoveryCommand,
+  RecoveryContext,
+  RecoveryReport,
+  RecoveryRequest,
+} from '../src/lib/recovery'
 import { createRuntime } from '../src/lib/runtime'
 import { inspect } from '../src/lib/unicode'
 import matrix from './fixtures/aftermath-matrix.json'
 import { engine, production } from './scenario-content'
 import { brokerHandoffs } from './broker-fixture'
+import { frameFixture } from './frame-fixture'
 
 const scenarios = production.manifest().then(production.campaign)
 const first = 'https://strasse.trace.test/archive/GW-1842'
@@ -34,18 +41,25 @@ function extract<K extends Handoff['kind']>(
 }
 
 async function evaluate(
-  command: RecoveryCommand,
+  command: RecoveryRequest['command'],
   args: string[],
   prior?: Handoff,
   options: { context?: RecoveryContext; committed?: Handoff } = {},
 ): Promise<RecoveryReport> {
   const all = await scenarios
   const scenario = all.find((scenario) =>
-    scenario.hosts.some((host) => host.recovery?.some((binding) => binding.command === command)),
+    scenario.hosts.some((host) =>
+      host.recovery?.some(
+        (binding) => binding.command === (command === 'deframe' ? 'ingest' : command),
+      ),
+    ),
   )!
+  const authored = scenario.recovery!.dataset
+  const dataset =
+    command === 'deframe' && !authored.kind ? { ...authored, exercise: undefined } : authored
   const result = await engine.runRecovery({
     version: 1,
-    dataset: scenario.recovery!.dataset,
+    dataset,
     command,
     args,
     prior,
@@ -69,8 +83,13 @@ const lineage = (async () => {
     'release',
   )
   const dispatch = extract((await evaluate('dispatch', route, release)).handoff, 'dispatch')
-  const ingestion = extract((await evaluate('deframe', framing, dispatch)).handoff, 'ingestion')
-  return { recovery, release, dispatch, ingestion }
+  const { marks, reference, run } = await frameFixture(dispatch)
+  let context: RecoveryContext | undefined
+  for (const interval of marks)
+    context = (await run('quarantine', [...interval], { context })).context
+  const ingestion = extract((await run('ingest', [], { context })).handoff, 'ingestion')
+  expect(ingestion).toEqual(reference)
+  return { recovery, release, dispatch, ingestion, marks }
 })()
 
 const calculated = new Map<
@@ -135,9 +154,12 @@ afterAll(async () => {
 
 it.each(matrix.cases)('$command · $id', async (vector) => {
   const [all, { recovery, release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
-  const command = vector.command as RecoveryCommand
+  const command = vector.command as RecoveryRequest['command']
+  const offline = command === 'deframe'
   const scenario = all.find((scenario) =>
-    scenario.hosts.some((host) => host.recovery?.some((binding) => binding.command === command)),
+    scenario.hosts.some((host) =>
+      host.recovery?.some((binding) => binding.command === (offline ? 'ingest' : command)),
+    ),
   )!
   const prior =
     scenario.objective.handoff === 'dispatch'
@@ -161,13 +183,18 @@ it.each(matrix.cases)('$command · $id', async (vector) => {
   })
   const runtime = createRuntime(scenario, engine, campaign)
   const report = await evaluate(command, vector.args, prior)
-  const response = await runtime.dispatch(puzzleAction(command, vector.args))
+  const response = offline
+    ? {}
+    : await runtime.dispatch(puzzleAction(command as RecoveryCommand, vector.args))
   expect(failed(report)).toEqual(vector.failed)
   expect(report.solved).toBe(!vector.failed.length)
-  expect(errors(response).length > 0).toBe(!report.solved)
-  expect(response.output).toContainEqual({ kind: 'report', rows: report.rows })
+  if (!offline) {
+    expect(errors(response).length > 0).toBe(!report.solved)
+    expect(response.output).toContainEqual({ kind: 'report', rows: report.rows })
+  }
   expect(runtime.state.completed).toBe(false)
-  if ('diagnostic' in vector) expect(errors(response).join('\n')).toContain(vector.diagnostic)
+  if ('diagnostic' in vector && !offline)
+    expect(errors(response).join('\n')).toContain(vector.diagnostic)
   for (const [label, ...fields] of vector.rows)
     expect(report.rows).toContainEqual(expect.objectContaining({ label, fields }))
 
@@ -308,7 +335,10 @@ function memoryStorage() {
 }
 
 it('resumes completed release saves, restores read gates, and applies each handoff and delivery once', async () => {
-  const [all, { recovery, release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
+  const [all, { recovery, release, dispatch, ingestion, marks }] = await Promise.all([
+    scenarios,
+    lineage,
+  ])
   const [releaseScenario, gateway, spool, bridge] = all.slice(5)
   const disk = memoryStorage()
   disk.setItem(
@@ -338,20 +368,27 @@ it('resumes completed release saves, restores read gates, and applies each hando
   expect(campaign.handoff(releaseScenario.id)).toEqual(release)
   for (const [scenario, command, args, path, priorEvidence] of [
     [gateway, 'dispatch', route, '/reports/gateway.txt', dispatch],
-    [spool, 'deframe', framing, '/reports/ingestion.txt', ingestion],
+    [spool, 'ingest', [], '/reports/ingestion.txt', ingestion],
     [bridge, 'mirror', reconciliation, '/reports/reconciliation.txt', undefined],
   ] as const) {
     expect(campaign.enter(scenario.id)).toBe(true)
     let runtime = createRuntime(scenario, engine, campaign)
     const read = parseCommand('cat ' + path)!
     expect(errors(await runtime.dispatch(read))).not.toEqual([])
+    if (command === 'ingest') {
+      for (const interval of marks)
+        expect(errors(await runtime.dispatch(puzzleAction('quarantine', [...interval])))).toEqual(
+          [],
+        )
+    }
     for (let index = 0; index < 2; index++)
-      expect(errors(await runtime.dispatch(puzzleAction(command, args)))).toEqual([])
+      expect(errors(await runtime.dispatch(puzzleAction(command, [...args])))).toEqual([])
     expect(campaign.completed(scenario.id)).toBe(false)
     expect(campaign.handoff(scenario.id)).toBeUndefined()
     const staged = runtime.snapshot()
     campaign = createCampaign(all, disk)
     runtime = createRuntime(scenario, engine, campaign, staged)
+    await runtime.restoreWorkspace()
     expect(errors(await runtime.dispatch(read))).toEqual([])
     expect(campaign.completed(scenario.id)).toBe(true)
     const persisted = campaign.handoff(scenario.id)

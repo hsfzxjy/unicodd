@@ -1,11 +1,15 @@
 Receiver protocol spool/2
 Each frame starts with a two-byte unsigned length, most significant byte first.
-Length counts payload octets; the prefix itself is excluded. Maximum payload is 256 bytes.
+Length counts payload bytes after the prefix. Maximum payload is 256 bytes.
 A zero length is a heartbeat. Incomplete prefix or payload at EOF and oversized lengths are transport errors.
 
-deframe FRAMING DECODER ERRORS INTEGRITY CHUNKS
-FRAMING: be, le, scalars. DECODER: strict, chunks, replacement.
-ERRORS: stop, quarantine. INTEGRITY: raw, nfc.
-CHUNKS: network, whole, or comma-separated interior byte offsets.
+frame-check PREFIX looks at a possible prefix in the original capture. It reports the size and whether the complete payload decodes as strict UTF-8. A socket read can end inside a prefix or payload. Buffer the bytes before checking the text.
 
-The older modes are retained for local comparison. A trusted length establishes the next frame boundary even if the current payload fails UTF-8 validation. The transport offsets are independent of the wire lengths.
+quarantine PREFIX END marks one complete invalid frame. Use decimal offsets and an exclusive end: prefix + 2 + payload length. Use clear in the END field to remove that prefix's mark. A trusted frame boundary can survive invalid text. An incomplete or oversized frame gives no authority to guess a later prefix.
+
+Training examples from a different link
+  00 03 63 61 74 · complete, decodes as cat
+  00 03 63 · two more payload bytes needed
+  00 03 E2 82 58 at prefix 40 · complete frame ending at 45. Strict UTF-8 fails at [42,44). Quarantine would retain the entire frame [40,45), including the ASCII byte after the error.
+
+ingest replays the original bytes. It can retain a complete malformed frame only when its whole interval is marked. A valid UTF-8 payload also needs to match its own ACK ledger entry before it can be accepted.

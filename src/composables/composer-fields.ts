@@ -30,12 +30,6 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
   },
   resolve: { profile: hostProfiles },
   dispatch: { profile: hostProfiles },
-  deframe: {
-    framing: ['be', 'le', 'scalars'],
-    decoder: ['strict', 'chunks', 'replacement'],
-    errors: ['quarantine', 'stop'],
-    integrity: ['raw', 'nfc'],
-  },
   identifier: { version: unicodeVersions },
   mirror: {
     'label-storage': ['opaque', 'nfc', 'ascii', 'identifier', 'authorization'],

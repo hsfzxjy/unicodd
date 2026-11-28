@@ -17,7 +17,7 @@ export interface Identity {
 export interface Guard {
   roles?: string[]
   flag?: string
-  priorHandoff?: 'appeals'
+  priorHandoff?: 'appeals' | 'dispatch'
 }
 
 export type CaseStep = { host: string; label: string } & (

@@ -5,14 +5,15 @@ use sha2::{Digest, Sha256};
 
 use super::{
     bad_input, case_fold, distinct, identifier, invalid, normalize, number, option, skeleton,
-    valid_release, Dataset, EngineError, Evidence, Form, Operation, Report, RestoredIdentity, Row,
+    valid_release, Dataset, EngineError, Evidence, Form, Handoff, Operation, Report,
+    RestoredIdentity, Row,
 };
 
 mod frames;
 mod identifiers;
 mod routes;
 
-pub(super) use frames::HexRow;
+pub(super) use frames::{FrameExercise, FrameRecovery, HexRow};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -217,6 +218,21 @@ pub(super) fn checks(command: Operation) -> &'static [&'static str] {
             "distinct-endpoints",
         ],
         Operation::Capture => &["dispatch-required", "capture-range"],
+        Operation::FrameCheck => &["dispatch-required", "frame-offset"],
+        Operation::Quarantine => &["dispatch-required", "quarantine-span"],
+        Operation::Ingest => &[
+            "dispatch-required",
+            "quarantine-span",
+            "complete-framing",
+            "ack-integrity",
+        ],
+        Operation::ReviewFrames => &[
+            "dispatch-required",
+            "quarantine-span",
+            "complete-framing",
+            "ack-integrity",
+            "recorded-proof",
+        ],
         Operation::Deframe => &[
             "dispatch-required",
             "authoritative-bytes",
@@ -236,6 +252,52 @@ pub(super) fn checks(command: Operation) -> &'static [&'static str] {
         ],
         _ => unreachable!("archive operations have their own checks"),
     }
+}
+
+pub(super) fn validate_frame_exercise(
+    data: &Dataset,
+    fixture: &FrameExercise,
+) -> Result<(), EngineError> {
+    let archive = data
+        .archive
+        .as_ref()
+        .ok_or_else(|| invalid("The receiver exercise requires an archive dataset."))?;
+    fixture.validate(archive)
+}
+
+pub(super) fn run_frame_exercise(
+    data: &Dataset,
+    fixture: &FrameExercise,
+    command: Operation,
+    args: &[&str],
+    prior: Option<&Evidence>,
+    staged: Option<&Handoff>,
+    committed: Option<&Handoff>,
+    report: &mut Report,
+) -> Result<(), EngineError> {
+    let archive = data.archive.as_ref().expect("validated receiver archive");
+    if !matches!(
+        command,
+        Operation::Capture
+            | Operation::FrameCheck
+            | Operation::Quarantine
+            | Operation::Ingest
+            | Operation::ReviewFrames
+    ) {
+        return Err(invalid(
+            "This operation is unavailable for the receiver exercise.",
+        ));
+    }
+    let dispatch = accepted_dispatch(archive, data, prior, report);
+    fixture.run(
+        data, archive, dispatch, command, args, staged, committed, report,
+    )?;
+    for row in &mut report.rows {
+        if let Some(hex) = &mut row.hex {
+            hex.decimal_offsets = true;
+        }
+    }
+    Ok(())
 }
 
 fn dispatch(
@@ -343,7 +405,7 @@ pub(super) fn run(
         (Operation::Deframe, [framing, decoder, errors, integrity, grouping]) => {
             let evidence = accepted_dispatch(archive, data, prior, report);
             if let Some(evidence) = evidence {
-                let frames = frames::ingest(
+                let frames = frames::deframe(
                     archive,
                     evidence,
                     [framing, decoder, errors, integrity, grouping],

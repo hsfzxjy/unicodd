@@ -195,6 +195,15 @@ export function createRuntime(
   const recoveryDataset = scenario.recovery?.dataset
   const hasRecoveryExercise = recoveryDataset && !recoveryDataset.kind && recoveryDataset.exercise
   const brokerExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'broker-claims'
+  const frameExercise =
+    hasRecoveryExercise && hasRecoveryExercise.kind === 'frame-recovery'
+      ? hasRecoveryExercise
+      : undefined
+  const recoveryReview = brokerExercise
+    ? 'review-consents'
+    : frameExercise
+      ? 'review-frames'
+      : undefined
   const reportFlags = [
     ...new Set([objectiveResource?.access?.flag, objectiveResource?.discover?.flag]),
   ].filter((flag): flag is string => Boolean(flag))
@@ -292,9 +301,9 @@ export function createRuntime(
                   (flag) =>
                     scenario.flags.includes(flag) &&
                     flag !== dossierReportFlag &&
-                    !(brokerExercise && reportFlags.includes(flag)),
+                    !(recoveryReview && reportFlags.includes(flag)),
                 ),
-                ...(brokerExercise ? state.flags : []),
+                ...(recoveryReview ? state.flags : []),
               ]),
             ]
           : state.flags,
@@ -379,20 +388,22 @@ export function createRuntime(
     return (
       (!guard?.roles || guard.roles.includes(state.identity.role)) &&
       (!guard?.flag || state.flags.includes(guard.flag)) &&
-      (!guard?.priorHandoff || hasAppeals())
+      (!guard?.priorHandoff || hasPriorHandoff(guard.priorHandoff))
     )
   }
 
-  function hasAppeals() {
+  function hasPriorHandoff(kind: NonNullable<Guard['priorHandoff']>) {
     const incoming = campaign.priorHandoff(scenario.id)
     if (
       !recoveryDataset ||
       recoveryDataset.kind ||
-      incoming?.kind !== 'appeals' ||
+      incoming?.kind !== kind ||
       incoming.incident !== recoveryDataset.incident ||
       incoming.revision !== recoveryDataset.revision
     )
       return false
+    if (incoming.kind === 'dispatch')
+      return incoming.evidence.captureDigest === frameExercise?.captureDigest
     const appeals = recoveryDataset.appeals.filter(({ diagnostic }) => !diagnostic)
     return (
       incoming.records.length === appeals.length &&
@@ -434,18 +445,20 @@ export function createRuntime(
     const before = state
     const host = before.host?.id
     if (
-      brokerExercise &&
+      recoveryReview &&
       host &&
       before.recovery?.[host] &&
-      availableOperations().some(({ command }) => command === 'bind-consents')
+      availableOperations().some(
+        ({ command }) => command === (brokerExercise ? 'bind-consents' : 'ingest'),
+      )
     ) {
       const staged = before.recovery[host]
-      const checked = await reviewConsents(staged.context, staged.handoff)
+      const checked = await reviewRecovery(staged.context, staged.handoff)
       if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
       const handoff =
         checked.ok &&
         checked.value.solved &&
-        sameApprovalHandoff(checked.value.handoff, staged.handoff)
+        matchesReviewedHandoff(checked.value.handoff, staged.handoff)
           ? checked.value.handoff
           : undefined
       state = {
@@ -478,14 +491,21 @@ export function createRuntime(
     }
   }
 
-  function reviewConsents(context?: RecoveryContext, staged?: Handoff, committed?: Handoff) {
+  function matchesReviewedHandoff(checked?: Handoff, stored?: Handoff) {
+    return frameExercise
+      ? checked?.kind === 'ingestion' && stored?.kind === 'ingestion'
+      : sameApprovalHandoff(checked, stored)
+  }
+
+  function reviewRecovery(context?: RecoveryContext, staged?: Handoff, committed?: Handoff) {
     return engine.runRecovery({
       version: 1,
       dataset: recoveryDataset!,
-      command: 'review-consents',
+      command: recoveryReview!,
       args: staged?.kind === 'approvals' ? staged.approvals.map(({ receipt }) => receipt) : [],
       context,
       prior: campaign.priorHandoff(scenario.id),
+      staged: staged?.kind === 'ingestion' ? staged : undefined,
       committed,
     })
   }
@@ -812,23 +832,29 @@ export function createRuntime(
     let handoff = committed ?? staged?.handoff
     if (objective && scenario.objective.handoff && handoff?.kind !== scenario.objective.handoff)
       return error(resource.denied ?? 'Run the verification operation to produce this report.')
-    if (objective && brokerExercise) {
+    let recoveryRows: RecoveryRow[] | undefined
+    if (objective && recoveryReview) {
       const before = state
       pending = before
       try {
         const checked = await (committed
-          ? reviewConsents(undefined, undefined, committed)
-          : reviewConsents(staged?.context, staged?.handoff))
+          ? reviewRecovery(undefined, undefined, committed)
+          : reviewRecovery(staged?.context, staged?.handoff))
         if (state !== before) return {}
         if (!checked.ok && isTransient(checked.error.code))
           return { ...error(checked.error.message), transient: true }
         if (
           !checked.ok ||
           !checked.value.solved ||
-          !sameApprovalHandoff(checked.value.handoff, handoff)
+          !matchesReviewedHandoff(checked.value.handoff, handoff)
         )
-          return error('The authorization does not match the verified appeals and owner consents.')
+          return error(
+            frameExercise
+              ? 'The ingestion report does not match the verified capture and its recorded frames.'
+              : 'The authorization does not match the verified appeals and owner consents.',
+          )
         handoff = checked.value.handoff
+        if (frameExercise) recoveryRows = checked.value.rows
       } finally {
         if (pending === before) pending = undefined
       }
@@ -874,7 +900,7 @@ export function createRuntime(
     apply(resource.onRead, output, 'message', action.type)
     if (objective) {
       if (scenario.objective.handoff && handoff)
-        output.push({ kind: 'report', rows: handoffRows(handoff) })
+        output.push({ kind: 'report', rows: recoveryRows ?? handoffRows(handoff) })
       if (dossierReport) output.push(dossierReport)
       completeObjective(output, action.type, handoff, receipt)
     }
@@ -979,7 +1005,9 @@ export function createRuntime(
       case 'resolve':
       case 'dispatch':
       case 'capture':
-      case 'deframe':
+      case 'frame-check':
+      case 'quarantine':
+      case 'ingest':
       case 'identifier':
       case 'search':
       case 'tokens':

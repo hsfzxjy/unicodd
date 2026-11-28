@@ -427,6 +427,8 @@ export function createContentLoader(
       const canonical = recovery?.dataset.kind === undefined ? recovery?.dataset : undefined
       const brokerExercise =
         canonical?.exercise?.kind === 'broker-claims' ? canonical.exercise : undefined
+      const frameExercise =
+        canonical?.exercise?.kind === 'frame-recovery' ? canonical.exercise : undefined
 
       function identity(field: Field): Identity {
         const get = field.object('user', 'role')
@@ -436,9 +438,10 @@ export function createContentLoader(
       function guard(field: Field): Guard {
         const get = field.object('roles', 'flag', 'priorHandoff')
         const priorHandoff = get('priorHandoff').optional((item) => {
-          if (!brokerExercise || !recovery?.prior)
-            item.fail('An appeal guard requires a broker exercise with a predecessor.')
-          return item.ref(['appeals'] as const, 'prior handoff')
+          const predecessor = item.ref(['appeals', 'dispatch'] as const, 'prior handoff')
+          if (!recovery?.prior || (predecessor === 'appeals' ? !brokerExercise : !frameExercise))
+            item.fail('The prior handoff must match the case exercise and its predecessor.')
+          return predecessor
         })
         return {
           roles: get('roles').optional((item) => item.list((role) => role.ref(roles, 'role'))),
@@ -529,6 +532,15 @@ export function createContentLoader(
         }
         if (brokerExercise && command === 'casing' && !access?.roles?.length)
           get('access').fail('Broker casing requires a role.')
+        if (
+          command === 'capture' ||
+          command === 'frame-check' ||
+          command === 'quarantine' ||
+          command === 'ingest'
+        ) {
+          if (!frameExercise || !access?.roles?.length || access.priorHandoff !== 'dispatch')
+            get('access').fail('Receiver commands require a role and the verified dispatch.')
+        }
         const seen = new Set<string>()
         const fields = get('fields').list((item) => {
           const field = item.object('input', 'label', 'initial', 'kind', 'inspectors')
@@ -845,6 +857,9 @@ export function createContentLoader(
         for (const [command, dependency] of [
           ['recover', 'replay'],
           ['bind-consents', 'fetch-consent'],
+          ['ingest', 'quarantine'],
+          ['quarantine', 'frame-check'],
+          ['frame-check', 'capture'],
           ['preview', 'prepare'],
           ['verify', 'preview'],
           ['commit', 'verify'],
@@ -918,6 +933,8 @@ export function createContentLoader(
       )
       if (brokerExercise && handoff !== 'approvals')
         objective('handoff').fail('A broker exercise requires an approvals report.')
+      if (frameExercise && handoff !== 'ingestion')
+        objective('handoff').fail('A receiver exercise requires an ingestion report.')
       const stage = objective('dossier').optional((item) =>
         item.ref(Object.keys(dossierStages) as DossierStage[], 'dossier stage'),
       )
@@ -965,6 +982,10 @@ export function createContentLoader(
             (!brokerExercise ||
               !resource?.access?.roles?.length ||
               resource.access.priorHandoff !== 'appeals')) ||
+          (handoff === 'ingestion' &&
+            (!frameExercise ||
+              !resource?.access?.roles?.length ||
+              resource.access.priorHandoff !== 'dispatch')) ||
           !gate ||
           !operation?.success.some((effect) => effect.type === 'flag' && effect.flag === gate)
         )
@@ -998,6 +1019,16 @@ export function createContentLoader(
             objective('handoff').fail(
               'The broker channel slips differ from the retained observations.',
             )
+        }
+        if (handoff === 'ingestion' && canonical?.archive) {
+          const ledger = host?.resources.find(({ path }) => path === '/audit/ack-ledger.txt')
+          const rows = ledger?.type === 'file' ? ledger.text.split(/\r?\n/u) : []
+          if (
+            !canonical.archive.sources.every(({ id, registration, owner, ackDigest }) =>
+              rows.includes([id, registration, owner, ackDigest].join(' · ')),
+            )
+          )
+            objective('handoff').fail('The ACK ledger differs from the canonical receipt evidence.')
         }
       }
       const progress = objective('progress').optional((field) => {
@@ -1144,7 +1175,7 @@ export function createContentLoader(
               : stage === 'ingestion'
                 ? 'dispatch'
                 : stage === 'mirror'
-                  ? 'deframe'
+                  ? 'ingest'
                   : stage === 'approvals'
                     ? 'recover'
                     : 'bind-consents'

@@ -1,5 +1,6 @@
 import { releaseHandoff } from '../campaign-save'
 import { brokerHandoffs } from '../broker-fixture'
+import { frameFixture } from '../frame-fixture'
 import { production } from '../scenario-content'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -133,37 +134,63 @@ for (const [width, height] of [
       await expect(ingestion).toHaveCount(0)
       await expect(fragmentsComplete).toHaveCount(0)
 
+      const {
+        marks: [first, second],
+      } = await frameFixture()
       await commandControl(page, 'capture', act)
       await submit()
-      await expect(last(page)).toContainText('0..49 of 49 bytes')
+      await expect(last(page)).toContainText('0..32 of 49 bytes')
       await commandControl(page, 'capture', act)
+      await field(page, 'Byte count').fill('64')
       const offset = field(page, 'Byte offset')
       await offset.fill('0')
       await offset.evaluate((el: HTMLTextAreaElement) => {
         el.focus()
         el.setSelectionRange(0, 1)
       })
-      await act(link(page, 'Use offset 0x000E for byte E2'))
-      await expect(offset).toHaveValue('0x000E')
+      await act(link(page, 'Use offset 14 for byte E2'))
+      await expect(offset).toHaveValue('14')
       await expect
         .poll(() =>
           offset.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]),
         )
-        .toEqual([6, 6])
+        .toEqual([2, 2])
       await submit()
       await expect(last(page)).toContainText('14..49 of 49 bytes')
 
-      await commandControl(page, 'deframe', act)
+      await commandControl(page, 'frame-check', act)
+      const prefix = field(page, 'Prefix offset')
+      await act(prefix)
+      await act(link(page, `Use offset ${first[0]} for byte 00`))
+      await expect(prefix).toHaveValue(first[0])
+      await submit()
+      await expect(last(page)).toContainText('Invalid UTF-8')
+      await expect(last(page)).toContainText('Payload SHA-256')
+
+      const end = field(page, 'Exclusive end or clear')
+      await commandControl(page, 'quarantine', act)
+      await prefix.fill(first[0])
+      await end.fill(String(Number(first[1]) - 1))
       if (width < 600) await page.setViewportSize({ width, height: 435 })
       await expect(run(page)).toBeInViewport({ ratio: 1 })
       await submit()
-      await expect(last(page)).toContainText('Replacement decoding is diagnostic only')
-      await expect(choice(page, 'UTF-8 decoder')).toHaveValue('chunks')
-      await choice(page, 'UTF-8 decoder').selectOption('strict')
-      await choice(page, 'Invalid frame policy').selectOption('quarantine')
-      await field(page, 'Chunk boundaries').fill('2,4,16,17,18,24,29,30,47,48')
+      await expect(last(page)).toContainText('The mark must cover one complete invalid frame')
+      await expect(prefix).toHaveValue(first[0])
+      await end.fill(first[1])
       await submit()
-      await expect(last(page)).toContainText('Both owner-bound ACKs verified.')
+      await expect(last(page)).toContainText('Marked for quarantine')
+      if (width < 600) await page.reload()
+      await commandControl(page, 'ingest', act, true)
+      await expect(last(page)).toContainText(`${second[0]} of 49 original bytes · 1 verified ACK`)
+      await expect(last(page)).toContainText(`Unmarked invalid frame at prefix ${second[0]}`)
+      await expect(progress).toHaveAccessibleName(/0 of 2 case steps complete/)
+      await commandControl(page, 'quarantine', act)
+      await prefix.fill(second[0])
+      await end.fill(second[1])
+      await submit()
+      await expect(last(page)).toContainText('Marked for quarantine')
+      await commandControl(page, 'ingest', act, true)
+      await expect(last(page)).toContainText('49 of 49 original bytes · 2 verified ACKs')
       await expect(progress).toHaveAttribute(
         'title',
         /Application acknowledgments: Both payloads match the ledger/,
@@ -173,8 +200,8 @@ for (const [width, height] of [
       await expect(
         last(page).getByRole('heading', { name: 'Receiver acknowledgments verified' }),
       ).toBeInViewport()
-      await expect(last(page)).toContainText('bytes 23..25 · frame resumes at 27')
-      await link(page, 'Use offset 0x0017 for byte E2').scrollIntoViewIfNeeded()
+      await expect(last(page)).toContainText('Original bytes [23,25)')
+      await link(page, 'Use offset 23 for byte E2').scrollIntoViewIfNeeded()
       await snap('02-receiver')
       if (width < 600) await page.setViewportSize({ width, height: 430 })
       await act(link(page, ingestionPath))
@@ -189,7 +216,8 @@ for (const [width, height] of [
       await expect(fragmentsComplete).toBeInViewport({ ratio: 1 })
       const filed = last(page)
       const evidence = filed.getByRole('list', { name: 'Report' })
-      await expect(evidence).toContainText('Quarantined frame')
+      await expect(evidence).toContainText('Retained in quarantine')
+      await expect(evidence).toContainText('49 of 49 original bytes')
       expect(await filed.locator('[data-closeout="case"] + .terminal-report').count()).toBe(1)
       await link(page, 'The Boundary').scrollIntoViewIfNeeded()
       await expect(link(page, 'The Boundary')).toBeInViewport({ ratio: 1 })

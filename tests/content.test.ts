@@ -516,3 +516,28 @@ it('rejects inconsistent broker records, clues and access rules during loading',
     /Broker commands require a role and the appeals handoff/,
   )
 })
+
+it('requires the original capture seal, its ACK ledger and scoped receiver bindings', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '008-the-fragments')!
+  const exercisePath = entry.scenario.replace('scenario.json', 'exercise.json')
+  const fixture = JSON.parse((await readProduction(exercisePath)).toString())
+  fixture.captureDigest = '0'.repeat(64)
+  await expect(override(exercisePath, fixture).scenario(entry)).rejects.toThrow(
+    /canonical capture digest/,
+  )
+
+  const ledger = entry.scenario.replace('scenario.json', 'files/ack-ledger.txt')
+  const clues = (await readProduction(ledger)).toString().replace(/[a-f\d]{64}/u, '0'.repeat(64))
+  await expect(override(ledger, new TextEncoder().encode(clues)).scenario(entry)).rejects.toThrow(
+    /ACK ledger differs/,
+  )
+
+  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
+  const operation = authored.hosts[0].recovery.find(
+    ({ command }: { command: string }) => command === 'ingest',
+  )
+  delete operation.access.priorHandoff
+  await expect(override(entry.scenario, authored).scenario(entry)).rejects.toThrow(
+    /Receiver commands require a role and the verified dispatch/,
+  )
+})

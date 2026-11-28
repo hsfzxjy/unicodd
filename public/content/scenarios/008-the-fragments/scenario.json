@@ -13,7 +13,8 @@
     "dataset": "recovery/8c2f.json",
     "source": "scenarios/003-the-index/files/8c2f-originals.json",
     "archive": "recovery/archive-8c2f.json",
-    "prior": "007-the-other-side"
+    "prior": "007-the-other-side",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -23,7 +24,7 @@
         "user": "spool-reviewer",
         "role": "spool-reviewer"
       },
-      "welcome": "Receiver replay. The capture is read-only. The sender’s ledger is available for comparison.",
+      "welcome": "Receiver review. Inspect the original bytes and mark only complete invalid frames. The sender’s ACK ledger is available for comparison.",
       "status": [
         {
           "label": "Application acknowledgments",
@@ -70,7 +71,25 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/readme.txt"
+          "content": "files/readme.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "link-07"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "parser"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "ack-ledger"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "wire"
+            }
+          ]
         },
         {
           "id": "link-07",
@@ -88,13 +107,15 @@
           "id": "parser",
           "path": "/logs/parser.log",
           "type": "file",
-          "content": "files/parser.txt"
+          "content": "files/parser.txt",
+          "format": "log"
         },
         {
           "id": "ack-ledger",
           "path": "/audit/ack-ledger.txt",
           "type": "file",
-          "content": "files/ack-ledger.txt"
+          "content": "files/ack-ledger.txt",
+          "format": "evidence"
         },
         {
           "id": "01-text-buffer",
@@ -114,6 +135,8 @@
           "type": "file",
           "content": "files/final-report.txt",
           "access": {
+            "roles": ["spool-reviewer"],
+            "priorHandoff": "dispatch",
             "flag": "ingestion_verified"
           },
           "denied": "Ingestion report unavailable until both application acknowledgments and malformed-frame handling pass verification."
@@ -134,7 +157,7 @@
             {
               "input": "count",
               "label": "Byte count",
-              "initial": "64"
+              "initial": "32"
             }
           ],
           "success": [],
@@ -151,46 +174,101 @@
               "stage": "capture-range",
               "message": "Start within the captured byte range."
             }
+          ],
+          "access": {
+            "roles": ["spool-reviewer"],
+            "priorHandoff": "dispatch"
+          }
+        },
+        {
+          "command": "frame-check",
+          "actionLabel": "Inspect frame prefix",
+          "submitLabel": "Run frame-check",
+          "label": "Inspect frame prefix",
+          "fields": [
+            {
+              "input": "prefix-offset",
+              "label": "Prefix offset",
+              "initial": "",
+              "kind": "text"
+            }
+          ],
+          "access": {
+            "roles": ["spool-reviewer"],
+            "priorHandoff": "dispatch"
+          },
+          "success": [],
+          "failure": "The receiver could not complete this operation.",
+          "quick": true,
+          "rejected": [
+            {
+              "check": "dispatch-required",
+              "stage": "receiver",
+              "message": "Read the verified gateway reconciliation to bring its capture into this session."
+            },
+            {
+              "check": "frame-offset",
+              "stage": "receiver",
+              "message": "Start within the captured byte range or at EOF."
+            }
           ]
         },
         {
-          "command": "deframe",
-          "actionLabel": "Replay frame decoder",
-          "submitLabel": "Run deframe",
-          "label": "Replay frame decoder",
+          "command": "quarantine",
+          "actionLabel": "Mark or clear quarantine",
+          "submitLabel": "Run quarantine",
+          "label": "Mark or clear quarantine",
           "fields": [
             {
-              "input": "framing",
-              "label": "Length interpretation",
-              "initial": "be"
+              "input": "prefix-offset",
+              "label": "Prefix offset",
+              "initial": "",
+              "kind": "text"
             },
             {
-              "input": "decoder",
-              "label": "UTF-8 decoder",
-              "initial": "chunks"
-            },
-            {
-              "input": "errors",
-              "label": "Invalid frame policy",
-              "initial": "stop"
-            },
-            {
-              "input": "integrity",
-              "label": "Digest input",
-              "initial": "raw"
-            },
-            {
-              "input": "chunks",
-              "label": "Chunk boundaries",
-              "initial": "network"
+              "input": "end-or-clear",
+              "label": "Exclusive end or clear",
+              "initial": "",
+              "kind": "text"
             }
           ],
+          "access": {
+            "roles": ["spool-reviewer"],
+            "priorHandoff": "dispatch"
+          },
+          "success": [],
+          "failure": "The receiver could not complete this operation.",
+          "quick": true,
+          "rejected": [
+            {
+              "check": "dispatch-required",
+              "stage": "receiver",
+              "message": "Read the verified gateway reconciliation to bring its capture into this session."
+            },
+            {
+              "check": "quarantine-span",
+              "stage": "receiver",
+              "message": "The mark must cover one complete invalid frame from its original prefix."
+            }
+          ],
+          "invalidates": ["ingestion_verified"]
+        },
+        {
+          "command": "ingest",
+          "actionLabel": "Replay and verify ingestion",
+          "submitLabel": "Run ingest",
+          "label": "Replay and verify ingestion",
+          "fields": [],
+          "access": {
+            "roles": ["spool-reviewer"],
+            "priorHandoff": "dispatch"
+          },
           "success": [
             {
               "type": "flag",
               "flag": "ingestion_verified",
               "milestone": {
-                "id": "deframe-verified",
+                "id": "ingestion-verified",
                 "title": "Receiver acknowledgments verified",
                 "text": "Both original payloads match the ledger and the corresponding receipt."
               }
@@ -200,35 +278,31 @@
               "resource": "final-report"
             }
           ],
-          "failure": "The current attempt did not pass verification.",
+          "failure": "The receiver could not complete this operation.",
           "quick": true,
           "rejected": [
             {
               "check": "dispatch-required",
-              "stage": "dispatch-required",
+              "stage": "receiver",
               "message": "Read the verified gateway reconciliation to bring its capture into this session."
             },
             {
-              "check": "authoritative-bytes",
-              "stage": "authoritative-bytes",
-              "message": "Replacement decoding is diagnostic only. It cannot authenticate original bytes."
+              "check": "quarantine-span",
+              "stage": "receiver",
+              "message": "Every complete invalid frame needs its own whole-frame quarantine mark."
             },
             {
               "check": "complete-framing",
-              "stage": "complete-framing",
-              "message": "The decoder did not consume the original capture as complete bounded frames."
-            },
-            {
-              "check": "isolated-errors",
-              "stage": "isolated-errors",
-              "message": "An invalid frame prevented processing later framed records."
+              "stage": "receiver",
+              "message": "Replay stopped before the original capture was fully framed."
             },
             {
               "check": "ack-integrity",
-              "stage": "ack-integrity",
+              "stage": "receiver",
               "message": "Both original owner-bound ACK payloads must match the independent ledger."
             }
-          ]
+          ],
+          "invalidates": ["ingestion_verified"]
         }
       ]
     }
@@ -263,5 +337,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": ["receiver-shift"]
-  }
+  },
+  "logicRevision": 2
 }

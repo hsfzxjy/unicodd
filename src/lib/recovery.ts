@@ -15,7 +15,9 @@ export const recoveryArity = {
   resolve: 3,
   dispatch: 3,
   capture: 2,
-  deframe: 5,
+  'frame-check': 1,
+  quarantine: 2,
+  ingest: 0,
   identifier: 2,
   mirror: 3,
 } as const
@@ -26,7 +28,7 @@ export const handoffStages = {
   appeals: 'recover',
   approvals: 'bind-consents',
   dispatch: 'dispatch',
-  ingestion: 'deframe',
+  ingestion: 'ingest',
   mirror: 'mirror',
 } as const
 export type HandoffStage = keyof typeof handoffStages
@@ -64,7 +66,11 @@ interface BrokerExercise {
 }
 
 export type RecoveryExercise =
-  BrokerExercise | ExerciseFixture<Exclude<(typeof recoveryExerciseKinds)[number], 'broker-claims'>>
+  | BrokerExercise
+  | { version: 1; kind: 'frame-recovery'; captureDigest: string }
+  | ExerciseFixture<
+      Exclude<(typeof recoveryExerciseKinds)[number], 'broker-claims' | 'frame-recovery'>
+    >
 
 export interface CanonicalRecoveryDataset {
   kind?: never
@@ -95,7 +101,17 @@ export type RecoveryDataset =
       samples: unknown
     }
 
-export type RecoveryContext = Readonly<Record<string, unknown> & { brokerClaims?: BrokerClaim[] }>
+export type RecoveryContext = Readonly<
+  Record<string, unknown> & {
+    brokerClaims?: BrokerClaim[]
+    frameRecovery?: {
+      incident: string
+      captureDigest: string
+      intervals: { prefix: number; end: number }[]
+      cursor: number
+    }
+  }
+>
 
 interface BrokerClaim extends Approval {
   appeal: string
@@ -192,11 +208,12 @@ export type Handoff = {
 export interface RecoveryRequest {
   version: 1
   dataset: RecoveryDataset
-  command: RecoveryCommand | 'review-consents' | 'bind' | 'probe'
+  command: RecoveryCommand | 'review-consents' | 'review-frames' | 'bind' | 'probe' | 'deframe'
   args: string[]
   context?: RecoveryContext
   prior?: Handoff
   committed?: Handoff
+  staged?: Extract<Handoff, { kind: 'ingestion' }>
   direct?: boolean
 }
 
@@ -220,7 +237,13 @@ export interface RecoveryRow {
   }
   inspect?: string[]
   audit?: boolean
-  hex?: { offset: number; bytes: number[]; chunkStart: boolean; highlight?: [number, number] }
+  hex?: {
+    offset: number
+    bytes: number[]
+    chunkStart: boolean
+    highlight?: [number, number]
+    decimalOffsets?: boolean
+  }
   transfer?: { label: string; text: string }
 }
 

@@ -6,7 +6,7 @@
       "to": "MONONYM operations",
       "subject": "Cursor review",
       "date": "2026-08-25",
-      "body": "I checked where the appeals drop out. The next page starts strictly after the last sort key. A tied row can disappear there even under a stable sort.\n\nThe cursor needs to name the last row. The comparison tool can show the ties."
+      "body": "The review printer acknowledged one row before the checkpoint update stopped. The intake database still has every appeal. I put the receipt and surviving title key in the deployment log.\n\nContinue from the last row that actually reached the printer. The client was stepping past every row with the same title key, even under a stable sort. The comparison tool can show the ties."
     }
   ]
 }

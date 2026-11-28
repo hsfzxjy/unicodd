@@ -5,6 +5,7 @@ import type {
   RecoveryRequest,
 } from '../src/lib/recovery'
 import { engine, production } from './scenario-content'
+import { earnQueueTraversal, queueFixture } from './queue-fixture'
 
 export function scopeAppeals(
   dataset: CanonicalRecoveryDataset,
@@ -45,22 +46,16 @@ export async function brokerFixture() {
 
 export async function brokerHandoffs() {
   const { scenario, dataset, prior, claims } = await brokerFixture()
-  const entry = (await production.manifest()).find(({ id }) => id === scenario.recovery!.prior)!
-  const backlog = await production.scenario(entry)
+  const { scenario: backlog, dataset: queue } = await queueFixture()
   async function run(request: Omit<RecoveryRequest, 'version'>) {
     const result = await engine.runRecovery({ version: 1, ...request })
     if (!result.ok || !result.value.solved)
       throw new Error('Could not earn ' + request.command + ' in the test fixture.')
     return result.value
   }
-  const queue = backlog.recovery!.dataset
-  const replay = await run({
-    dataset: queue,
-    command: 'replay',
-    args: ['en-US', 'primary', 'composite', '2', 'start'],
-  })
+  const traversal = await earnQueueTraversal()
   const appeals = (
-    await run({ dataset: queue, command: 'recover', args: prior.records, context: replay.context })
+    await run({ dataset: queue, command: 'recover', args: prior.records, context: traversal })
   ).handoff
   if (appeals?.kind !== 'appeals') throw new Error('Missing earned appeals.')
 

@@ -15,6 +15,7 @@ import { inspect } from '../src/lib/unicode'
 import matrix from './fixtures/recovery-matrix.json'
 import { engine, production } from './scenario-content'
 import { brokerFixture } from './broker-fixture'
+import { queueFixture } from './queue-fixture'
 
 const scenarios = production.manifest().then(production.campaign)
 const results = new Map<string, unknown>()
@@ -45,9 +46,12 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
   const all = await scenarios
   const scenario = structuredClone(all.find(({ id }) => id === vector.scenario)!)
   const dataset = scenario.recovery!.dataset
-  const offlineBroker = !dataset.kind && dataset.exercise?.kind === 'broker-claims'
-  // Preserve the diagnostic vectors for the retired broker runner.
-  if (offlineBroker) delete dataset.exercise
+  const offline =
+    !dataset.kind &&
+    (dataset.exercise?.kind === 'broker-claims' ||
+      (dataset.exercise?.kind === 'queue-resume' && vector.command !== 'collate'))
+  // Preserve the diagnostic vectors for the retired broker and queue runners.
+  if (offline) delete dataset.exercise
   if (vector.rollbackReady === false) Object.assign(dataset, { rollbackReady: false })
   const campaign = createCampaign(all, undefined, scenario.id)
   const runtime = createRuntime(scenario, engine, campaign)
@@ -67,7 +71,7 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
     if (!result.ok) throw new Error(result.error.message)
     context = result.value.context
     if (result.value.handoff?.kind === 'release') committed = result.value.handoff
-    const response = offlineBroker
+    const response = offline
       ? undefined
       : await runtime.dispatch(puzzleAction(command as RecoveryCommand, args))
     return { report: result.value, output: response?.output ?? [] }
@@ -79,13 +83,13 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
   const { report, output } = await run(vector.command as RecoveryRequest['command'], vector.args)
   expect(report.solved).toBe(vector.failed.length === 0)
   expect(report.checks.filter(({ passed }) => !passed).map(({ id }) => id)).toEqual(vector.failed)
-  if (!offlineBroker) expect(output.some(({ kind }) => kind === 'error')).toBe(!report.solved)
+  if (!offline) expect(output.some(({ kind }) => kind === 'error')).toBe(!report.solved)
   expect(report.handoff?.kind).toBe(vector.handoff)
-  if (vector.diagnostic && !offlineBroker)
+  if (vector.diagnostic && !offline)
     expect(output.flatMap((row) => ('text' in row ? [row.text] : [])).join('\n')).toContain(
       vector.diagnostic,
     )
-  if (vector.flags && !offlineBroker) expect(runtime.state.flags).toEqual(vector.flags)
+  if (vector.flags && !offline) expect(runtime.state.flags).toEqual(vector.flags)
   for (const [label, ...fields] of vector.rows ?? [])
     expect(report.rows).toContainEqual(expect.objectContaining({ label, fields }))
   for (const [label, ...details] of vector.notes ?? [])
@@ -126,7 +130,9 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
 
 it('round-trips a cursor and rejects mismatched parameters or incomplete resumption', async () => {
   const [, , , backlog] = await scenarios
-  const dataset = backlog.recovery!.dataset
+  const dataset = structuredClone(backlog.recovery!.dataset)
+  if (dataset.kind) throw new Error('Expected a canonical queue dataset.')
+  delete dataset.exercise
   const run = async (args: string[]): Promise<RecoveryReport> => {
     const result = await engine.runRecovery({ version: 1, dataset, command: 'replay', args })
     if (!result.ok) throw new Error(result.error.message)
@@ -212,8 +218,9 @@ it('continues a saved campaign and persists evidence through the atomic release'
     return runtime
   }
 
+  const { anchor, other } = await queueFixture()
   await play(backlog.id, [
-    'replay en-US primary composite 1 start',
+    `resume ${other.title} ${anchor.id}`,
     'recover AP-1842 AP-2917',
     'cat /outbox/review-handoff.txt',
   ])

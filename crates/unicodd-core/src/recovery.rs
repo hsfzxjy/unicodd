@@ -39,6 +39,7 @@ pub struct Dataset {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Exercise {
+    QueueResume(queue::ResumeFixture),
     BrokerClaims(broker::Fixture),
     FrameRecovery(archive::FrameExercise),
 }
@@ -139,6 +140,8 @@ pub struct Context {
     broker_claims: Vec<broker::Claim>,
     #[serde(rename = "frameRecovery", skip_serializing_if = "Option::is_none")]
     frame_recovery: Option<archive::FrameRecovery>,
+    #[serde(rename = "queueResume", skip_serializing_if = "Option::is_none")]
+    queue_resume: Option<queue::ResumeProof>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<notice::RestoredCopy>,
 }
@@ -210,7 +213,12 @@ pub enum Operation {
     RestoreNotice,
     Collate,
     Replay,
+    #[serde(rename = "queue-view")]
+    QueueView,
+    Resume,
     Recover,
+    #[serde(rename = "review-queue")]
+    ReviewQueue,
     Casing,
     Lookup,
     Probe,
@@ -258,7 +266,14 @@ impl Operation {
         match self {
             Self::RouteTrial => vec![],
             Self::RestoreNotice => vec!["observations", "escrow-scope"],
-            Self::Collate | Self::Casing => vec![],
+            Self::Collate | Self::Casing | Self::QueueView => vec![],
+            Self::Resume => vec![
+                "cursor-profile",
+                "anchor-key",
+                "anchor-provenance",
+                "complete-traversal",
+            ],
+            Self::ReviewQueue => vec!["replay-required", "authentic-appeals"],
             Self::Replay => vec![
                 "cursor-profile",
                 "no-duplicates",
@@ -546,6 +561,7 @@ fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
         archive.validate(data)?;
     }
     match &data.exercise {
+        Some(Exercise::QueueResume(fixture)) => fixture.validate(data)?,
         Some(Exercise::BrokerClaims(fixture)) => fixture.validate(data)?,
         Some(Exercise::FrameRecovery(fixture)) => archive::validate_frame_exercise(data, fixture)?,
         None => {}
@@ -815,33 +831,52 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
     };
     let prior = data.prior_evidence(prior.as_ref());
     let mut report = Report::new(context, command);
-    if let Some(exercise) = &data.exercise {
-        match exercise {
-            Exercise::BrokerClaims(fixture) => fixture.run(
-                &data,
-                command,
-                &args,
-                prior,
-                data.prior_evidence(committed.as_ref()),
-                &mut report,
-            )?,
-            Exercise::FrameRecovery(fixture) => archive::run_frame_exercise(
-                &data,
-                fixture,
-                command,
-                &args,
-                prior,
-                staged.as_ref(),
-                committed.as_ref(),
-                &mut report,
-            )?,
+    match (&data.exercise, command) {
+        (None, _) => {}
+        (Some(Exercise::QueueResume(_)), Operation::Collate) => {
+            report.transition = Some(Transition::Unchanged);
         }
-        return Ok(report);
+        (Some(exercise), _) => {
+            match exercise {
+                Exercise::QueueResume(fixture) => fixture.run(
+                    &data,
+                    command,
+                    &args,
+                    staged.as_ref(),
+                    committed.as_ref(),
+                    &mut report,
+                )?,
+                Exercise::BrokerClaims(fixture) => fixture.run(
+                    &data,
+                    command,
+                    &args,
+                    prior,
+                    data.prior_evidence(committed.as_ref()),
+                    &mut report,
+                )?,
+                Exercise::FrameRecovery(fixture) => archive::run_frame_exercise(
+                    &data,
+                    fixture,
+                    command,
+                    &args,
+                    prior,
+                    staged.as_ref(),
+                    committed.as_ref(),
+                    &mut report,
+                )?,
+            }
+            return Ok(report);
+        }
     }
     match (command, args.as_slice()) {
         (Operation::RouteTrial | Operation::RestoreNotice, _) => {
             return Err(invalid(
                 "The notice operation requires a standalone replay fixture.",
+            ));
+        }
+        (Operation::QueueView | Operation::Resume | Operation::ReviewQueue, _) => {
+            return Err(invalid(
+                "The queue operation requires the printer resume exercise.",
             ));
         }
         (Operation::Collate, [locale, strength, left, right]) => {

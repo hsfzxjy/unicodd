@@ -123,7 +123,19 @@ const baseCommands = [
     'page-size',
     'cursor',
   ),
-  recoveryCommand('recover', 'Recover two appeals from a verified replay.', 'appeal-a', 'appeal-b'),
+  recoveryCommand('queue-view', 'Inspect the retained printer checkpoint and review pages.'),
+  recoveryCommand(
+    'resume',
+    'Continue the printer batch from a title witness and appeal ID.',
+    'title-witness',
+    'appeal-id',
+  ),
+  recoveryCommand(
+    'recover',
+    'Recover two authentic appeals from a verified traversal.',
+    'appeal-a',
+    'appeal-b',
+  ),
   recoveryCommand(
     'route-trial',
     'Compare simulated router stages with retained observations.',

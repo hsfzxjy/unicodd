@@ -1,3 +1,4 @@
+import { queueFixture } from '../queue-fixture'
 import { noticeFixture } from '../notice-fixture'
 import { campaignSave } from '../campaign-save'
 import { brokerFixture } from '../broker-fixture'
@@ -385,18 +386,31 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(transcript(page)).toContainText("We'd like to keep both accounts.")
   await page.reload()
   await run(page, 'local scenario 004-the-backlog')
-  await run(page, 'replay en-US primary title 1 start')
-  await expect(transcript(page)).toContainText('Replay skipped records')
-  await run(page, 'replay en-US primary composite 2 start')
+  const { anchor, other } = await queueFixture()
+  await run(page, 'recover ' + anchor.id + ' ' + other.id)
+  await expect(transcript(page)).toContainText('Verify the printer continuation')
+  await run(page, 'queue-view')
+  await expect(transcript(page)).toContainText('Skipped by deployed bookmark')
+  await run(page, 'resume ' + other.title + ' ' + other.id)
+  await expect(transcript(page)).toContainText('does not identify the intake row')
+  await run(page, 'resume ' + anchor.title + ' ' + anchor.id)
   const scenario = page.getByRole('combobox', { name: 'Case' })
   await scenario.selectOption('003-the-index')
   await expect(session(page)).toHaveAccessibleName(/@index-09/)
   await scenario.selectOption('004-the-backlog')
   await expect(session(page)).toHaveAccessibleName(/@appeals-04/)
   await page.reload()
-  await run(page, 'recover AP-1842 AP-2917')
+  await run(page, 'recover ' + anchor.id + ' ' + other.id)
+  await page.reload()
   await run(page, 'cat /outbox/review-handoff.txt')
   await expect(link(page, 'The Handshake')).toBeVisible()
+  await session(page).click()
+  await page.getByRole('button', { name: 'Restart session' }).click()
+  await run(page, 'cat /outbox/review-handoff.txt')
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText(
+    'independent review OPEN',
+  )
+  await expect(page.getByRole('heading', { name: 'The Backlog · Complete' })).toHaveCount(0)
   await page.reload()
   await run(page, 'local scenario 005-the-handshake')
   const { claims } = await brokerFixture()

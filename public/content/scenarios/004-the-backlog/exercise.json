@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "kind": "queue-resume",
+  "snapshot": "8c2f-r3",
+  "window": 2,
+  "printerReceipt": {
+    "printerBatch": "Q-27",
+    "acknowledgedRows": 1,
+    "intakeRegistration": "0001842"
+  },
+  "titleCheckpoint": {
+    "profile": "icu4x-2.1.1-cldr-48.0-icu-78.1rc-v1",
+    "locale": "en-US",
+    "strength": "primary",
+    "key": [43, 81, 51, 77, 79, 81, 43, 65, 65, 69, 59, 69, 55]
+  }
+}

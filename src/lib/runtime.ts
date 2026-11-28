@@ -30,6 +30,7 @@ import {
 } from './dossier.ts'
 import {
   handoffRows,
+  sameAppealHandoff,
   sameApprovalHandoff,
   sameNoticeHandoff,
   type Handoff,
@@ -196,6 +197,7 @@ export function createRuntime(
   const recoveryDataset = scenario.recovery?.dataset
   const noticeReplay = recoveryDataset?.kind === 'notice-replay' ? recoveryDataset : undefined
   const hasRecoveryExercise = recoveryDataset && !recoveryDataset.kind && recoveryDataset.exercise
+  const queueExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'queue-resume'
   const brokerExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'broker-claims'
   const frameExercise =
     hasRecoveryExercise && hasRecoveryExercise.kind === 'frame-recovery'
@@ -207,7 +209,9 @@ export function createRuntime(
       ? 'review-frames'
       : noticeReplay
         ? 'restore-notice'
-        : undefined
+        : queueExercise
+          ? 'review-queue'
+          : undefined
   const reportFlags = [
     ...new Set([objectiveResource?.access?.flag, objectiveResource?.discover?.flag]),
   ].filter((flag): flag is string => Boolean(flag))
@@ -237,7 +241,7 @@ export function createRuntime(
       identity: host?.guest ?? scenario.local,
       flags: released
         ? (final?.success.flatMap((effect) => (effect.type === 'flag' ? [effect.flag] : [])) ?? [])
-        : archiveReport && !noticeReplay
+        : archiveReport && !noticeReplay && !queueExercise
           ? reportFlags
           : [],
       completed: completed || released || Boolean(archiveReport),
@@ -305,6 +309,7 @@ export function createRuntime(
                   (flag) =>
                     scenario.flags.includes(flag) &&
                     flag !== dossierReportFlag &&
+                    !(queueExercise && flag === 'replay_verified') &&
                     !(recoveryReview && reportFlags.includes(flag)),
                 ),
                 ...(recoveryReview ? state.flags : []),
@@ -312,7 +317,9 @@ export function createRuntime(
             ]
           : state.flags,
         completed:
-          scenario.dossier || noticeReplay ? campaign.completed(scenario.id) : saved.completed,
+          scenario.dossier || noticeReplay || queueExercise
+            ? campaign.completed(scenario.id)
+            : saved.completed,
         recovery,
         dossier:
           matchesPrior && scenario.dossier && dossierStage
@@ -449,6 +456,31 @@ export function createRuntime(
   async function restoreWorkspace() {
     const before = state
     const host = before.host?.id
+    if (
+      queueExercise &&
+      host &&
+      availableOperations().some(({ command }) => command === 'resume')
+    ) {
+      const staged = before.recovery?.[host]
+      const filed = campaign.handoff(scenario.id)
+      if (!staged && !filed) return
+      const checked = await reviewRecovery(staged?.context, staged?.handoff, filed)
+      if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
+      const context = checked.ok ? checked.value.context : {}
+      const handoff =
+        checked.ok &&
+        checked.value.solved &&
+        sameAppealHandoff(checked.value.handoff, filed ?? staged?.handoff)
+          ? checked.value.handoff
+          : undefined
+      const flags = before.flags.filter(
+        (flag) => flag !== 'replay_verified' && !reportFlags.includes(flag),
+      )
+      if (context.queueResume) flags.push('replay_verified')
+      if (handoff) flags.push(...reportFlags)
+      state = { ...before, flags, recovery: { ...before.recovery, [host]: { context, handoff } } }
+      return
+    }
     if (noticeReplay && host && noticeScope()) {
       const filed = scenario.objective.reopenFiled ? campaign.handoff(scenario.id) : undefined
       const staged = before.recovery?.[host]
@@ -473,6 +505,7 @@ export function createRuntime(
     if (
       recoveryReview &&
       !noticeReplay &&
+      !queueExercise &&
       host &&
       before.recovery?.[host] &&
       availableOperations().some(
@@ -520,6 +553,7 @@ export function createRuntime(
 
   function matchesReviewedHandoff(checked?: Handoff, stored?: Handoff) {
     if (noticeReplay) return sameNoticeHandoff(checked, stored)
+    if (queueExercise) return sameAppealHandoff(checked, stored)
     return frameExercise
       ? checked?.kind === 'ingestion' && stored?.kind === 'ingestion'
       : sameApprovalHandoff(checked, stored)
@@ -548,7 +582,7 @@ export function createRuntime(
       context: noticeReplay ? undefined : context,
       noticeScope: noticeScope(),
       prior: campaign.priorHandoff(scenario.id),
-      staged: staged?.kind === 'ingestion' ? staged : undefined,
+      staged: staged?.kind === 'ingestion' || staged?.kind === 'appeals' ? staged : undefined,
       committed,
     })
   }
@@ -908,7 +942,9 @@ export function createRuntime(
               ? 'The review copy does not match this incident, escrow record and retained run.'
               : frameExercise
                 ? 'The ingestion report does not match the verified capture and its recorded frames.'
-                : 'The authorization does not match the verified appeals and owner consents.',
+                : queueExercise
+                  ? 'The handoff does not match the verified printer traversal and authentic intake appeals.'
+                  : 'The authorization does not match the verified appeals and owner consents.',
           )
         handoff = checked.value.handoff
         if (frameExercise) recoveryRows = checked.value.rows
@@ -969,7 +1005,7 @@ export function createRuntime(
       campaign.clearReadStatus()
       state = start(false)
       pending = undefined
-      if (noticeReplay) await restoreWorkspace()
+      if (noticeReplay || queueExercise) await restoreWorkspace()
       return { clear: true, output: welcome() }
     }
     if (action.type === 'resetCampaign') {
@@ -1028,7 +1064,7 @@ export function createRuntime(
           visitedHosts: campaign.visitedHosts,
           updatedLevels: campaign.updates,
         }
-        if (noticeReplay) await restoreWorkspace()
+        if (noticeReplay || queueExercise) await restoreWorkspace()
         return { output: [narrative(host.welcome)] }
       }
       case 'ls':
@@ -1052,6 +1088,8 @@ export function createRuntime(
       case 'reconcile':
       case 'collate':
       case 'replay':
+      case 'queue-view':
+      case 'resume':
       case 'recover':
       case 'route-trial':
       case 'restore-notice':

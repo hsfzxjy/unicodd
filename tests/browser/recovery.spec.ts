@@ -1,3 +1,4 @@
+import { queueFixture } from '../queue-fixture'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
@@ -120,31 +121,64 @@ for (const [width, height] of [
       await commandControl(page, 'collate', act)
       await submit()
       await expect(last(page)).toContainText('equal')
-      await commandControl(page, 'replay', act)
+      const { anchor, other } = await queueFixture()
+      await commandControl(page, 'queue-view', act, true)
+      await expect(last(page)).toContainText('Printer Q-27')
+      await expect(last(page)).toContainText('Deployed bookmark would resume at')
+      await expect(last(page)).toContainText('AP-T003')
+      await commandControl(page, 'resume', act)
+      await expect(field(page, 'Title witness')).toHaveValue('')
+      await expect(field(page, 'Appeal ID')).toHaveValue('')
+      await fill('Title witness', other.title)
+      await fill('Appeal ID', other.id)
       await submit()
-      await expect(last(page)).toContainText('Replay skipped records')
-      await expect(choice(page, 'Cursor strategy')).toHaveValue('title')
+      await expect(last(page)).toContainText('does not identify the intake row')
+      await expect(last(page)).toContainText('Skipped rows' + other.id)
+      if (width > 830) {
+        const appeal = field(page, 'Appeal ID')
+        await appeal.selectText()
+        await commandControl(page, 'queue-view', act)
+        await expect(last(page)).toContainText('Printer Q-27')
+        await expect(field(page, 'Title witness')).toHaveValue(other.title)
+        await expect(appeal).toHaveValue(other.id)
+        expect(
+          await appeal.evaluate((input: HTMLTextAreaElement) => [
+            input.selectionStart,
+            input.selectionEnd,
+          ]),
+        ).toEqual([0, other.id.length])
+      }
       if (width < 600) {
         await page.setViewportSize({ width, height: 435 })
         await expect(run(page)).toBeInViewport({ ratio: 1 })
-        await fill('Start cursor', 'deployed-v1')
+        await fill('Appeal ID', 'deployed-v1')
         await submit()
-        await expect(last(page)).toContainText('does not belong to the active snapshot')
-        await expect(field(page, 'Start cursor')).toHaveValue('deployed-v1')
-        await capture('01-replay-keyboard-height')
-        await fill('Start cursor', 'start')
+        await expect(last(page)).toContainText('archived cursor profile differs')
+        await expect(field(page, 'Appeal ID')).toHaveValue('deployed-v1')
+        await capture('01-resume-keyboard-height')
         await page.setViewportSize({ width, height })
       }
-      await choose('Cursor strategy', 'composite')
-      await fill('Rows per page', '2')
+      await fill('Appeal ID', anchor.id)
       await submit()
-      await expect(last(page).getByRole('heading', { name: 'Queue replay verified' })).toBeVisible()
+      await expect(
+        last(page).getByRole('heading', { name: 'Printer continuation verified' }),
+      ).toBeVisible()
+      const report = last(page).getByRole('list', { name: 'Report' })
+      await expect(report.getByRole('listitem').filter({ hasText: /Page 1/ })).toContainText(
+        'AP-2917AP-T001',
+      )
+      await expect(report.getByRole('listitem').filter({ hasText: /Page 2/ })).toContainText(
+        'AP-T002AP-T003',
+      )
+      await capture('01-printer-continuation')
+      await act(link(page, '/queue/provenance.txt'))
+      await expect(last(page)).toContainText('Registration 0001842: genuine incident intake')
       await commandControl(page, 'recover', act)
-      await fill('First appeal', 'AP-1842')
+      await fill('First appeal', other.id)
       await fill('Second appeal', 'AP-T001')
       await submit()
       await expect(last(page)).toContainText('Migration records are excluded')
-      await fill('Second appeal', 'AP-2917')
+      await fill('Second appeal', anchor.id)
       await submit()
       await expect(
         last(page).getByRole('heading', { name: 'Both appeals recovered' }),

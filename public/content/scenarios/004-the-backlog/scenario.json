@@ -1,9 +1,9 @@
 {
   "version": 1,
   "title": "The Backlog",
-  "introduction": "Both appeals are in the database. The reviewers’ queue leaves rows out.",
+  "introduction": "Both appeals are in intake. The review printer lost its place in batch Q-27.",
   "outputTiming": {
-    "replay": [
+    "resume": [
       {
         "afterRows": 0,
         "minMs": 150,
@@ -20,7 +20,8 @@
   "initialHost": "appeals-04",
   "recovery": {
     "dataset": "recovery/8c2f.json",
-    "source": "scenarios/003-the-index/files/8c2f-originals.json"
+    "source": "scenarios/003-the-index/files/8c2f-originals.json",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -30,18 +31,18 @@
         "user": "support-auditor",
         "role": "support-auditor"
       },
-      "welcome": "Five rows are on file. Compare the reviewers’ pages with /queue/snapshot.txt. The replay controls are in /tools/replay.txt.",
+      "welcome": "Five rows are on file. Check the printer receipt and the snapshot before you continue batch Q-27.",
       "status": [
         {
           "label": "Incident",
           "value": "8C2F"
         },
         {
-          "label": "Appeal queue replay",
-          "value": "Page sequence unchecked",
+          "label": "Printer continuation",
+          "value": "Checkpoint unchecked",
           "after": {
             "flag": "replay_verified",
-            "value": "Every row visited once"
+            "value": "All five rows covered once"
           }
         },
         {
@@ -58,7 +59,25 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/README.txt"
+          "content": "files/README.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "snapshot"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "provenance"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "deployment"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "replay-help"
+            }
+          ]
         },
         {
           "id": "queue",
@@ -70,13 +89,21 @@
           "path": "/queue/snapshot.txt",
           "type": "file",
           "content": "files/snapshot.txt",
-          "inspectNotation": true
+          "inspectNotation": true,
+          "format": "evidence",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "collate"
+            }
+          ]
         },
         {
           "id": "provenance",
           "path": "/queue/provenance.txt",
           "type": "file",
-          "content": "files/provenance.txt"
+          "content": "files/provenance.txt",
+          "format": "evidence"
         },
         {
           "id": "logs",
@@ -87,7 +114,14 @@
           "id": "deployment",
           "path": "/logs/deployment.log",
           "type": "file",
-          "content": "files/deployment.log"
+          "content": "files/deployment.log",
+          "format": "log",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "queue-view"
+            }
+          ]
         },
         {
           "id": "tools",
@@ -98,7 +132,17 @@
           "id": "replay-help",
           "path": "/tools/replay.txt",
           "type": "file",
-          "content": "files/replay.txt"
+          "content": "files/replay.txt",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "queue-view"
+            },
+            {
+              "type": "operationLink",
+              "command": "resume"
+            }
+          ]
         },
         {
           "id": "outbox",
@@ -111,10 +155,12 @@
           "type": "file",
           "content": "files/review-handoff.txt",
           "discover": {
-            "flag": "appeals_recovered"
+            "flag": "appeals_recovered",
+            "roles": ["support-auditor"]
           },
           "access": {
-            "flag": "appeals_recovered"
+            "flag": "appeals_recovered",
+            "roles": ["support-auditor"]
           }
         },
         {
@@ -178,42 +224,45 @@
           "success": [],
           "failure": "The host rejected this operation.",
           "quick": true,
-          "rejected": []
+          "rejected": [],
+          "access": {
+            "roles": ["support-auditor"]
+          }
         },
         {
-          "command": "replay",
-          "actionLabel": "Replay queue",
-          "submitLabel": "Run replay",
-          "label": "Replay queue",
+          "command": "queue-view",
+          "actionLabel": "View printer queue",
+          "submitLabel": "View queue",
+          "label": "View printer queue",
+          "access": {
+            "roles": ["support-auditor"]
+          },
+          "quick": true,
+          "fields": [],
+          "success": [],
+          "failure": "The printer checkpoint could not be read."
+        },
+        {
+          "command": "resume",
+          "actionLabel": "Continue printer batch",
+          "submitLabel": "Verify checkpoint",
+          "label": "Continue printer batch",
+          "access": {
+            "roles": ["support-auditor"]
+          },
+          "quick": true,
           "fields": [
             {
-              "input": "locale",
-              "label": "Locale",
-              "initial": "en-US",
-              "kind": "text"
+              "input": "title-witness",
+              "label": "Title witness",
+              "initial": "",
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
             },
             {
-              "input": "strength",
-              "label": "Strength",
-              "initial": "primary",
-              "kind": "text"
-            },
-            {
-              "input": "strategy",
-              "label": "Cursor strategy",
-              "initial": "title",
-              "kind": "text"
-            },
-            {
-              "input": "page-size",
-              "label": "Rows per page",
-              "initial": "1",
-              "kind": "text"
-            },
-            {
-              "input": "cursor",
-              "label": "Start cursor",
-              "initial": "start",
+              "input": "appeal-id",
+              "label": "Appeal ID",
+              "initial": "",
               "kind": "text"
             }
           ],
@@ -222,38 +271,37 @@
               "type": "flag",
               "flag": "replay_verified",
               "milestone": {
-                "id": "queue-replay",
-                "title": "Queue replay verified",
-                "text": "The full queue is available for comparison with verified intake."
+                "id": "queue-resume",
+                "title": "Printer continuation verified",
+                "text": "All five rows are accounted for in the same printer batch."
               }
             },
             {
-              "type": "message",
-              "text": "Complete traversal. Each record was visited once."
+              "type": "resourceLink",
+              "resource": "provenance"
             }
           ],
-          "failure": "The host rejected this operation.",
-          "quick": true,
+          "failure": "The proposed boundary does not match this batch.",
           "rejected": [
             {
               "check": "cursor-profile",
-              "stage": "cursor",
-              "message": "The supplied cursor does not belong to the active snapshot and sort profile."
+              "message": "The archived cursor profile differs from the active printer checkpoint.",
+              "stage": "profile"
             },
             {
-              "check": "no-duplicates",
-              "stage": "traversal",
-              "message": "Replay repeated a record. A page must advance past its previous boundary."
+              "check": "anchor-key",
+              "message": "The title witness has a different key from the retained checkpoint.",
+              "stage": "key"
+            },
+            {
+              "check": "anchor-provenance",
+              "message": "This boundary does not identify the intake row acknowledged by the printer.",
+              "stage": "intake"
             },
             {
               "check": "complete-traversal",
-              "stage": "traversal",
-              "message": "Replay skipped records at page boundaries."
-            },
-            {
-              "check": "cursor-unique",
-              "stage": "key",
-              "message": "Two or more rows share a title sort key. That bookmark could refer to any of them."
+              "message": "This continuation would repeat or skip snapshot rows.",
+              "stage": "coverage"
             }
           ]
         },
@@ -298,12 +346,12 @@
           "failure": "The host rejected this operation.",
           "quick": true,
           "access": {
-            "flag": "replay_verified"
+            "roles": ["support-auditor"]
           },
           "rejected": [
             {
               "check": "replay-required",
-              "message": "Both appeals must be present in the verified replay."
+              "message": "Verify the printer continuation for this batch before recovering appeals."
             },
             {
               "check": "authentic-appeals",
@@ -319,8 +367,8 @@
       "steps": [
         {
           "host": "appeals-04",
-          "status": "Appeal queue replay",
-          "label": "Replay all five queue rows once each"
+          "status": "Printer continuation",
+          "label": "Continue the printer batch from its receipt"
         },
         {
           "host": "appeals-04",
@@ -330,7 +378,7 @@
       ],
       "finish": "Read the review handoff"
     },
-    "text": "Replay the review queue so every row appears exactly once. Match the two owner appeals to intake and read the review handoff.",
+    "text": "Continue batch Q-27 from its durable checkpoint. Match the two genuine appeals to intake and read the review handoff.",
     "read": "review-handoff",
     "message": "Both appeals are open for review.",
     "onComplete": [
@@ -343,10 +391,12 @@
         "scenario": "005-the-handshake"
       }
     ],
-    "completionBand": true
+    "completionBand": true,
+    "handoff": "appeals"
   },
   "inbox": {
     "content": "mail/inbox.json",
     "initial": []
-  }
+  },
+  "logicRevision": 2
 }

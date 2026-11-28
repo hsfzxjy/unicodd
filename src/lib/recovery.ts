@@ -5,6 +5,8 @@ export const recoveryArity = {
   'restore-notice': 2,
   collate: 4,
   replay: 5,
+  'queue-view': 0,
+  resume: 2,
   recover: 2,
   casing: 2,
   lookup: 2,
@@ -68,11 +70,36 @@ interface BrokerExercise {
   observations: readonly { appeal: string; intakeKey: string; deskKey: string }[]
 }
 
+type QueueCollation = {
+  profile: string
+  locale: 'en-US'
+  strength: 'primary'
+  key: number[]
+}
+
+interface QueueExercise {
+  version: 1
+  kind: 'queue-resume'
+  snapshot: string
+  window: 2
+  printerReceipt: { printerBatch: string; acknowledgedRows: 1; intakeRegistration: string }
+  titleCheckpoint: QueueCollation
+}
+
+interface QueueResumeProof {
+  cursor: QueueCollation & { snapshot: string; window: 2; printerBatch: string; afterId: string }
+  visited: string[]
+}
+
 export type RecoveryExercise =
   | BrokerExercise
+  | QueueExercise
   | { version: 1; kind: 'frame-recovery'; captureDigest: string }
   | ExerciseFixture<
-      Exclude<(typeof recoveryExerciseKinds)[number], 'broker-claims' | 'frame-recovery'>
+      Exclude<
+        (typeof recoveryExerciseKinds)[number],
+        'broker-claims' | 'frame-recovery' | 'queue-resume'
+      >
     >
 
 export interface CanonicalRecoveryDataset {
@@ -80,7 +107,7 @@ export interface CanonicalRecoveryDataset {
   incident: string
   revision: string
   registrations: Registration[]
-  appeals: { id: string; registration: string; diagnostic: boolean }[]
+  appeals: { id: string; registration: string; diagnostic: boolean; title: string }[]
   receipts: {
     id: string
     registration: string
@@ -136,6 +163,7 @@ export type RecoveryDataset = CanonicalRecoveryDataset | NoticeDataset
 export type RecoveryContext = Readonly<
   Record<string, unknown> & {
     notice?: RestoredNoticeCopy
+    queueResume?: QueueResumeProof
     brokerClaims?: BrokerClaim[]
     frameRecovery?: {
       incident: string
@@ -242,13 +270,20 @@ export type Handoff = {
 export interface RecoveryRequest {
   version: 1
   dataset: RecoveryDataset
-  command: RecoveryCommand | 'review-consents' | 'review-frames' | 'bind' | 'probe' | 'deframe'
+  command:
+    | RecoveryCommand
+    | 'review-consents'
+    | 'review-frames'
+    | 'review-queue'
+    | 'bind'
+    | 'probe'
+    | 'deframe'
   args: string[]
   context?: RecoveryContext
   prior?: Handoff
   noticeScope?: NoticeScope
   committed?: Handoff
-  staged?: Extract<Handoff, { kind: 'ingestion' }>
+  staged?: Extract<Handoff, { kind: 'ingestion' | 'appeals' }>
   direct?: boolean
 }
 
@@ -340,6 +375,18 @@ export function sameApprovalHandoff(checked?: Handoff, stored?: Handoff): boolea
         receipt === approval.receipt
       )
     })
+  )
+}
+
+export function sameAppealHandoff(checked?: Handoff, stored?: Handoff): boolean {
+  return (
+    checked?.kind === 'appeals' &&
+    stored?.kind === 'appeals' &&
+    checked.version === stored.version &&
+    checked.incident === stored.incident &&
+    checked.revision === stored.revision &&
+    checked.records.length === stored.records.length &&
+    checked.records.every((id, index) => id === stored.records[index])
   )
 }
 

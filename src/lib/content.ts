@@ -432,6 +432,10 @@ export function createContentLoader(
         !access.priorHandoff
       const brokerExercise =
         canonical?.exercise?.kind === 'broker-claims' ? canonical.exercise : undefined
+      const queueExercise =
+        canonical?.exercise?.kind === 'queue-resume' ? canonical.exercise : undefined
+      const supportRole = (access?: Guard) =>
+        access?.roles?.length === 1 && access.roles[0] === 'support-auditor' && !access.priorHandoff
       const frameExercise =
         canonical?.exercise?.kind === 'frame-recovery' ? canonical.exercise : undefined
 
@@ -541,6 +545,14 @@ export function createContentLoader(
           'dataset command',
         )
         const access = get('access').optional(guard)
+        const queueCommand = command === 'queue-view' || command === 'resume'
+        if (queueExercise && !queueCommand && command !== 'collate' && command !== 'recover')
+          get('command').fail('Only queue continuation commands use the printer fixture.')
+        if (
+          (queueCommand || queueExercise) &&
+          (!queueExercise || !supportRole(access) || access?.flag)
+        )
+          get('access').fail('Queue continuation commands require the support-auditor role.')
         const noticeCommand = command === 'route-trial' || command === 'restore-notice'
         if (notice && !noticeCommand)
           get('command').fail('Only router replay commands use the notice fixture.')
@@ -579,6 +591,17 @@ export function createContentLoader(
         const arity = isDossierCommand(command) ? dossierArity[command] : recoveryArity[command]
         if (fields.length !== arity) get('fields').fail('Match the command argument count.')
         if (
+          command === 'resume' &&
+          (args.some(Boolean) ||
+            fields[0].kind !== 'payload' ||
+            fields[1].kind !== 'text' ||
+            !fields[0].inspectors?.includes('code-points') ||
+            !fields[0].inspectors?.includes('utf-8'))
+        )
+          get('fields').fail(
+            'Resume requires a blank title witness with both inspectors and a blank appeal ID.',
+          )
+        if (
           noticeCommand &&
           (fields.some(({ kind }) => kind !== 'text') ||
             (command === 'route-trial' ? args.join('/') !== 'header//all' : args.join('/') !== '/'))
@@ -589,7 +612,9 @@ export function createContentLoader(
             ? ['header', 'lookup,hold,strip', 'all']
             : command === 'restore-notice'
               ? ['lookup,hold,strip', 'resolve,guard,size']
-              : args
+              : command === 'resume'
+                ? ['Printer test', 'AP-TEST']
+                : args
         const baseline = isDossierCommand(command)
           ? await engine.runDossier({
               version: 1,
@@ -612,6 +637,8 @@ export function createContentLoader(
           get('invalidates').optional((item) => item.list((flag) => flag.ref(flags, 'flag'))) ?? []
         if (command === 'route-trial' && (success.length || invalidates.length))
           field.fail('Router trials cannot change the review workspace.')
+        if (command === 'queue-view' && (success.length || invalidates.length))
+          field.fail('The queue view cannot change the printer workspace.')
         return {
           command,
           label: get('label').text(),
@@ -890,7 +917,8 @@ export function createContentLoader(
           get('recovery').fail('Duplicate recovery command.')
         const recoveryCommands = new Set(recovery.map(({ command }) => command))
         for (const [command, dependency] of [
-          ['recover', 'replay'],
+          ['recover', queueExercise ? 'resume' : 'replay'],
+          ['resume', 'queue-view'],
           ['bind-consents', 'fetch-consent'],
           ['ingest', 'quarantine'],
           ['quarantine', 'frame-check'],
@@ -978,6 +1006,8 @@ export function createContentLoader(
         objective('reopenFiled').fail('Only the scoped notice read can reopen a filed copy.')
       if (brokerExercise && handoff !== 'approvals')
         objective('handoff').fail('A broker exercise requires an approvals report.')
+      if (queueExercise && handoff !== 'appeals')
+        objective('handoff').fail('A printer exercise requires an appeals report.')
       if (frameExercise && handoff !== 'ingestion')
         objective('handoff').fail('A receiver exercise requires an ingestion report.')
       const stage = objective('dossier').optional((item) =>
@@ -1125,6 +1155,68 @@ export function createContentLoader(
           )
             objective('handoff').fail(
               'The broker channel slips differ from the retained observations.',
+            )
+        }
+        if (handoff === 'appeals' && queueExercise && canonical) {
+          const lines = (path: string) => {
+            const file = host?.resources.find((resource) => resource.path === path)
+            return file?.type === 'file' ? file.text.split(/\r?\n/u) : []
+          }
+          const { snapshot, titleCheckpoint, printerReceipt, window } = queueExercise
+          const ledger = lines('/logs/deployment.log')
+          const key = titleCheckpoint.key.map((byte) =>
+            byte.toString(16).toUpperCase().padStart(2, '0'),
+          )
+          if (
+            ![
+              `Snapshot: ${snapshot}`,
+              `Active profile: ${titleCheckpoint.profile}`,
+              `Printer ${printerReceipt.printerBatch} / ${printerReceipt.acknowledgedRows} row durably acknowledged / intake ${printerReceipt.intakeRegistration}`,
+              `Checkpoint: ${titleCheckpoint.locale} / ${titleCheckpoint.strength} / ${key.join(' ')}`,
+              `Replacement service: ${window} rows per response.`,
+            ].every((line) => ledger.includes(line))
+          )
+            objective('handoff').fail(
+              'The deployment log differs from the printer receipt or title checkpoint.',
+            )
+          const snapshotRows = lines('/queue/snapshot.txt').flatMap((line) => {
+            const match = /^(AP-\S+)\s+(\S+)\s+(.+)$/u.exec(line)
+            return match ? [match.slice(1)] : []
+          })
+          const handoffRows = lines('/outbox/review-handoff.txt')
+          if (
+            snapshotRows.length !== canonical.appeals.length ||
+            !canonical.appeals.every(({ id, title, registration }) =>
+              snapshotRows.some(
+                ([rowId, rowRegistration, rowTitle]) =>
+                  rowId === id && rowRegistration === registration && rowTitle === title,
+              ),
+            ) ||
+            !canonical.appeals
+              .filter(({ diagnostic }) => !diagnostic)
+              .every(({ id, registration }) =>
+                handoffRows.includes(`${id} → ${registration} · independent review OPEN`),
+              )
+          )
+            objective('handoff').fail(
+              'The queue snapshot or handoff differs from the canonical intake records.',
+            )
+          if (
+            resource?.path !== '/outbox/review-handoff.txt' ||
+            !supportRole(resource.access) ||
+            !supportRole(resource.discover) ||
+            gate !== 'appeals_recovered' ||
+            resource.discover?.flag !== gate ||
+            !host?.recovery?.some(
+              ({ command, success }) =>
+                command === 'resume' &&
+                success.some(
+                  (effect) => effect.type === 'flag' && effect.flag === 'replay_verified',
+                ),
+            )
+          )
+            objective('handoff').fail(
+              'The appeal report must be gated by the support role, traversal and recovery.',
             )
         }
         if (handoff === 'ingestion' && canonical?.archive) {

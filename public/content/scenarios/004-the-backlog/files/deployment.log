@@ -1,7 +1,13 @@
 2026-08-24  v1  regional clients moved to shared search
 2026-08-25  v2  reindexed snapshot 8c2f-r3 with ICU4X / CLDR 48
 
-Active client defaults: en-US, primary, title cursor, one row per page.
-Captured cursor: deployed-v1 (retained before reindexing, CLDR 47).
-Review output stops after stepping past the title of the last visible row.
-Reordering equal titles in the database did not fix the missing rows.
+Snapshot: 8c2f-r3
+Active profile: icu4x-2.1.1-cldr-48.0-icu-78.1rc-v1
+Archive specimen: deployed-v1, ICU4X / CLDR 47, retained before reindexing.
+
+Printer Q-27 / 1 row durably acknowledged / intake 0001842
+Checkpoint: en-US / primary / 2B 51 33 4D 4F 51 2B 41 41 45 3B 45 37
+The live checkpoint recorded only the title key. The printer acknowledged the row before the client finished updating its bookmark. Equal-key rows are lost when a client resumes strictly after the title alone.
+
+Replacement service: 2 rows per response.
+The printer keeps a two-row buffer for each response while it confirms the next boundary.

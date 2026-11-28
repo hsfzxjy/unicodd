@@ -399,18 +399,17 @@ it('validates recovery datasets, authoring parameters and cross-scenario handoff
   )
 
   const queue = await read(backlog.scenario)
-  const [locale, strength, strategy] = queue.hosts[0].recovery[1].fields
+  const [locale, strength] = queue.hosts[0].recovery[0].fields
   for (const [field, value, issue] of [
     [locale, 'invalid', /Choose en-US or sv-SE/],
     [strength, 'invalid', /Choose primary, secondary, or tertiary/],
-    [strategy, 'invalid', /Choose title, composite, or inclusive/],
   ] as const) {
     const initial = field.initial
     field.initial = value
     await expect(override(backlog.scenario, queue).scenario(backlog)).rejects.toThrow(issue)
     field.initial = initial
   }
-  queue.hosts[0].recovery[1].rejected[0].check = 'typo'
+  queue.hosts[0].recovery[2].rejected[0].check = 'typo'
   await expect(override(backlog.scenario, queue).scenario(backlog)).rejects.toThrow(
     /Unknown recovery check/,
   )
@@ -430,33 +429,35 @@ it('validates recovery datasets, authoring parameters and cross-scenario handoff
 it('loads case-local exercise references without mixing sibling datasets or revisions', async () => {
   const entries = await production.manifest()
   const [backlog, handshake] = entries.slice(3)
-  const other = await production.scenario(handshake)
+  const [current, other] = await Promise.all([
+    production.scenario(backlog),
+    production.scenario(handshake),
+  ])
   const authored = JSON.parse((await readProduction(backlog.scenario)).toString())
-  authored.recovery.exercise = 'exercise.json'
   const path = backlog.scenario.replace('scenario.json', 'exercise.json')
-  const exercise = { version: 1, kind: 'queue-resume', marker: 'E\u0301' }
+  const exercise = JSON.parse((await readProduction(path)).toString())
+  const ledgerPath = backlog.scenario.replace('scenario.json', 'files/deployment.log')
+  const ledger = (await readProduction(ledgerPath)).toString()
   const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
   const read = (file: string) =>
     file === path
       ? Promise.resolve(encode(exercise))
       : file === backlog.scenario
         ? Promise.resolve(encode(authored))
-        : readProduction(file)
-  const validateRecovery = vi.fn<typeof engine.validateRecovery>((dataset) => {
-    if ((dataset as { exercise?: { kind: string } }).exercise?.kind === 'queue-resume')
-      return Promise.resolve({ ok: true, value: null })
-    return engine.validateRecovery(dataset)
-  })
-  const runRecovery = vi.fn<typeof engine.runRecovery>(({ dataset, ...request }) => {
-    if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
-    if (dataset.exercise?.kind !== 'queue-resume')
-      return engine.runRecovery({ ...request, dataset })
-    const { exercise: _exercise, ...base } = dataset
-    return engine.runRecovery({ ...request, dataset: base })
-  })
+        : file === ledgerPath
+          ? Promise.resolve(
+              new TextEncoder().encode(
+                ledger.replace('Printer Q-27', 'Printer ' + exercise.printerReceipt.printerBatch),
+              ),
+            )
+          : readProduction(file)
+  const validateRecovery = vi.fn(engine.validateRecovery)
+  const runRecovery = vi.fn(engine.runRecovery)
+  exercise.printerReceipt.printerBatch = 'Q-28'
   const loader = createContentLoader(read, { ...engine, validateRecovery, runRecovery })
   const [queue, broker] = await Promise.all([loader.scenario(backlog), loader.scenario(handshake)])
   expect(queue.recovery).toMatchObject({ exercisePath: path, dataset: { exercise } })
+  expect(levelRevision(queue)).not.toEqual(levelRevision(current))
   expect(broker.recovery?.dataset).toHaveProperty('exercise.kind', 'broker-claims')
   expect(levelRevision(broker)).toEqual(levelRevision(other))
   expect(validateRecovery).toHaveBeenCalledWith(expect.objectContaining({ exercise }))
@@ -464,16 +465,11 @@ it('loads case-local exercise references without mixing sibling datasets or revi
     expect.objectContaining({ dataset: queue.recovery?.dataset }),
   )
 
-  exercise.marker = 'É'
-  const changed = await createContentLoader(read, {
-    ...engine,
-    validateRecovery,
-    runRecovery,
-  }).scenario(backlog)
-  expect(levelRevision(changed)).not.toEqual(levelRevision(queue))
+  exercise.titleCheckpoint.key[0]++
   await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
-    /exercise\.json.*invalid_program/,
+    /title checkpoint and printer intake/,
   )
+  exercise.titleCheckpoint.key[0]--
   exercise.version = 2
   await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
     /exercise\.json.*version.*Unsupported/,
@@ -487,6 +483,25 @@ it('loads case-local exercise references without mixing sibling datasets or revi
   await expect(createContentLoader(read, engine).scenario(backlog)).rejects.toThrow(
     /recovery\.exercise.*relative/,
   )
+})
+
+it('requires the printer receipt and queue snapshot to match the playable evidence', async () => {
+  const backlog = (await production.manifest())[3]
+  const ledger = backlog.scenario.replace('scenario.json', 'files/deployment.log')
+  const snapshot = backlog.scenario.replace('scenario.json', 'files/snapshot.txt')
+  const body = (path: string) => readProduction(path).then((bytes) => bytes.toString())
+  await expect(
+    override(
+      ledger,
+      new TextEncoder().encode((await body(ledger)).replace('intake 0001842', 'intake 0002917')),
+    ).scenario(backlog),
+  ).rejects.toThrow(/deployment log differs/)
+  await expect(
+    override(
+      snapshot,
+      new TextEncoder().encode((await body(snapshot)).replace('Åtkomst', 'Atkomst')),
+    ).scenario(backlog),
+  ).rejects.toThrow(/queue snapshot or handoff differs/)
 })
 
 it('passes the dossier exercise separately from the sealed catalog', async () => {

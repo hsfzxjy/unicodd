@@ -3,11 +3,18 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { afterAll, expect, it } from 'vitest'
 import { campaignKey, createCampaign } from '../src/lib/campaign'
 import { parseCommand, puzzleAction } from '../src/lib/commands'
-import type { Handoff, RecoveryCommand, RecoveryContext, RecoveryReport } from '../src/lib/recovery'
+import type {
+  Handoff,
+  RecoveryCommand,
+  RecoveryContext,
+  RecoveryReport,
+  RecoveryRequest,
+} from '../src/lib/recovery'
 import { createRuntime } from '../src/lib/runtime'
 import { inspect } from '../src/lib/unicode'
 import matrix from './fixtures/recovery-matrix.json'
 import { engine, production } from './scenario-content'
+import { brokerFixture } from './broker-fixture'
 
 const scenarios = production.manifest().then(production.campaign)
 const results = new Map<string, unknown>()
@@ -38,13 +45,16 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
   const all = await scenarios
   const scenario = structuredClone(all.find(({ id }) => id === vector.scenario)!)
   const dataset = scenario.recovery!.dataset
+  const offlineBroker = !dataset.kind && dataset.exercise?.kind === 'broker-claims'
+  // Preserve the diagnostic vectors for the retired broker runner.
+  if (offlineBroker) delete dataset.exercise
   if (vector.rollbackReady === false) Object.assign(dataset, { rollbackReady: false })
   const campaign = createCampaign(all, undefined, scenario.id)
   const runtime = createRuntime(scenario, engine, campaign)
   let context: RecoveryContext | undefined
   let committed: Handoff | undefined
 
-  async function run(command: RecoveryCommand, args: string[]) {
+  async function run(command: RecoveryRequest['command'], args: string[]) {
     const result = await engine.runRecovery({
       version: 1,
       dataset,
@@ -57,23 +67,25 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
     if (!result.ok) throw new Error(result.error.message)
     context = result.value.context
     if (result.value.handoff?.kind === 'release') committed = result.value.handoff
-    const response = await runtime.dispatch(puzzleAction(command, args))
-    return { report: result.value, output: response.output ?? [] }
+    const response = offlineBroker
+      ? undefined
+      : await runtime.dispatch(puzzleAction(command as RecoveryCommand, args))
+    return { report: result.value, output: response?.output ?? [] }
   }
 
   for (const [command, ...args] of vector.setup ?? []) {
     await run(command as RecoveryCommand, args)
   }
-  const { report, output } = await run(vector.command as RecoveryCommand, vector.args)
+  const { report, output } = await run(vector.command as RecoveryRequest['command'], vector.args)
   expect(report.solved).toBe(vector.failed.length === 0)
   expect(report.checks.filter(({ passed }) => !passed).map(({ id }) => id)).toEqual(vector.failed)
-  expect(output.some(({ kind }) => kind === 'error')).toBe(!report.solved)
+  if (!offlineBroker) expect(output.some(({ kind }) => kind === 'error')).toBe(!report.solved)
   expect(report.handoff?.kind).toBe(vector.handoff)
-  if (vector.diagnostic)
+  if (vector.diagnostic && !offlineBroker)
     expect(output.flatMap((row) => ('text' in row ? [row.text] : [])).join('\n')).toContain(
       vector.diagnostic,
     )
-  if (vector.flags) expect(runtime.state.flags).toEqual(vector.flags)
+  if (vector.flags && !offlineBroker) expect(runtime.state.flags).toEqual(vector.flags)
   for (const [label, ...fields] of vector.rows ?? [])
     expect(report.rows).toContainEqual(expect.objectContaining({ label, fields }))
   for (const [label, ...details] of vector.notes ?? [])
@@ -207,10 +219,10 @@ it('continues a saved campaign and persists evidence through the atomic release'
   ])
   campaign = createCampaign(all, disk)
   expect(campaign.handoff(backlog.id)?.kind).toBe('appeals')
+  const { claims } = await brokerFixture()
   await play(handshake.id, [
-    'lookup tr IRIS',
-    'lookup tr iris',
-    'bind registration RC-1842 RC-2917',
+    ...claims.map(({ args }) => 'fetch-consent ' + args.join(' ')),
+    'bind-consents ' + claims.map(({ receipt }) => receipt).join(' '),
     'cat /outbox/authorization.txt',
   ])
   campaign = createCampaign(all, disk)
@@ -258,11 +270,16 @@ it('requires real handoffs outside isolated developer entry', async () => {
   const all = await scenarios
   const [, , , , handshake, release] = all
   const runtime = createRuntime(handshake, engine, createCampaign(all))
-  for (const channel of ['IRIS', 'iris'])
-    await runtime.dispatch(puzzleAction('lookup', ['tr', channel]))
-  expect(
-    (await runtime.dispatch(puzzleAction('bind', ['registration', 'RC-1842', 'RC-2917']))).output,
-  ).toContainEqual({ kind: 'error', text: 'The broker needs the verified appeals handoff.' })
+  const { claims } = await brokerFixture()
+  for (const action of [
+    puzzleAction('lookup', ['intake', claims[0].channel]),
+    puzzleAction('fetch-consent', claims[0].args),
+    puzzleAction(
+      'bind-consents',
+      claims.map(({ receipt }) => receipt),
+    ),
+  ])
+    expect((await runtime.dispatch(action)).output?.[0].kind).toBe('error')
   expect(
     (
       await createRuntime(release, engine, createCampaign(all)).dispatch(

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "kind": "broker-claims",
+  "papers": [
+    { "handle": "BX-17", "channel": "IRIS", "backing": { "kind": "consent", "id": "RC-1842" } },
+    { "handle": "BX-31", "channel": "iris", "backing": { "kind": "consent", "id": "RC-2917" } },
+    { "handle": "BX-08", "channel": "ırıs", "backing": { "kind": "dry-run", "id": "D-08" } },
+    { "handle": "BX-42", "channel": "İRİS", "backing": { "kind": "dry-run", "id": "D-42" } }
+  ],
+  "observations": [
+    { "appeal": "AP-1842", "intakeKey": "iris", "deskKey": "ırıs" },
+    { "appeal": "AP-2917", "intakeKey": "iris", "deskKey": "iris" }
+  ]
+}

@@ -145,7 +145,13 @@ describe('generated WASM bindings', () => {
     await expect(
       guard.runRecovery({
         version: 1,
-        dataset: { incident: 'sample', revision: 'test', registrations: [], receipts: [] },
+        dataset: {
+          incident: 'sample',
+          revision: 'test',
+          registrations: [],
+          receipts: [],
+          appeals: [],
+        },
         context: { 'key\udfff': 'value' },
         command: 'verify',
         args: [],

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "The Handshake",
-  "introduction": "Two separate approvals came in. The broker shows them under one channel.",
+  "introduction": "Support received two separate consents. The broker has two retained indexes, and neither identifies a consent by itself.",
   "outputTiming": {
     "lookup": [
       {
@@ -21,7 +21,8 @@
   "recovery": {
     "dataset": "recovery/8c2f.json",
     "source": "scenarios/003-the-index/files/8c2f-originals.json",
-    "prior": "004-the-backlog"
+    "prior": "004-the-backlog",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -31,7 +32,7 @@
         "user": "recovery-auditor",
         "role": "recovery-auditor"
       },
-      "welcome": "Broker audit. The owner slots come from the Support handoff.",
+      "welcome": "Broker audit. The two recovered appeals define which consents may be opened.",
       "status": [
         {
           "label": "Incident",
@@ -52,7 +53,21 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/README.txt"
+          "content": "files/README.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "index"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "channels"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "routing"
+            }
+          ]
         },
         {
           "id": "broker",
@@ -63,14 +78,34 @@
           "id": "index",
           "path": "/broker/index.log",
           "type": "file",
-          "content": "files/index.log"
+          "content": "files/index.log",
+          "format": "log",
+          "access": {
+            "roles": ["recovery-auditor"],
+            "priorHandoff": "appeals"
+          },
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "channels"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "routing"
+            }
+          ]
         },
         {
           "id": "channels",
           "path": "/broker/channels.txt",
           "type": "file",
           "content": "files/channels.txt",
-          "inspectNotation": true
+          "inspectNotation": true,
+          "format": "evidence",
+          "access": {
+            "roles": ["recovery-auditor"],
+            "priorHandoff": "appeals"
+          }
         },
         {
           "id": "tools",
@@ -120,8 +155,11 @@
             "flag": "consent_verified"
           },
           "access": {
+            "roles": ["recovery-auditor"],
+            "priorHandoff": "appeals",
             "flag": "consent_verified"
-          }
+          },
+          "denied": "Link both retrieved consents before opening the authorization."
         }
       ],
       "recovery": [
@@ -147,95 +185,124 @@
           ],
           "success": [],
           "failure": "The host rejected this operation.",
-          "rejected": []
+          "rejected": [],
+          "access": {
+            "roles": ["recovery-auditor"]
+          }
         },
         {
           "command": "lookup",
-          "actionLabel": "Look up receipt",
+          "actionLabel": "Look up broker handles",
           "submitLabel": "Run lookup",
-          "label": "Look up receipt",
+          "label": "Look up broker handles",
           "fields": [
             {
-              "input": "profile",
-              "label": "Case profile",
-              "initial": "und",
+              "input": "shard",
+              "label": "Shard",
+              "initial": "intake",
               "kind": "text"
             },
             {
-              "input": "channel",
-              "inspectors": ["code-points"],
-              "label": "Channel label",
-              "initial": "IRIS",
-              "kind": "payload"
+              "input": "query",
+              "label": "Channel query",
+              "initial": "",
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
             }
           ],
-          "success": [
-            {
-              "type": "message",
-              "text": "Receipt retrieved. It is available for binding."
-            }
-          ],
+          "success": [],
           "failure": "The host rejected this operation.",
           "quick": true,
           "rejected": [
             {
-              "check": "match",
-              "message": "No receipt matched that channel key."
-            },
-            {
-              "check": "unambiguous",
-              "message": "The broker found multiple records under the same key. No receipt was retrieved."
-            }
-          ]
-        },
-        {
-          "command": "probe",
-          "actionLabel": "Check routing",
-          "submitLabel": "Run probe",
-          "label": "Check routing",
-          "fields": [
-            {
-              "input": "key",
-              "label": "Routing key",
-              "initial": "default-lower",
-              "kind": "text"
+              "check": "appeal-handoff",
+              "stage": "handoff",
+              "message": "The broker needs the verified appeals handoff."
             }
           ],
-          "success": [
-            {
-              "type": "message",
-              "text": "Routing audit passed. The key kept all broker receipts distinct, including the diagnostic shard."
-            }
-          ],
-          "failure": "The host rejected this operation.",
-          "rejected": [
-            {
-              "check": "routing-unique",
-              "message": "The proposed global key groups distinct receipt records."
-            }
-          ]
+          "access": {
+            "roles": ["recovery-auditor"],
+            "priorHandoff": "appeals"
+          }
         },
         {
-          "command": "bind",
-          "actionLabel": "Bind approvals",
-          "submitLabel": "Run bind",
-          "label": "Bind approvals",
+          "command": "fetch-consent",
+          "actionLabel": "Retrieve consent",
+          "submitLabel": "Run fetch-consent",
+          "label": "Retrieve consent",
+          "access": {
+            "roles": ["recovery-auditor"],
+            "priorHandoff": "appeals"
+          },
           "fields": [
             {
-              "input": "key",
-              "label": "Routing key",
-              "initial": "default-lower",
-              "kind": "text"
-            },
-            {
-              "input": "first",
-              "label": "Receipt for 0001842",
+              "input": "appeal",
+              "label": "Appeal",
               "initial": "",
               "kind": "text"
             },
             {
-              "input": "second",
-              "label": "Receipt for 0002917",
+              "input": "handle",
+              "label": "Broker handle",
+              "initial": "",
+              "kind": "text"
+            },
+            {
+              "input": "intake-key",
+              "label": "Intake key",
+              "initial": "",
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
+            },
+            {
+              "input": "desk-key",
+              "label": "Desk key",
+              "initial": "",
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
+            }
+          ],
+          "quick": true,
+          "success": [],
+          "failure": "The claim does not match the scoped consent.",
+          "rejected": [
+            {
+              "check": "appeal-handoff",
+              "stage": "handoff",
+              "message": "The broker needs the verified appeals handoff."
+            },
+            {
+              "check": "claim-keys",
+              "stage": "claim",
+              "message": "The claim does not match the scoped consent."
+            },
+            {
+              "check": "unique-claim",
+              "stage": "claim",
+              "message": "The claim does not match the scoped consent."
+            },
+            {
+              "check": "owner-match",
+              "stage": "claim",
+              "message": "The claim does not match the scoped consent."
+            }
+          ]
+        },
+        {
+          "command": "bind-consents",
+          "actionLabel": "Bind approvals",
+          "submitLabel": "Run bind-consents",
+          "label": "Bind approvals",
+          "fields": [
+            {
+              "input": "receipt-one",
+              "label": "Receipt one",
+              "initial": "",
+              "kind": "text"
+            },
+            {
+              "input": "receipt-two",
+              "label": "Receipt two",
               "initial": "",
               "kind": "text"
             }
@@ -268,26 +335,25 @@
               "message": "The broker needs the verified appeals handoff."
             },
             {
-              "check": "receipts-retrieved",
-              "stage": "receipt",
-              "message": "Retrieve each receipt through an unambiguous channel lookup first."
-            },
-            {
               "check": "consent-single-use",
               "stage": "receipt",
               "message": "Each consent can be attached only once."
             },
             {
-              "check": "owner-match",
+              "check": "receipts-retrieved",
               "stage": "receipt",
-              "message": "A receipt does not match the registration and verified owner in that slot."
+              "message": "Retrieve both consents before linking the receipts."
             },
             {
-              "check": "routing-unique",
-              "stage": "routing",
-              "message": "This key misroutes distinct records in the diagnostic set."
+              "check": "owner-match",
+              "stage": "receipt",
+              "message": "Both receipts must match the verified owners in this handoff."
             }
-          ]
+          ],
+          "access": {
+            "roles": ["recovery-auditor"],
+            "priorHandoff": "appeals"
+          }
         }
       ]
     }
@@ -321,10 +387,12 @@
         "scenario": "006-the-release"
       }
     ],
-    "completionBand": true
+    "completionBand": true,
+    "handoff": "approvals"
   },
   "inbox": {
     "content": "mail/inbox.json",
     "initial": []
-  }
+  },
+  "logicRevision": 2
 }

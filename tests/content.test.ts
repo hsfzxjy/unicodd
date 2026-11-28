@@ -417,18 +417,22 @@ it('loads case-local exercise references without mixing sibling datasets or revi
       : file === backlog.scenario
         ? Promise.resolve(encode(authored))
         : readProduction(file)
-  const validateRecovery = vi
-    .fn<Parameters<typeof createContentLoader>[1]['validateRecovery']>()
-    .mockResolvedValue({ ok: true, value: null })
+  const validateRecovery = vi.fn<typeof engine.validateRecovery>((dataset) => {
+    if ((dataset as { exercise?: { kind: string } }).exercise?.kind === 'queue-resume')
+      return Promise.resolve({ ok: true, value: null })
+    return engine.validateRecovery(dataset)
+  })
   const runRecovery = vi.fn<typeof engine.runRecovery>(({ dataset, ...request }) => {
     if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
+    if (dataset.exercise?.kind !== 'queue-resume')
+      return engine.runRecovery({ ...request, dataset })
     const { exercise: _exercise, ...base } = dataset
     return engine.runRecovery({ ...request, dataset: base })
   })
   const loader = createContentLoader(read, { ...engine, validateRecovery, runRecovery })
   const [queue, broker] = await Promise.all([loader.scenario(backlog), loader.scenario(handshake)])
   expect(queue.recovery).toMatchObject({ exercisePath: path, dataset: { exercise } })
-  expect(broker.recovery?.dataset).not.toHaveProperty('exercise')
+  expect(broker.recovery?.dataset).toHaveProperty('exercise.kind', 'broker-claims')
   expect(levelRevision(broker)).toEqual(levelRevision(other))
   expect(validateRecovery).toHaveBeenCalledWith(expect.objectContaining({ exercise }))
   expect(runRecovery).toHaveBeenCalledWith(
@@ -485,5 +489,30 @@ it('passes the dossier exercise separately from the sealed catalog', async () =>
   exercise.kind = 'mask-patches'
   await expect(loader.scenario(entry)).rejects.toThrow(
     /exercise kind must match this dossier stage/,
+  )
+})
+
+it('rejects inconsistent broker records, clues and access rules during loading', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '005-the-handshake')!
+  const exercisePath = entry.scenario.replace('scenario.json', 'exercise.json')
+  const fixture = JSON.parse((await readProduction(exercisePath)).toString())
+  fixture.papers[1].handle = fixture.papers[0].handle
+  await expect(override(exercisePath, fixture).scenario(entry)).rejects.toThrow(
+    /Invalid broker exercise quartet/,
+  )
+
+  const slips = entry.scenario.replace('scenario.json', 'files/channels.txt')
+  const clues = (await readProduction(slips)).toString().replace(/^(AP-\d+\s+)\S+/mu, '$1other')
+  await expect(override(slips, new TextEncoder().encode(clues)).scenario(entry)).rejects.toThrow(
+    /channel slips differ/,
+  )
+
+  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
+  const lookup = authored.hosts[0].recovery.find(
+    ({ command }: { command: string }) => command === 'lookup',
+  )
+  delete lookup.access.priorHandoff
+  await expect(override(entry.scenario, authored).scenario(entry)).rejects.toThrow(
+    /Broker commands require a role and the appeals handoff/,
   )
 })

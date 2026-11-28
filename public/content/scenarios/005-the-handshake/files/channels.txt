@@ -1,9 +1,11 @@
-Diagnostic shard / channels only
+8C2F / RETAINED CHANNEL SLIPS
 
-IRIS / iris      Latin I U+0049 vs i U+0069
-I / ı           U+0049 / U+0131
-İ / i           U+0130 / U+0069
-ΟΣ / ος / οσ    U+039F U+03A3 / U+03BF U+03C2 / U+03BF U+03C3
-İ / Í           U+0049 U+0307 / U+0049 U+0301
+Appeal    Intake key (und)    Desk log, submitted spelling
+AP-1842   iris                IRIS
+AP-2917   iris                iris
 
-The last two lines test context. A channel is processed as one string.
+The desk log keeps the submitted spelling. The desk export lowercases it with tr. Each lookup uses the same mapping on the query that the shard used to build its index.
+
+Unrelated character examples
+  I U+0049 and i U+0069
+  ı U+0131 and İ U+0130

@@ -11,10 +11,10 @@ import {
   type DossierStage,
 } from './dossier.ts'
 import {
-  archiveStages,
+  handoffStages,
   recoveryArity,
   recoveryExerciseKinds,
-  type ArchiveStage,
+  type HandoffStage,
   type ExerciseFixture,
   type RecoveryCommand,
   type RecoveryDataset,
@@ -424,6 +424,9 @@ export function createContentLoader(
       })
       const inboxIds = inbox?.messages.map(({ id }) => id) ?? []
       const milestoneIds: Field[] = []
+      const canonical = recovery?.dataset.kind === undefined ? recovery?.dataset : undefined
+      const brokerExercise =
+        canonical?.exercise?.kind === 'broker-claims' ? canonical.exercise : undefined
 
       function identity(field: Field): Identity {
         const get = field.object('user', 'role')
@@ -431,10 +434,16 @@ export function createContentLoader(
       }
 
       function guard(field: Field): Guard {
-        const get = field.object('roles', 'flag')
+        const get = field.object('roles', 'flag', 'priorHandoff')
+        const priorHandoff = get('priorHandoff').optional((item) => {
+          if (!brokerExercise || !recovery?.prior)
+            item.fail('An appeal guard requires a broker exercise with a predecessor.')
+          return item.ref(['appeals'] as const, 'prior handoff')
+        })
         return {
           roles: get('roles').optional((item) => item.list((role) => role.ref(roles, 'role'))),
           flag: get('flag').optional((item) => item.ref(flags, 'flag')),
+          priorHandoff,
         }
       }
 
@@ -513,6 +522,13 @@ export function createContentLoader(
           ],
           'dataset command',
         )
+        const access = get('access').optional(guard)
+        if (command === 'lookup' || command === 'fetch-consent' || command === 'bind-consents') {
+          if (!brokerExercise || !access?.roles?.length || access.priorHandoff !== 'appeals')
+            get('access').fail('Broker commands require a role and the appeals handoff.')
+        }
+        if (brokerExercise && command === 'casing' && !access?.roles?.length)
+          get('access').fail('Broker casing requires a role.')
         const seen = new Set<string>()
         const fields = get('fields').list((item) => {
           const field = item.object('input', 'label', 'initial', 'kind', 'inspectors')
@@ -553,7 +569,7 @@ export function createContentLoader(
           actionLabel: get('actionLabel').text(),
           submitLabel: get('submitLabel').text(),
           fields,
-          access: get('access').optional(guard),
+          access,
           success: effects(get('success')),
           failure: get('failure').text(),
           quick: get('quick').optional((item) => item.bool()) ?? false,
@@ -828,7 +844,7 @@ export function createContentLoader(
         const recoveryCommands = new Set(recovery.map(({ command }) => command))
         for (const [command, dependency] of [
           ['recover', 'replay'],
-          ['bind', 'lookup'],
+          ['bind-consents', 'fetch-consent'],
           ['preview', 'prepare'],
           ['verify', 'preview'],
           ['commit', 'verify'],
@@ -898,8 +914,10 @@ export function createContentLoader(
       )
       const read = objective('read').optional((item) => item.ref(fileIds, 'file resource'))
       const handoff = objective('handoff').optional((item) =>
-        item.ref(Object.keys(archiveStages) as ArchiveStage[], 'archive handoff'),
+        item.ref(Object.keys(handoffStages) as HandoffStage[], 'report handoff'),
       )
+      if (brokerExercise && handoff !== 'approvals')
+        objective('handoff').fail('A broker exercise requires an approvals report.')
       const stage = objective('dossier').optional((item) =>
         item.ref(Object.keys(dossierStages) as DossierStage[], 'dossier stage'),
       )
@@ -938,15 +956,49 @@ export function createContentLoader(
         const host = hosts.find(({ resources }) => resources.some(({ id }) => id === read))
         const resource = host?.resources.find(({ id }) => id === read)
         const gate = resource?.access?.flag
-        const operation = host?.recovery?.find(({ command }) => command === archiveStages[handoff])
+        const operation = host?.recovery?.find(({ command }) => command === handoffStages[handoff])
+        const scoped = handoff === 'appeals' || handoff === 'approvals'
         if (
-          !recovery?.archive ||
+          !recovery ||
+          (!scoped && !recovery.archive) ||
+          (handoff === 'approvals' &&
+            (!brokerExercise ||
+              !resource?.access?.roles?.length ||
+              resource.access.priorHandoff !== 'appeals')) ||
           !gate ||
           !operation?.success.some((effect) => effect.type === 'flag' && effect.flag === gate)
         )
           objective('handoff').fail(
-            'Expected a read gate opened by the matching archive operation.',
+            'Expected a read gate opened by the matching handoff operation.',
           )
+        if (handoff === 'approvals' && brokerExercise && canonical) {
+          const slips = host?.resources.find(({ path }) => path === '/broker/channels.txt')
+          const rows =
+            slips?.type === 'file'
+              ? slips.text.split(/\r?\n/u).flatMap((line) => {
+                  const match = /^(\S+)\s{2,}(\S+)\s{2,}(\S+)\s*$/u.exec(line)
+                  return match ? [match.slice(1)] : []
+                })
+              : []
+          const observations = brokerExercise.observations
+          if (
+            rows.length !== observations.length ||
+            !observations.every(({ appeal, intakeKey }) => {
+              const registration = canonical.appeals.find(({ id }) => id === appeal)?.registration
+              const receipt = canonical.receipts.find(
+                (receipt) =>
+                  receipt.registration === registration && receipt.verified && !receipt.diagnostic,
+              )
+              return rows.some(
+                ([id, key, spelling]) =>
+                  id === appeal && key === intakeKey && spelling === receipt?.channel,
+              )
+            })
+          )
+            objective('handoff').fail(
+              'The broker channel slips differ from the retained observations.',
+            )
+        }
       }
       const progress = objective('progress').optional((field) => {
         const get = field.object('steps', 'finish')
@@ -967,7 +1019,7 @@ export function createContentLoader(
           if (state) {
             const command =
               state === 'approval-receipts'
-                ? recovery && 'lookup'
+                ? brokerExercise && 'fetch-consent'
                 : stage && dossierCandidates[stage]
             if (!host.recovery?.some((binding) => binding.command === command))
               step('state').fail('This host does not provide the corresponding operation.')
@@ -1085,7 +1137,6 @@ export function createContentLoader(
               'recovery.prior',
               'Expected an earlier recovery scenario with the same dataset and a discovery link.',
             )
-          const binding = scenario.hosts.flatMap((host) => host.recovery ?? [])
           const stage = scenario.objective.handoff
           const needed =
             stage === 'dispatch'
@@ -1094,11 +1145,11 @@ export function createContentLoader(
                 ? 'dispatch'
                 : stage === 'mirror'
                   ? 'deframe'
-                  : binding.some(({ command }) => command === 'bind')
+                  : stage === 'approvals'
                     ? 'recover'
-                    : 'bind'
+                    : 'bind-consents'
           if (
-            stage &&
+            (stage === 'dispatch' || stage === 'ingestion' || stage === 'mirror') &&
             (predecessor.recovery?.archive !== scenario.recovery?.archive ||
               (stage === 'dispatch' && predecessor.objective.action !== 'commit') ||
               (stage === 'ingestion' && predecessor.objective.handoff !== 'dispatch') ||
@@ -1113,9 +1164,11 @@ export function createContentLoader(
           )
             invalid(file, 'recovery.prior', `The predecessor must produce a ${needed} handoff.`)
         } else if (
-          scenario.objective.handoff ||
+          (scenario.objective.handoff && scenario.objective.handoff !== 'appeals') ||
           scenario.hosts.some((host) =>
-            host.recovery?.some(({ command }) => command === 'bind' || command === 'prepare'),
+            host.recovery?.some(
+              ({ command }) => command === 'bind-consents' || command === 'prepare',
+            ),
           )
         ) {
           invalid(file, 'recovery.prior', 'An earlier recovery handoff is required.')

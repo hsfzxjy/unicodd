@@ -6,18 +6,14 @@ import { createRuntime } from '../src/lib/runtime'
 import { replayJournal } from '../src/lib/workspace'
 import type { Engine, Result } from '../src/types'
 import { engine, production } from './scenario-content'
+import { brokerFixture } from './broker-fixture'
 
 it('applies typed recovery transitions within the role and incoming handoff', async () => {
-  const entry = (await production.manifest())[4]
-  const scenario = await production.scenario(entry)
-  const dataset = scenario.recovery!.dataset
-  if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
-  dataset.exercise = { version: 1, kind: 'broker-claims' }
+  const { scenario, dataset, prior } = await brokerFixture()
   const host = scenario.hosts[0]
-  const [lookup, bind] = ['lookup', 'bind'].map((name) =>
+  const [lookup, bind] = ['lookup', 'bind-consents'].map((name) =>
     host.recovery!.find(({ command }) => command === name)!,
   )
-  lookup.access = { roles: [host.guest.role] }
   lookup.invalidates = ['consent_verified']
   const { incident, revision } = dataset
   const handoff: Handoff = {
@@ -48,7 +44,7 @@ it('applies typed recovery transitions within the role and incoming handoff', as
   })
   const runRecovery = vi.fn<Engine['runRecovery']>()
   const evaluator = { ...engine, runRecovery }
-  const campaign = withIncoming(['first', 'second'])
+  const campaign = withIncoming(prior.records)
   const runtime = createRuntime(scenario, evaluator, campaign)
   const view = () => runtime.snapshot().recovery?.[host.id]
   const read = () => runtime.dispatch({ type: 'cat', path: '/outbox/authorization.txt' })
@@ -61,7 +57,7 @@ it('applies typed recovery transitions within the role and incoming handoff', as
     evaluator,
     campaign,
   )
-  expect((await otherRole.dispatch(puzzleAction('lookup', ['tr', 'q']))).output?.[0].kind).toBe(
+  expect((await otherRole.dispatch(puzzleAction('lookup', ['intake', 'q']))).output?.[0].kind).toBe(
     'error',
   )
   expect(runRecovery).not.toHaveBeenCalled()
@@ -69,20 +65,20 @@ it('applies typed recovery transitions within the role and incoming handoff', as
   runRecovery.mockResolvedValueOnce(
     report({ transition: 'replace-workspace', context: { marker: 'q\u0301' } }),
   )
-  const raw = String.raw`lookup tr q\u000301`
+  const raw = String.raw`lookup intake q\u000301`
   const typed = parseCommand(raw)!
-  expect(typed).toEqual(puzzleAction('lookup', ['tr', 'q\u0301']))
+  expect(typed).toEqual(puzzleAction('lookup', ['intake', 'q\u0301']))
   await runtime.dispatch(typed)
   expect(runRecovery.mock.calls[0][0]).toMatchObject({
-    args: ['tr', 'q\u0301'],
-    prior: { records: ['first', 'second'] },
+    args: ['intake', 'q\u0301'],
+    prior,
   })
   expect(view()).toEqual({ context: { marker: 'q\u0301' }, handoff: undefined })
 
   runRecovery.mockResolvedValueOnce(
     report({ transition: 'replace-workspace', handoff, context: view()!.context }),
   )
-  await runtime.dispatch(puzzleAction(bind.command, ['setting', 'one', 'two']))
+  await runtime.dispatch(puzzleAction(bind.command, ['one', 'two']))
   expect(runtime.state.flags).toContain('consent_verified')
   expect(view()?.handoff).toEqual(handoff)
 
@@ -117,7 +113,10 @@ it('applies typed recovery transitions within the role and incoming handoff', as
   expect((await read()).output?.[0].kind).toBe('error')
 
   const saved = JSON.parse(JSON.stringify(runtime.snapshot()))
-  expect(createRuntime(scenario, evaluator, campaign, saved).snapshot()).toEqual(runtime.snapshot())
+  const restored = createRuntime(scenario, evaluator, campaign, saved)
+  runRecovery.mockResolvedValueOnce(report({ transition: 'unchanged', context: view()!.context }))
+  await restored.restoreWorkspace()
+  expect(restored.snapshot()).toEqual(runtime.snapshot())
   const otherIncoming = createRuntime(
     scenario,
     evaluator,
@@ -133,7 +132,7 @@ it('applies typed recovery transitions within the role and incoming handoff', as
       finish = resolve
     }),
   )
-  const pending = runtime.dispatch(puzzleAction('lookup', ['tr', 'q\u0301']))
+  const pending = runtime.dispatch(puzzleAction('lookup', ['intake', 'q\u0301']))
   expect((await runtime.dispatch(typed)).output?.[0].kind).toBe('error')
   await runtime.dispatch({ type: 'reset' })
   finish(report({ transition: 'replace-workspace', context: { marker: 'stale' } }))

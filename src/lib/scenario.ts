@@ -1,6 +1,6 @@
 import type { Program } from '../types.ts'
 import type {
-  ArchiveStage,
+  HandoffStage,
   CanonicalRecoveryDataset,
   RecoveryCommand,
   RecoveryDataset,
@@ -17,6 +17,7 @@ export interface Identity {
 export interface Guard {
   roles?: string[]
   flag?: string
+  priorHandoff?: 'appeals'
 }
 
 export type CaseStep = { host: string; label: string } & (
@@ -171,7 +172,7 @@ export interface Scenario {
   }
   outputTiming?: Partial<Record<Action['type'], OutputPause[]>>
   objective: (
-    | { read: string; handoff?: ArchiveStage; dossier?: DossierStage; action?: never }
+    | { read: string; handoff?: HandoffStage; dossier?: DossierStage; action?: never }
     | { read?: never; handoff?: never; dossier?: never; action: RecoveryCommand }
   ) & {
     text: string

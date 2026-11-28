@@ -3,4 +3,4 @@
 Registration 0001842 · independent owner approval verified
 Registration 0002917 · independent owner approval verified
 
-Authorized scope: separate these registrations while retaining their exact originals and owner associations. Audit and dry run are required at audit-06 before release.
+Scope: separate these two registrations, preserve their exact originals and owner associations, and archive the result. Leave unrelated accounts alone. Audit and dry run are required at audit-06 before release.

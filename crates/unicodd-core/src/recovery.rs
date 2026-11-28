@@ -6,6 +6,7 @@ use crate::{case_fold, international::*, normalize, skeleton, EngineError, Error
 
 mod archive;
 mod audit;
+mod broker;
 mod queue;
 
 pub const VERSION: u32 = 1;
@@ -24,6 +25,13 @@ pub struct Dataset {
     cursors: BTreeMap<String, queue::Cursor>,
     rollback_ready: bool,
     archive: Option<archive::Archive>,
+    exercise: Option<Exercise>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+enum Exercise {
+    BrokerClaims(broker::Fixture),
 }
 
 #[derive(Deserialize)]
@@ -114,6 +122,8 @@ pub struct Context {
     plan: Option<Plan>,
     preview: Option<audit::Options>,
     verified: bool,
+    #[serde(rename = "brokerClaims", skip_serializing_if = "Vec::is_empty")]
+    broker_claims: Vec<broker::Claim>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -184,6 +194,12 @@ pub enum Operation {
     Lookup,
     Probe,
     Bind,
+    #[serde(rename = "fetch-consent")]
+    FetchConsent,
+    #[serde(rename = "bind-consents")]
+    BindConsents,
+    #[serde(rename = "review-consents")]
+    ReviewConsents,
     Prepare,
     Preview,
     Verify,
@@ -230,6 +246,18 @@ impl Operation {
                 "owner-match",
                 "routing-unique",
             ],
+            Self::FetchConsent => vec![
+                "appeal-handoff",
+                "claim-keys",
+                "unique-claim",
+                "owner-match",
+            ],
+            Self::BindConsents | Self::ReviewConsents => vec![
+                "appeal-handoff",
+                "consent-single-use",
+                "receipts-retrieved",
+                "owner-match",
+            ],
             Self::Prepare => PLAN.to_vec(),
             Self::Preview => AUDIT.to_vec(),
             Self::Verify | Self::Commit => {
@@ -274,6 +302,15 @@ pub struct Report {
     pub context: Context,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handoff: Option<Handoff>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transition: Option<Transition>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum Transition {
+    Unchanged,
+    ReplaceWorkspace,
 }
 
 #[derive(Serialize)]
@@ -298,6 +335,14 @@ pub struct Row {
     audit: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     hex: Option<archive::HexRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transfer: Option<TextTransfer>,
+}
+
+#[derive(Serialize)]
+struct TextTransfer {
+    label: &'static str,
+    text: String,
 }
 
 impl Report {
@@ -309,6 +354,7 @@ impl Report {
             rows: Vec::new(),
             context,
             handoff: None,
+            transition: None,
         }
     }
 
@@ -339,6 +385,7 @@ impl Report {
             inspect: Vec::new(),
             audit: false,
             hex: None,
+            transfer: None,
         });
         self.rows.last_mut().expect("inserted row")
     }
@@ -451,6 +498,9 @@ pub fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
     audit::validate_samples(&data.audit_samples)?;
     if let Some(archive) = &data.archive {
         archive.validate(data)?;
+    }
+    if let Some(Exercise::BrokerClaims(fixture)) = &data.exercise {
+        fixture.validate(data)?;
     }
     Ok(())
 }
@@ -701,6 +751,17 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     let prior = data.prior_evidence(prior.as_ref());
     let mut report = Report::new(context, command);
+    if let Some(Exercise::BrokerClaims(fixture)) = &data.exercise {
+        fixture.run(
+            &data,
+            command,
+            &args,
+            prior,
+            data.prior_evidence(committed.as_ref()),
+            &mut report,
+        )?;
+        return Ok(report);
+    }
     match (command, args.as_slice()) {
         (Operation::Collate, [locale, strength, left, right]) => {
             let collation = collator(queue::locale(locale)?, queue::strength(strength)?);
@@ -758,6 +819,9 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
             &mut report,
         )?,
         (Operation::Probe, [key]) => routing_audit(&data, route_key(key)?, &mut report)?,
+        (Operation::FetchConsent | Operation::BindConsents | Operation::ReviewConsents, _) => {
+            return Err(invalid("The consent operation requires a broker exercise."));
+        }
         (Operation::Bind, [key, first, second]) => bind(
             &data,
             route_key(key)?,

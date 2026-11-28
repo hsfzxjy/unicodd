@@ -6,8 +6,8 @@ export const recoveryArity = {
   recover: 2,
   casing: 2,
   lookup: 2,
-  probe: 1,
-  bind: 3,
+  'fetch-consent': 4,
+  'bind-consents': 2,
   prepare: 2,
   preview: 4,
   verify: 0,
@@ -22,12 +22,14 @@ export const recoveryArity = {
 
 export type RecoveryCommand = keyof typeof recoveryArity
 
-export const archiveStages = {
+export const handoffStages = {
+  appeals: 'recover',
+  approvals: 'bind-consents',
   dispatch: 'dispatch',
   ingestion: 'deframe',
   mirror: 'mirror',
 } as const
-export type ArchiveStage = keyof typeof archiveStages
+export type HandoffStage = keyof typeof handoffStages
 
 export interface Registration {
   id: string
@@ -50,17 +52,31 @@ export type ExerciseFixture<Kind extends string> = Readonly<
   { version: 1; kind: Kind } & Record<string, unknown>
 >
 
-export type RecoveryExercise = ExerciseFixture<(typeof recoveryExerciseKinds)[number]>
+interface BrokerExercise {
+  version: 1
+  kind: 'broker-claims'
+  papers: readonly {
+    handle: string
+    channel: string
+    backing: { kind: 'consent' | 'dry-run'; id: string }
+  }[]
+  observations: readonly { appeal: string; intakeKey: string; deskKey: string }[]
+}
+
+export type RecoveryExercise =
+  BrokerExercise | ExerciseFixture<Exclude<(typeof recoveryExerciseKinds)[number], 'broker-claims'>>
 
 export interface CanonicalRecoveryDataset {
   kind?: never
   incident: string
   revision: string
   registrations: Registration[]
+  appeals: { id: string; registration: string; diagnostic: boolean }[]
   receipts: {
     id: string
     registration: string
     owner: string
+    channel: string
     verified: boolean
     diagnostic: boolean
   }[]
@@ -79,7 +95,14 @@ export type RecoveryDataset =
       samples: unknown
     }
 
-export type RecoveryContext = Readonly<Record<string, unknown>>
+export type RecoveryContext = Readonly<Record<string, unknown> & { brokerClaims?: BrokerClaim[] }>
+
+interface BrokerClaim extends Approval {
+  appeal: string
+  handle: string
+  intakeKey: string
+  deskKey: string
+}
 
 interface Approval {
   registration: string
@@ -169,7 +192,7 @@ export type Handoff = {
 export interface RecoveryRequest {
   version: 1
   dataset: RecoveryDataset
-  command: RecoveryCommand
+  command: RecoveryCommand | 'review-consents' | 'bind' | 'probe'
   args: string[]
   context?: RecoveryContext
   prior?: Handoff
@@ -198,6 +221,7 @@ export interface RecoveryRow {
   inspect?: string[]
   audit?: boolean
   hex?: { offset: number; bytes: number[]; chunkStart: boolean; highlight?: [number, number] }
+  transfer?: { label: string; text: string }
 }
 
 export interface RecoveryReport {
@@ -210,8 +234,15 @@ export interface RecoveryReport {
   transition?: WorkspaceTransition
 }
 
-export function archiveRows(handoff: Handoff): RecoveryRow[] {
+export function handoffRows(handoff: Handoff): RecoveryRow[] {
   switch (handoff.kind) {
+    case 'appeals':
+      return handoff.records.map((id) => ({ label: 'Verified appeal', fields: [id] }))
+    case 'approvals':
+      return handoff.approvals.map(({ registration, receipt, owner }) => ({
+        label: registration,
+        fields: [receipt, owner],
+      }))
     case 'dispatch':
       return handoff.evidence.routes.map(({ receipt, endpoint, host, path }) => ({
         label: receipt,
@@ -233,4 +264,23 @@ export function archiveRows(handoff: Handoff): RecoveryRow[] {
     default:
       return []
   }
+}
+
+export function sameApprovalHandoff(checked?: Handoff, stored?: Handoff): boolean {
+  return (
+    checked?.kind === 'approvals' &&
+    stored?.kind === 'approvals' &&
+    checked.version === stored.version &&
+    checked.incident === stored.incident &&
+    checked.revision === stored.revision &&
+    checked.approvals.length === stored.approvals.length &&
+    checked.approvals.every(({ registration, owner, receipt }, index) => {
+      const approval = stored.approvals[index]
+      return (
+        registration === approval.registration &&
+        owner === approval.owner &&
+        receipt === approval.receipt
+      )
+    })
+  )
 }

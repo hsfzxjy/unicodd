@@ -1,4 +1,5 @@
 import { releaseHandoff } from '../campaign-save'
+import { brokerHandoffs } from '../broker-fixture'
 import { production } from '../scenario-content'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -22,7 +23,10 @@ async function seedReleaseSave(page: Page) {
     completed: scenarios.slice(0, 6).map(({ id }) => id),
     delivered: ['it-worked', 'thank-you'],
     read: ['it-worked'],
-    handoffs: { [release.id]: await releaseHandoff(release.recovery!.dataset) },
+    handoffs: {
+      ...(await brokerHandoffs()),
+      [release.id]: await releaseHandoff(release.recovery!.dataset),
+    },
   })
 }
 

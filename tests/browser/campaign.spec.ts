@@ -1,4 +1,5 @@
 import { campaignSave } from '../campaign-save'
+import { brokerFixture } from '../broker-fixture'
 import { production } from '../scenario-content'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -380,11 +381,25 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(link(page, 'The Handshake')).toBeVisible()
   await page.reload()
   await run(page, 'local scenario 005-the-handshake')
-  await run(page, 'lookup tr IRIS')
-  await run(page, 'lookup tr iris')
-  await run(page, 'bind turkish-lower RC-1842 RC-2917')
-  await expect(transcript(page)).toContainText('misroutes distinct records')
-  await run(page, 'bind registration RC-1842 RC-2917')
+  const { claims } = await brokerFixture()
+  const [first, second] = claims
+  await run(page, 'lookup intake ' + first.channel)
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText(
+    'Candidate handles',
+  )
+  await run(page, 'bind-consents ' + first.receipt + ' ' + second.receipt)
+  await expect(transcript(page)).toContainText(
+    'Retrieve both consents before linking the receipts.',
+  )
+  await run(page, 'fetch-consent ' + first.args.join(' '))
+  await expect(transcript(page)).toContainText('Retrieved receipt')
+  await page.reload()
+  await run(page, 'bind-consents ' + first.receipt + ' ' + first.receipt)
+  await expect(transcript(page)).toContainText('Each consent can be attached only once.')
+  await run(page, 'fetch-consent ' + second.args.join(' '))
+  await run(page, 'bind-consents ' + second.receipt + ' ' + first.receipt)
+  await expect(link(page, '/outbox/authorization.txt')).toBeVisible()
+  await page.reload()
   await run(page, 'cat /outbox/authorization.txt')
   await expect(link(page, 'The Release')).toBeVisible()
   await page.reload()

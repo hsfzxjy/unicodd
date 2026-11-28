@@ -9,6 +9,7 @@ import { createRuntime } from '../src/lib/runtime'
 import { inspect } from '../src/lib/unicode'
 import matrix from './fixtures/aftermath-matrix.json'
 import { engine, production } from './scenario-content'
+import { brokerHandoffs } from './broker-fixture'
 
 const scenarios = production.manifest().then(production.campaign)
 const first = 'https://strasse.trace.test/archive/GW-1842'
@@ -56,18 +57,20 @@ async function evaluate(
 }
 
 const lineage = (async () => {
-  const plan = await evaluate('prepare', ['registration', 'preserve'])
+  const recovery = await brokerHandoffs()
+  const approvals = recovery['005-the-handshake']
+  const plan = await evaluate('prepare', ['registration', 'preserve'], approvals)
   const preview = await evaluate('preview', ['grapheme', '4', 'isolate', 'escape'], undefined, {
     context: plan.context,
   })
-  const verified = await evaluate('verify', [], undefined, { context: preview.context })
+  const verified = await evaluate('verify', [], approvals, { context: preview.context })
   const release = extract(
-    (await evaluate('commit', [], undefined, { context: verified.context })).handoff,
+    (await evaluate('commit', [], approvals, { context: verified.context })).handoff,
     'release',
   )
   const dispatch = extract((await evaluate('dispatch', route, release)).handoff, 'dispatch')
   const ingestion = extract((await evaluate('deframe', framing, dispatch)).handoff, 'ingestion')
-  return { release, dispatch, ingestion }
+  return { recovery, release, dispatch, ingestion }
 })()
 
 const calculated = new Map<
@@ -131,7 +134,7 @@ afterAll(async () => {
 })
 
 it.each(matrix.cases)('$command · $id', async (vector) => {
-  const [all, { release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
+  const [all, { recovery, release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
   const command = vector.command as RecoveryCommand
   const scenario = all.find((scenario) =>
     scenario.hosts.some((host) => host.recovery?.some((binding) => binding.command === command)),
@@ -150,6 +153,7 @@ it.each(matrix.cases)('$command · $id', async (vector) => {
     delivered: [],
     read: [],
     handoffs: {
+      ...recovery,
       '006-the-release': release,
       '007-the-other-side': dispatch,
       '008-the-fragments': ingestion,
@@ -304,7 +308,7 @@ function memoryStorage() {
 }
 
 it('resumes completed release saves, restores read gates, and applies each handoff and delivery once', async () => {
-  const [all, { release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
+  const [all, { recovery, release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
   const [releaseScenario, gateway, spool, bridge] = all.slice(5)
   const disk = memoryStorage()
   disk.setItem(
@@ -315,7 +319,7 @@ it('resumes completed release saves, restores read gates, and applies each hando
       completed: all.slice(0, 6).map(({ id }) => id),
       delivered: ['it-worked'],
       read: ['it-worked'],
-      handoffs: { [releaseScenario.id]: release },
+      handoffs: { ...recovery, [releaseScenario.id]: release },
     }),
   )
   let campaign = createCampaign(all, disk)

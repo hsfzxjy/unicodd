@@ -4,7 +4,6 @@ import type { OperationBinding } from '../lib/scenario'
 const collationLocales = ['en-US', 'sv-SE']
 const collationStrengths = ['primary', 'secondary', 'tertiary']
 const casingProfiles = ['und', 'tr', 'az', 'lt', 'fold']
-const routingKeys = ['registration', 'default-lower', 'turkish-lower', 'fold', 'collation']
 const hostProfiles = ['transitional', 'nontransitional']
 const unicodeVersions = ['15.1', '18.0']
 const extractionTargets = ['posix-cs', 'apfs-ci', 'win32-compat']
@@ -19,9 +18,7 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
     'cursor-strategy': ['title', 'composite', 'inclusive'],
   },
   casing: { profile: casingProfiles },
-  lookup: { profile: casingProfiles },
-  probe: { 'routing-key': routingKeys },
-  bind: { 'routing-key': routingKeys },
+  lookup: { shard: ['intake', 'desk'] },
   prepare: {
     'identity-key': ['registration', 'skeleton', 'name', 'fold'],
     originals: ['preserve', 'nfc'],

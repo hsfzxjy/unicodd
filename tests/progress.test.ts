@@ -4,6 +4,7 @@ import { parseCommand } from '../src/lib/commands'
 import { createRuntime, type Action, type Output } from '../src/lib/runtime'
 import { replayJournal } from '../src/lib/workspace'
 import { engine, fixtures, production } from './scenario-content'
+import { brokerFixture } from './broker-fixture'
 
 const transitions = (output: Output[] = []) =>
   output.flatMap((row) => ('progress' in row && row.progress ? [row.progress] : []))
@@ -74,34 +75,42 @@ it('reconstructs milestone rows from a journal without duplicating campaign rece
 
 it('counts both authentic receipts once and leaves the authorization read as the last step', async () => {
   const scenarios = await production.campaign(await production.manifest())
-  const scenario = scenarios.find(({ id }) => id === '005-the-handshake')!
+  const { scenario, prior, dataset, claims } = await brokerFixture()
   const campaign = createCampaign(scenarios, undefined, scenario.id)
+  campaign.complete(scenario.recovery!.prior!, prior)
   let runtime = createRuntime(scenario, engine, campaign)
   const run = (command: string) => runtime.dispatch(parseCommand(command)!)
 
   expect(runtime.caseProgress).toMatchObject({ completed: 0, nextIndex: 0 })
-  await run('lookup tr IRIS')
-  await run('lookup tr IRIS')
+  await run('lookup intake ' + claims[0].channel)
+  expect(runtime.caseProgress.steps[0].detail).toBe('0 of 2 receipts retrieved')
+  await run('fetch-consent ' + claims[0].args.join(' '))
+  await run('fetch-consent ' + claims[0].args.join(' '))
   const saved = structuredClone(runtime.snapshot())
-  const dataset = scenario.recovery!.dataset
-  if (dataset.kind) throw new Error('Expected the canonical recovery dataset')
   const diagnostic = dataset.receipts.find(({ diagnostic }) => diagnostic)!
   const receipts = saved.recovery?.['recovery-05'].context.receipts
   if (!Array.isArray(receipts)) throw new Error('Expected a staged receipt.')
-  receipts.push(diagnostic.id)
+  receipts.push(diagnostic.id, claims[1].receipt)
   runtime = createRuntime(scenario, engine, campaign, saved)
+  await runtime.restoreWorkspace()
   expect(runtime.caseProgress.steps[0]).toMatchObject({
     complete: false,
     detail: '1 of 2 receipts retrieved',
   })
 
-  await run('lookup tr iris')
+  await run('fetch-consent ' + claims[1].args.join(' '))
   expect(runtime.caseProgress).toMatchObject({ completed: 1, nextIndex: 1 })
-  await run('bind registration RC-1842 RC-2917')
+  await run(
+    'bind-consents ' +
+      claims
+        .map(({ receipt }) => receipt)
+        .reverse()
+        .join(' '),
+  )
   expect(runtime.caseProgress).toMatchObject({ completed: 2, nextIndex: 2 })
-  expect(campaign.progress.completed).toBe(0)
-  await run('cat /outbox/authorization.txt')
   expect(campaign.progress.completed).toBe(1)
+  await run('cat /outbox/authorization.txt')
+  expect(campaign.progress.completed).toBe(2)
   await runtime.dispatch({ type: 'reset' })
   expect(runtime.caseProgress).toMatchObject({ completed: 3, nextIndex: -1 })
 })

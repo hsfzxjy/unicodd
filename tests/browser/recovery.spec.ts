@@ -1,6 +1,7 @@
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
+import { brokerFixture } from '../broker-fixture'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Terminal transcript' })
 const last = (page: Page) => log(page).locator('.terminal-entry').last()
@@ -91,10 +92,6 @@ for (const [width, height] of [
         await editor.scrollIntoViewIfNeeded()
         await editor.selectOption(value)
       }
-      const select = async (name: string) => {
-        await act(page.getByRole('button', { name: /^Change command:/ }))
-        await act(page.getByRole('menuitemradio', { name: new RegExp('^' + name + '\\b') }))
-      }
       const capture = async (name: string) => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
         expect(await log(page).evaluate((el) => el.scrollWidth)).toBe(
@@ -160,33 +157,62 @@ for (const [width, height] of [
       await act(link(page, 'Both cases are open'))
       await expect(last(page)).toContainText('The owners sent them separately')
 
+      const { claims } = await brokerFixture()
+      const [first, second] = claims
+      const [, otherHandle] = second.args
       await commandControl(page, 'lookup', act)
+      await expect(choice(page, 'Shard')).toHaveValue('intake')
+      await fill('Channel query', first.channel)
       await submit()
-      await expect(last(page)).toContainText('multiple records under the same key')
-      await expect(last(page)).not.toContainText('Receipt retrieved')
-      await choose('Case profile', 'tr')
-      await submit()
-      await expect(last(page)).toContainText('owner-1842')
-      await expect(last(page)).toContainText('Receipt retrieved')
+      await expect(last(page)).toContainText('Candidate handles')
+      await expect(last(page)).toContainText(otherHandle)
+      await expect(last(page)).not.toContainText(first.receipt)
       await commandControl(page, 'lookup', act)
-      await choose('Case profile', 'tr')
-      await fill('Channel label', 'iris')
+      await choose('Shard', 'desk')
+      await fill('Channel query', first.channel)
       await submit()
-      await expect(last(page)).toContainText('owner-2917')
-      await commandControl(page, 'bind', act)
-      await select('probe')
-      await choose('Routing key', 'turkish-lower')
+      await expect(last(page)).toContainText(first.args[3])
+      await expect(
+        last(page).getByRole('button', { name: 'U+0131', exact: true }).first(),
+      ).toBeVisible()
+      await commandControl(page, 'fetch-consent', act)
+      await fill('Appeal', first.args[0])
+      await fill('Broker handle', otherHandle)
+      await fill('Intake key', first.args[2])
+      await act(field(page, 'Desk key'))
+      await act(link(page, 'Use mapped key'))
+      await expect(field(page, 'Desk key')).toHaveValue(first.args[3])
+      if (width === 390) {
+        await page.setViewportSize({ width, height: 430 })
+        await expect(run(page)).toBeInViewport({ ratio: 1 })
+        await capture('02-consent-keyboard-height')
+        await page.setViewportSize({ width, height })
+      }
       await submit()
-      await expect(last(page)).toContainText('groups distinct receipt records')
-      await expect(last(page)).not.toContainText('Routing audit passed')
-      await choose('Routing key', 'registration')
+      await expect(last(page)).toContainText('The claim does not match the scoped consent.')
+      await expect(field(page, 'Desk key')).toHaveValue(first.args[3])
+      await fill('Broker handle', first.args[1])
       await submit()
-      await expect(last(page)).toContainText('Routing audit passed')
-      await commandControl(page, 'bind', act)
-      await select('bind')
-      await choose('Routing key', 'registration')
-      await fill('Receipt for 0001842', 'RC-1842')
-      await fill('Receipt for 0002917', 'RC-2917')
+      await expect(last(page)).toContainText(first.owner)
+      if (width === 390) {
+        await page.reload()
+        const progress = page.getByRole('button', { name: /^Progress:/ })
+        await act(progress)
+        await expect(page.getByRole('region', { name: 'Progress' })).toContainText(
+          '1 of 2 receipts retrieved',
+        )
+        await act(progress)
+      }
+      await commandControl(page, 'fetch-consent', act)
+      for (const [index, field] of ['Appeal', 'Broker handle', 'Intake key', 'Desk key'].entries())
+        await fill(field, second.args[index])
+      await submit()
+      await expect(last(page)).toContainText(second.owner)
+      await commandControl(page, 'bind-consents', act)
+      await act(field(page, 'Receipt one'))
+      await act(link(page, 'Use receipt ID'))
+      await expect(field(page, 'Receipt one')).toHaveValue(second.receipt)
+      await fill('Receipt two', first.receipt)
       await submit()
       await expect(
         last(page).getByRole('heading', { name: 'Owner consent verified' }),
@@ -195,6 +221,7 @@ for (const [width, height] of [
       await expect(
         last(page).getByRole('heading', { name: 'The Handshake · Complete' }),
       ).toBeVisible()
+      if (width === 1280) await capture('03-filed-authorization')
       await act(link(page, 'The Release'))
       await act(link(page, 'Before you run the split'))
       await expect(last(page)).toContainText(

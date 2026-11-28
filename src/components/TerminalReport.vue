@@ -103,6 +103,15 @@ function usePayload(text: string) {
           </span>
         </template>
         <button
+          v-if="record.transfer && canInsert"
+          type="button"
+          class="terminal-link"
+          :aria-disabled="busy || undefined"
+          @click="usePayload(record.transfer.text)"
+        >
+          {{ record.transfer.label }}
+        </button>
+        <button
           v-if="record.serialized !== undefined"
           type="button"
           class="terminal-link"

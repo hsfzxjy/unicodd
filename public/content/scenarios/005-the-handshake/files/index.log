@@ -1,11 +1,12 @@
 2026-08-25 / broker 3.4
 
-Primary shard channel labels received: IRIS, iris
-Active lookup profile: und (default lowercase)
-Status: ambiguous channel. No receipt returned.
+Unique channel index retired. Two read-only exports survived:
+  intake · root lowercase (und)
+  desk   · Turkish lowercase (tr)
+Both exports retain the same broker handles. The consent payloads remain sealed.
 
-Owner slots from the review handoff:
-  0001842 → owner-1842
-  0002917 → owner-2917
+Ticket scope from the Support handoff:
+  AP-1842 · original registration 0001842
+  AP-2917 · original registration 0002917
 
-Unverified shard fixtures cannot authorize a recovery.
+Compare the intake slips with the desk log in /broker/channels.txt. The lookup and retrieval reference is /tools/routing.txt.

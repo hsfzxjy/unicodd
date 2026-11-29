@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "The Parcel",
-  "introduction": "The public copy is approved. The receivers get different results from the same filenames.",
+  "introduction": "The public copy is approved. Assemble one package for the two client desks and all three receivers.",
   "roles": ["delivery-operator"],
   "flags": ["delivery_verified"],
   "local": {
@@ -11,7 +11,8 @@
   "initialHost": "bundle-17",
   "dossier": {
     "dataset": "dossier/summer-duty.json",
-    "prior": "011-the-mask"
+    "prior": "011-the-mask",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -21,7 +22,7 @@
         "user": "delivery-operator",
         "role": "delivery-operator"
       },
-      "welcome": "Delivery sandbox. Trials use the approved assets in isolated trees.",
+      "welcome": "Delivery sandbox. The starter transfer is ready for inspection.",
       "status": [
         {
           "label": "Receiver readback",
@@ -30,7 +31,7 @@
             "flag": "delivery_verified",
             "value": "Verified on all three receivers"
           },
-          "description": "Each receiver must open every approved file and confirm its source reference."
+          "description": "Each receiver must confirm all eight source bindings and both client entry points."
         }
       ],
       "resources": [
@@ -42,6 +43,11 @@
         {
           "id": "tools",
           "path": "/tools",
+          "type": "directory"
+        },
+        {
+          "id": "client",
+          "path": "/client",
           "type": "directory"
         },
         {
@@ -58,25 +64,123 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/readme.txt"
+          "content": "files/readme.txt",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          },
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "layout"
+            },
+            {
+              "type": "operationLink",
+              "command": "assets"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "opening"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "profiles"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "mapping"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "sandbox"
+            }
+          ]
         },
         {
           "id": "profiles",
           "path": "/tools/targets.txt",
           "type": "file",
-          "content": "files/profiles.txt"
+          "content": "files/profiles.txt",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "targets"
+            },
+            {
+              "type": "operationLink",
+              "command": "probe-path"
+            }
+          ]
         },
         {
           "id": "mapping",
           "path": "/tools/mapping.txt",
           "type": "file",
-          "content": "files/mapping.txt"
+          "content": "files/mapping.txt",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          },
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "opening"
+            },
+            {
+              "type": "operationLink",
+              "command": "layout"
+            },
+            {
+              "type": "operationLink",
+              "command": "place"
+            },
+            {
+              "type": "operationLink",
+              "command": "roundtrip"
+            }
+          ]
+        },
+        {
+          "id": "opening",
+          "path": "/client/opening.txt",
+          "type": "file",
+          "content": "files/opening.txt",
+          "format": "evidence",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          },
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "layout"
+            },
+            {
+              "type": "operationLink",
+              "command": "place"
+            }
+          ]
         },
         {
           "id": "sandbox",
           "path": "/logs/trial-fixtures.txt",
           "type": "file",
-          "content": "files/sandbox.txt"
+          "content": "files/sandbox.txt",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          },
+          "format": "log",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "layout"
+            },
+            {
+              "type": "operationLink",
+              "command": "probe-path"
+            }
+          ]
         },
         {
           "id": "final-report",
@@ -84,6 +188,8 @@
           "type": "file",
           "content": "files/final-report.txt",
           "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication",
             "flag": "delivery_verified"
           },
           "denied": "Delivery report is unavailable until receiver readback passes."
@@ -92,19 +198,31 @@
           "id": "01-names",
           "path": "/mail/01-names",
           "type": "mail",
-          "content": "mail/01-names.json"
+          "content": "mail/01-names.json",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
         },
         {
           "id": "02-digests",
           "path": "/mail/02-digests",
           "type": "mail",
-          "content": "mail/02-digests.json"
+          "content": "mail/02-digests.json",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
         },
         {
           "id": "03-receivers",
           "path": "/mail/03-receivers",
           "type": "mail",
-          "content": "mail/03-receivers.json"
+          "content": "mail/03-receivers.json",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
         }
       ],
       "recovery": [
@@ -116,7 +234,10 @@
           "fields": [],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["delivery-operator"]
+          }
         },
         {
           "command": "assets",
@@ -133,7 +254,11 @@
           ],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
         },
         {
           "command": "probe-path",
@@ -163,36 +288,52 @@
           ],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["delivery-operator"]
+          }
         },
         {
-          "command": "extract",
-          "actionLabel": "Stage virtual extraction",
-          "label": "Stage virtual extraction",
-          "submitLabel": "Run extract",
+          "command": "layout",
+          "actionLabel": "Inspect parcel layout",
+          "label": "Inspect parcel layout",
+          "submitLabel": "Run layout",
+          "fields": [],
+          "quick": true,
+          "success": [],
+          "failure": "The current layout is unavailable.",
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
+        },
+        {
+          "command": "place",
+          "actionLabel": "Move a desk or file",
+          "label": "Move a desk or file",
+          "submitLabel": "Apply placement",
           "fields": [
             {
-              "input": "target",
-              "label": "Target",
-              "initial": "all",
-              "kind": "text"
+              "input": "item",
+              "label": "Desk or file",
+              "initial": ""
             },
             {
-              "input": "mapping",
-              "label": "Mapping",
-              "initial": "raw",
-              "kind": "payload"
+              "input": "path",
+              "label": "Path",
+              "initial": "",
+              "kind": "payload",
+              "inspectors": ["utf-8", "utf-16", "code-points"]
             }
           ],
           "quick": true,
-          "success": [
-            {
-              "type": "message",
-              "text": "Sandbox trial staged. Receiver readback is pending."
-            }
-          ],
-          "failure": "This sandbox extraction trial was rejected.",
-          "invalidates": ["delivery_verified"]
+          "success": [],
+          "failure": "This placement was rejected.",
+          "invalidates": ["delivery_verified"],
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
         },
         {
           "command": "roundtrip",
@@ -208,7 +349,7 @@
               "milestone": {
                 "id": "roundtrip-verified",
                 "title": "Receiver readback verified",
-                "text": "All three receivers matched every approved source reference and payload."
+                "text": "All three receivers confirmed the approved source bindings and both client entry points."
               }
             },
             {
@@ -216,8 +357,12 @@
               "resource": "final-report"
             }
           ],
-          "failure": "Readback verification failed for this parcel trial.",
-          "invalidates": ["delivery_verified"]
+          "failure": "Receiver readback failed for this layout.",
+          "invalidates": ["delivery_verified"],
+          "access": {
+            "roles": ["delivery-operator"],
+            "priorHandoff": "publication"
+          }
         }
       ]
     }
@@ -228,7 +373,7 @@
         {
           "host": "bundle-17",
           "state": "dossier-candidate",
-          "label": "Stage an extraction trial"
+          "label": "Revise the starter placements"
         },
         {
           "host": "bundle-17",
@@ -238,7 +383,7 @@
       ],
       "finish": "Read the delivery report"
     },
-    "text": "Verify all approved files on all three receivers, then read the delivery report.",
+    "text": "Arrange the approved files for both client desks, verify the package on all three receivers, then read the delivery report.",
     "read": "final-report",
     "dossier": "bundle",
     "message": "Delivery logged. The approved dossier is with the client team.",
@@ -253,5 +398,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": ["dossier-delivery"]
-  }
+  },
+  "logicRevision": 2
 }

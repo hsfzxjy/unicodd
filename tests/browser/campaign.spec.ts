@@ -5,6 +5,7 @@ import { campaignSave } from '../campaign-save'
 import { brokerFixture } from '../broker-fixture'
 import { frameFixture } from '../frame-fixture'
 import { maskEdits } from '../mask-fixture'
+import { parcelMoves } from '../parcel-fixture'
 import { production } from '../scenario-content'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -337,7 +338,7 @@ for (const [width, height] of [
 }
 
 test('completes and replays the recovery and archive arcs across reloads', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   await openCampaign(page)
   await run(page, 'campaign')
   await expect(link(page, 'The Relay')).toBeVisible()
@@ -554,6 +555,27 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await run(page, 'local scenario 012-the-parcel')
   await run(page, 'assets all')
   await expect(transcript(page)).toContainText('pub-08')
+  await run(page, 'layout')
+  await expect(transcript(page)).toContainText('path-collision')
+  await run(page, `place ${parcelMoves[0].join(' ')}`)
+  await page.reload()
+  await run(page, 'roundtrip')
+  await expect(transcript(page)).toContainText('Receiver readback failed for this layout.')
+  await run(page, `place ${parcelMoves[1].join(' ')}`)
+  await run(page, 'roundtrip')
+  await expect(transcript(page)).toContainText(
+    '8 source bindings verified on 3 readers · 2 client entry points opened',
+  )
+  await page.reload()
+  await run(page, 'cat /reports/delivery.txt')
+  await expect(transcript(page)).toContainText('The Parcel · Complete')
+  await expect(page.getByRole('button', { name: /12 of 12 cases complete/ })).toBeVisible()
+  await session(page).click()
+  await page.getByRole('button', { name: 'Restart session' }).click()
+  await run(page, 'cat /reports/delivery.txt')
+  await expect(transcript(page)).toContainText('Verified client entry card')
+  await run(page, 'local mail')
+  await expect(link(page, 'The client team restored the batch')).toHaveCount(1)
   await run(page, 'local scenario 001-the-relay')
   await expect(session(page)).toHaveAccessibleName(/maintenance/)
   await page.getByRole('button', { name: /^Session:/ }).click()

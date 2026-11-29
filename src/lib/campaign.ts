@@ -338,6 +338,7 @@ export function createCampaign(
         scenario.dossier?.exercise?.kind === 'needle-rule' ? 2 : priorDossier(id)?.version,
       ) ||
         (scenario.dossier?.exercise?.kind === 'mask-patches' && !receipt?.publication?.patches) ||
+        (scenario.dossier?.exercise?.kind === 'parcel-layout' && !receipt?.bundle?.placements) ||
         (scenario.dossier?.prior && !priorDossier(id)))
     )
       return { destinations, newMail }

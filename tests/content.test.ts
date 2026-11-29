@@ -616,6 +616,27 @@ it('validates sealed publication sources, the annotation sheet and selection acc
   )
 })
 
+it('validates the starter placements, exact entry notes and verified publication gate', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '012-the-parcel')!
+  const fixturePath = entry.scenario.replace('scenario.json', 'exercise.json')
+  const transfer = JSON.parse((await readProduction(fixturePath)).toString())
+  transfer.placements[6].path = 'different/Report.txt'
+  await expect(override(fixturePath, transfer).scenario(entry)).rejects.toThrow(
+    /starter transfer evidence must match/,
+  )
+  const opening = entry.scenario.replace('scenario.json', 'files/opening.txt')
+  const notes = (await readProduction(opening)).toString().normalize('NFC')
+  await expect(override(opening, new TextEncoder().encode(notes)).scenario(entry)).rejects.toThrow(
+    /client contract.*must match/,
+  )
+  const scenario = JSON.parse((await readProduction(entry.scenario)).toString())
+  delete scenario.hosts[0].recovery.find(({ command }: { command: string }) => command === 'assets')
+    .access.priorHandoff
+  await expect(override(entry.scenario, scenario).scenario(entry)).rejects.toThrow(
+    /delivery operator and verified publication/,
+  )
+})
+
 it('validates client word card coherence, their disclosed evidence, and catalog access', async () => {
   const entry = (await production.manifest()).find(({ id }) => id === '010-the-needle')!
   const exercise = entry.scenario.replace('scenario.json', 'exercise.json')

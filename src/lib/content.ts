@@ -434,6 +434,10 @@ export function createContentLoader(
       const needleExercise =
         dossier?.exercise?.kind === 'needle-rule' ? dossier.exercise : undefined
       const maskExercise = dossier?.exercise?.kind === 'mask-patches' ? dossier.exercise : undefined
+      const parcelExercise =
+        dossier?.exercise?.kind === 'parcel-layout' ? dossier.exercise : undefined
+      const deliveryOperator = (access?: Guard) =>
+        access?.roles?.length === 1 && access.roles[0] === 'delivery-operator'
       const releaseReviewer = (access?: Guard) =>
         access?.roles?.length === 1 &&
         access.roles[0] === 'release-reviewer' &&
@@ -477,20 +481,30 @@ export function createContentLoader(
         const get = field.object('roles', 'flag', 'priorHandoff')
         const priorHandoff = get('priorHandoff').optional((item) => {
           const predecessor = item.ref(
-            ['appeals', 'approvals', 'release', 'dispatch', 'ingestion', 'selection'] as const,
+            [
+              'appeals',
+              'approvals',
+              'release',
+              'dispatch',
+              'ingestion',
+              'selection',
+              'publication',
+            ] as const,
             'prior handoff',
           )
           if (
             predecessor === 'selection'
               ? !maskExercise || !dossier?.prior
-              : !recovery?.prior ||
-                !{
-                  appeals: brokerExercise,
-                  approvals: auditLayout,
-                  release: deliveryExercise,
-                  dispatch: frameExercise,
-                  ingestion: indexExercise,
-                }[predecessor]
+              : predecessor === 'publication'
+                ? !parcelExercise || !dossier?.prior
+                : !recovery?.prior ||
+                  !{
+                    appeals: brokerExercise,
+                    approvals: auditLayout,
+                    release: deliveryExercise,
+                    dispatch: frameExercise,
+                    ingestion: indexExercise,
+                  }[predecessor]
           )
             item.fail('The prior handoff must match the case exercise and its predecessor.')
           return predecessor
@@ -599,6 +613,20 @@ export function createContentLoader(
             access?.flag)
         )
           get('access').fail('The client rule commands require the catalog reviewer role.')
+        if (
+          (parcelExercise || command === 'place' || command === 'layout') &&
+          (!parcelExercise ||
+            !['targets', 'probe-path', 'assets', 'layout', 'place', 'roundtrip'].includes(
+              command,
+            ) ||
+            !deliveryOperator(access) ||
+            access?.flag ||
+            access?.priorHandoff !==
+              (command === 'targets' || command === 'probe-path' ? undefined : 'publication'))
+        )
+          get('access').fail(
+            'Parcel assembly requires the delivery operator and verified publication.',
+          )
         const indexEdit = command === 'index-put' || command === 'index-verify'
         if (
           (indexExercise || indexEdit || command === 'index-view') &&
@@ -682,6 +710,15 @@ export function createContentLoader(
           fields.some(({ initial, kind }) => initial !== '' || kind !== 'text')
         )
           get('fields').fail('Both patch arguments start blank.')
+        if (
+          command === 'place' &&
+          (fields.some(({ initial }) => initial !== '') ||
+            fields[0].kind !== 'text' ||
+            fields[1].kind !== 'payload')
+        )
+          get('fields').fail('Enter the item and the exact path in two blank fields.')
+        if (parcelExercise && command === 'assets' && args[0] !== 'all')
+          get('fields').fail('Start with the complete approved inventory.')
         if (command === 'index-view' && args[0] !== 'modern')
           get('fields').fail('Default to the modern candidate reader.')
         if (
@@ -1257,6 +1294,29 @@ export function createContentLoader(
           )
             objective('dossier').fail(
               'The annotation sheet differs from the sealed review windows.',
+            )
+        }
+        if (parcelExercise) {
+          const opening = host?.resources.find(({ path }) => path === '/client/opening.txt')
+          const log = host?.resources.find(({ path }) => path === '/logs/trial-fixtures.txt')
+          const openingText = opening?.type === 'file' ? opening.text : ''
+          const logLines = log?.type === 'file' ? log.text.split(/\r?\n/u) : []
+          if (
+            !deliveryOperator(access) ||
+            access?.priorHandoff !== 'publication' ||
+            !['targets', 'assets', 'probe-path', 'layout'].every((name) =>
+              host?.recovery?.some(({ command }) => command === name),
+            ) ||
+            !['start.json', 'Été.txt', 'E\u0301te\u0301.txt', 'Report.txt', 'report.txt'].every(
+              (leaf) => openingText.includes(leaf),
+            ) ||
+            !Array.isArray(parcelExercise.placements) ||
+            !parcelExercise.placements.every(({ file, path }) =>
+              logLines.includes(`${file} · ${path}`),
+            )
+          )
+            objective('dossier').fail(
+              'The report scope, client contract and starter transfer evidence must match the parcel layout.',
             )
         }
       }

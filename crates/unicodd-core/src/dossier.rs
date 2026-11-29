@@ -135,6 +135,9 @@ enum Command {
     ProbePath,
     Assets,
     Extract,
+    Layout,
+    Place,
+    ReviewLayout,
     Roundtrip,
 }
 
@@ -148,7 +151,7 @@ struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     publication: Option<PublicationReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    bundle: Option<Review>,
+    bundle: Option<BundleReview>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -168,11 +171,22 @@ enum PublicationReview {
     Legacy(Review),
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+enum BundleReview {
+    Placed {
+        placements: Vec<parcel::Placement>,
+        digest: String,
+    },
+    Legacy(Review),
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Exercise {
     NeedleRule(search::RuleExercise),
     MaskPatches(publication::PatchExercise),
+    ParcelLayout(parcel::LayoutExercise),
 }
 
 #[derive(Deserialize)]
@@ -187,6 +201,8 @@ pub struct Request {
     prior: Option<Receipt>,
     patches: Option<Vec<publication::Patch>>,
     patch_selection: Option<String>,
+    placements: Option<Vec<parcel::Placement>>,
+    placement_publication: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -202,6 +218,10 @@ pub struct Report {
     patches: Option<Vec<publication::Patch>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     patch_selection: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    placements: Option<Vec<parcel::Placement>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    placement_publication: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     transition: Option<Transition>,
 }
@@ -279,6 +299,8 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         prior,
         patches,
         patch_selection,
+        placements,
+        placement_publication,
     } = request;
     let needle = match &exercise {
         Some(Exercise::NeedleRule(fixture)) => {
@@ -289,6 +311,10 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
     };
     let patching = match &exercise {
         Some(Exercise::MaskPatches(fixture)) => Some(fixture),
+        _ => None,
+    };
+    let layout = match &exercise {
+        Some(Exercise::ParcelLayout(fixture)) => Some(fixture),
         _ => None,
     };
     if needle.is_some() && !matches!(command, Command::Search | Command::Tokens | Command::Select) {
@@ -318,6 +344,9 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         Command::ProbePath => (3, &["profile", "path"]),
         Command::Assets => (1, &["publication", "candidate"]),
         Command::Extract => (2, &["publication", "candidate", "archive"]),
+        Command::Layout | Command::ReviewLayout => (0, &["publication", "candidate"]),
+        Command::Place => (2, &["publication", "candidate"]),
+        Command::Roundtrip if layout.is_some() => (0, parcel::LAYOUT_CHECKS),
         Command::Roundtrip => (0, parcel::CHECKS),
     };
     if version != VERSION || args.len() != arity || args.iter().any(|arg| arg.len() > 2048) {
@@ -336,9 +365,22 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         handoff: None,
         patches,
         patch_selection,
+        placements,
+        placement_publication,
         transition: exercise.as_ref().map(|_| Transition::Unchanged),
     };
     if let Some(fixture) = patching {
+        fixture.run(
+            &dataset,
+            command,
+            &args,
+            prior.as_ref(),
+            &snapshot,
+            &mut report,
+        )?;
+        return Ok(report);
+    }
+    if let Some(fixture) = layout {
         fixture.run(
             &dataset,
             command,
@@ -395,7 +437,7 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
                 }
                 _ => Err(EngineError::new(
                     ErrorCode::InvalidProgram,
-                    "This operation requires the publication patch exercise.",
+                    "This operation requires its dossier exercise.",
                 )),
             }
         }

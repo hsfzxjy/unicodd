@@ -299,6 +299,8 @@ const baseCommands = [
     'target',
     'mapping',
   ),
+  recoveryCommand('layout', 'Inspect public placements and the two client entry points.'),
+  recoveryCommand('place', 'Move a desk group or an approved file.', 'item', 'path'),
   recoveryCommand('roundtrip', 'Read back the staged public bundle on every target.'),
   {
     name: 'campaign',

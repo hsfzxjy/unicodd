@@ -1,5 +1,5 @@
 import type { WorkspaceTransition } from './engine.ts'
-import type { ExerciseFixture, RecoveryRow } from './recovery.ts'
+import type { RecoveryRow } from './recovery.ts'
 import type { Scenario } from './scenario.ts'
 import { unpairedSurrogate } from './unicode.ts'
 
@@ -18,6 +18,8 @@ export const dossierArity = {
   'probe-path': 3,
   assets: 1,
   extract: 2,
+  layout: 0,
+  place: 2,
   roundtrip: 0,
 } as const
 export type DossierCommand = keyof typeof dossierArity
@@ -33,7 +35,9 @@ export const dossierCandidates = {
   bundle: 'extract',
 } as const
 export function dossierCandidate(exercise: DossierExercise | undefined, stage: DossierStage) {
-  return exercise?.kind === 'mask-patches' ? 'patch' : dossierCandidates[stage]
+  if (exercise?.kind === 'mask-patches') return 'patch'
+  if (exercise?.kind === 'parcel-layout') return 'place'
+  return dossierCandidates[stage]
 }
 export const dossierPredecessor: Partial<Record<DossierStage, DossierStage>> = {
   publication: 'selection',
@@ -61,7 +65,7 @@ export type DossierExercise =
         sourceDigest: string
       }[]
     }
-  | ExerciseFixture<'parcel-layout'>
+  | { version: 1; kind: 'parcel-layout'; placements: DossierPlacement[] }
 
 export function isDossierCommand(command: string): command is DossierCommand {
   return Object.hasOwn(dossierArity, command)
@@ -75,7 +79,31 @@ export interface DossierReceipt {
   publication?: { digest: string } & (
     { args: string[]; patches?: never } | { patches: DossierPatch[]; args?: never }
   )
-  bundle?: { args: string[]; digest: string }
+  bundle?: { digest: string } & (
+    { args: string[]; placements?: never } | { placements: DossierPlacement[]; args?: never }
+  )
+}
+
+export interface DossierPlacement {
+  file: string
+  path: string
+}
+
+export function validPlacementTable(value: unknown): value is DossierPlacement[] {
+  return (
+    Array.isArray(value) &&
+    value.length === 8 &&
+    Array.from(value).every(
+      (row: DossierPlacement, index) =>
+        row &&
+        typeof row === 'object' &&
+        Object.keys(row).length === 2 &&
+        row.file === `pub-0${index + 1}` &&
+        typeof row.path === 'string' &&
+        row.path.length > 0 &&
+        row.path.length <= 1024,
+    )
+  )
 }
 
 export interface DossierPatch {
@@ -130,7 +158,12 @@ export function validDossierReceipt(
             receipt.publication.patches.length === 4)) &&
     (stage === 'bundle'
       ? validDigest(receipt.bundle?.digest) &&
-        validArguments(receipt.bundle?.args, dossierArity.extract)
+        (receipt.bundle?.placements === undefined
+          ? validArguments(receipt.bundle?.args, dossierArity.extract)
+          : receipt.version === 2 &&
+            receipt.publication?.patches !== undefined &&
+            receipt.bundle.args === undefined &&
+            validPlacementTable(receipt.bundle.placements))
       : receipt.bundle === undefined)
   )
 }
@@ -146,6 +179,7 @@ export function dossierReview(
 ): DossierRequest {
   const stage = scenario.objective.dossier!
   const patches = stage === 'publication' ? receipt.publication?.patches : undefined
+  const placements = stage === 'bundle' ? receipt.bundle?.placements : undefined
   return {
     version: 1,
     dataset: scenario.dossier!.dataset,
@@ -155,6 +189,8 @@ export function dossierReview(
     candidate: stage === 'selection' ? receipt.selection : receipt[stage]!.args,
     patches,
     patchSelection: patches && receipt.digest,
+    placements,
+    placementPublication: placements && receipt.publication?.digest,
     prior,
   }
 }
@@ -164,6 +200,8 @@ export function sameReceipt(checked: DossierReceipt | null, stored: DossierRecei
     JSON.stringify(left) === JSON.stringify(right)
   const left = checked?.publication?.patches
   const right = stored.publication?.patches
+  const opened = checked?.bundle?.placements
+  const filed = stored.bundle?.placements
   return (
     checked?.version === stored.version &&
     checked?.snapshot === stored.snapshot &&
@@ -185,13 +223,21 @@ export function sameReceipt(checked: DossierReceipt | null, stored: DossierRecei
           )
         }))) &&
     checked.bundle?.digest === stored.bundle?.digest &&
-    sameArgs(checked.bundle?.args, stored.bundle?.args)
+    sameArgs(checked.bundle?.args, stored.bundle?.args) &&
+    ((opened === undefined && filed === undefined) ||
+      (opened &&
+        filed &&
+        opened.length === filed.length &&
+        opened.every(
+          ({ file, path }, index) => file === filed[index].file && path === filed[index].path,
+        )))
   )
 }
 
 export function stagesDossierCandidate(command: DossierCommand) {
   return (
     command === 'patch' ||
+    command === 'place' ||
     Object.values(dossierCandidates).some((candidate) => candidate === command)
   )
 }
@@ -211,12 +257,14 @@ export interface DossierRequest {
   version: 1
   dataset: unknown
   exercise?: DossierExercise
-  command: DossierCommand | 'review-patches'
+  command: DossierCommand | 'review-patches' | 'review-layout'
   args: string[]
   candidate?: string[]
   prior?: DossierReceipt
   patches?: DossierPatch[]
   patchSelection?: string
+  placements?: DossierPlacement[]
+  placementPublication?: string
 }
 
 export interface DossierReport {
@@ -228,5 +276,7 @@ export interface DossierReport {
   handoff: DossierReceipt | null
   patches?: DossierPatch[]
   patchSelection?: string
+  placements?: DossierPlacement[]
+  placementPublication?: string
   transition?: WorkspaceTransition
 }

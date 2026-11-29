@@ -4,13 +4,16 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     digest_json,
-    extraction::{self, Binding, Extraction, Member, MemberType},
+    extraction::{self, Binding, Extraction, Member, MemberType, Restored},
     identifier,
     paths::{self, PathTrace, Profile, Transform, TARGETS},
     publication::{self, Asset, Publication},
-    Command, Dataset, Receipt, Report, Review,
+    BundleReview, Command, Dataset, Receipt, Report, Review,
 };
 use crate::{EngineError, ErrorCode};
+
+mod layout;
+pub(super) use layout::{LayoutExercise, Placement, LAYOUT_CHECKS};
 
 pub(super) const CHECKS: &[&str] = &[
     "publication",
@@ -87,6 +90,27 @@ struct Mapping {
     digest: String,
 }
 
+impl Mapping {
+    fn new(asset: &Asset, path: String) -> Self {
+        Self {
+            source_file: asset.id.clone(),
+            public_record: asset.record.clone(),
+            original_name: asset.name.clone(),
+            path,
+            digest: asset.digest.clone(),
+        }
+    }
+
+    fn matches(&self, asset: &Asset, placed: &Restored) -> bool {
+        self.source_file == asset.id
+            && self.public_record == asset.record
+            && self.original_name == asset.name
+            && self.digest == asset.digest
+            && placed.path == self.path
+            && restores(placed, asset)
+    }
+}
+
 struct Plan {
     members: Vec<Member>,
     manifest: Vec<Mapping>,
@@ -99,6 +123,15 @@ struct Manifest {
     version: u32,
     publication: String,
     files: Vec<Mapping>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry_card: Option<CardManifest>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CardManifest {
+    path: String,
+    digest: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -115,6 +148,24 @@ fn binding(asset: &Asset) -> Binding {
         original: asset.name.clone(),
         digest: asset.digest.clone(),
     }
+}
+
+fn asset_member(id: String, path: String, asset: &Asset) -> Member {
+    Member {
+        id,
+        path,
+        kind: MemberType::File,
+        size: asset.payload.len() as u64,
+        payload: asset.payload.clone(),
+        binding: Some(binding(asset)),
+    }
+}
+
+fn restores(placed: &Restored, asset: &Asset) -> bool {
+    placed.id == asset.id
+        && placed.binding.as_ref() == Some(&binding(asset))
+        && placed.digest == asset.digest
+        && placed.bytes == asset.payload.as_bytes()
 }
 
 impl Plan {
@@ -167,21 +218,8 @@ impl Plan {
             } else {
                 (expected, expected.name.clone())
             };
-            members.push(Member {
-                id: expected.id.clone(),
-                path: path.clone(),
-                kind: MemberType::File,
-                size: payload.payload.len() as u64,
-                payload: payload.payload.clone(),
-                binding: Some(binding(payload)),
-            });
-            manifest.push(Mapping {
-                source_file: expected.id.clone(),
-                public_record: expected.record.clone(),
-                original_name: expected.name.clone(),
-                path,
-                digest: expected.digest.clone(),
-            });
+            members.push(asset_member(expected.id.clone(), path.clone(), payload));
+            manifest.push(Mapping::new(expected, path));
         }
         Ok(Self {
             members,
@@ -353,12 +391,14 @@ fn stage(report: &mut Report, args: Vec<String>, view: &Publication, sandbox: &S
 }
 
 fn portable(path: &str) -> bool {
-    path.split('/').all(|component| {
-        !component.is_empty()
-            && component
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-    })
+    path.split('/').all(portable_component)
+}
+
+fn portable_component(component: &str) -> bool {
+    !component.is_empty()
+        && component
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 fn encode_archive(plan: Plan, approval: String, report: &mut Report) -> Option<String> {
@@ -388,6 +428,7 @@ fn encode_archive(plan: Plan, approval: String, report: &mut Report) -> Option<S
             version: 1,
             publication: approval,
             files: mappings,
+            entry_card: None,
         },
         members,
     };
@@ -462,15 +503,7 @@ fn roundtrip(
                     .iter()
                     .find(|asset| asset.id == mapping.source_file)
                     .unwrap();
-                if placed.binding.as_ref() != Some(&binding(expected))
-                    || placed.bytes != expected.payload.as_bytes()
-                    || placed.id != mapping.source_file
-                    || placed.path != mapping.path
-                    || mapping.public_record != expected.record
-                    || mapping.original_name != expected.name
-                    || placed.digest != mapping.digest
-                    || mapping.digest != expected.digest
-                {
+                if !mapping.matches(expected, placed) {
                     binding_ok = false;
                     report.row("Source binding", [profile.name().into(), mapping.source_file.clone(), "Restored asset or exact public payload does not match its source file.".into()]);
                 } else {
@@ -511,6 +544,15 @@ fn roundtrip(
             bundle.clone(),
         ],
     );
+    show_archive(report, manifest, archive_digest, bytes);
+    receipt.bundle = Some(BundleReview::Legacy(Review {
+        args,
+        digest: digest_json(&(receipt.publication.as_ref().unwrap(), bundle)),
+    }));
+    report.handoff = Some(receipt);
+}
+
+fn show_archive(report: &mut Report, manifest: &Manifest, archive_digest: String, bytes: String) {
     for file in &manifest.files {
         report.row(
             &file.source_file,
@@ -529,11 +571,6 @@ fn roundtrip(
     let row = report.row("Virtual archive", [archive_digest]);
     row.serialized = Some(bytes);
     row.copy_label = Some("Copy virtual archive");
-    receipt.bundle = Some(Review {
-        args,
-        digest: digest_json(&(receipt.publication.as_ref().unwrap(), bundle)),
-    });
-    report.handoff = Some(receipt);
 }
 
 pub(super) fn run(

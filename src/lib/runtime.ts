@@ -27,9 +27,11 @@ import {
   validDossierReceipt,
   validDigest,
   validPatchTable,
+  validPlacementTable,
   type DossierCommand,
   type DossierReceipt,
   type DossierPatch,
+  type DossierPlacement,
 } from './dossier.ts'
 import {
   handoffRows,
@@ -153,6 +155,8 @@ interface DossierDraft {
   candidate?: string[]
   patches?: DossierPatch[]
   patchSelection?: string
+  placements?: DossierPlacement[]
+  placementPublication?: string
   receipt?: DossierReceipt
 }
 
@@ -200,6 +204,8 @@ export function createRuntime(
     scenario.dossier?.exercise?.kind === 'needle-rule' ? scenario.dossier.exercise : undefined
   const maskExercise =
     scenario.dossier?.exercise?.kind === 'mask-patches' ? scenario.dossier.exercise : undefined
+  const parcelExercise =
+    scenario.dossier?.exercise?.kind === 'parcel-layout' ? scenario.dossier.exercise : undefined
   const objectiveResource = scenario.hosts
     .flatMap(({ resources }) => resources)
     .find(({ id }) => id === scenario.objective.read)
@@ -370,11 +376,19 @@ export function createRuntime(
                           maskExercise && validDigest(draft.patchSelection)
                             ? draft.patchSelection
                             : undefined,
+                        placements:
+                          parcelExercise && validPlacementTable(draft.placements)
+                            ? draft.placements
+                            : undefined,
+                        placementPublication:
+                          parcelExercise && validDigest(draft.placementPublication)
+                            ? draft.placementPublication
+                            : undefined,
                         receipt: validDossierReceipt(
                           draft.receipt,
                           draft.snapshot,
                           dossierStage,
-                          needleExercise || maskExercise ? 2 : undefined,
+                          needleExercise || maskExercise || parcelExercise ? 2 : undefined,
                         )
                           ? draft.receipt
                           : undefined,
@@ -442,6 +456,14 @@ export function createRuntime(
   }
 
   function hasPriorHandoff(kind: NonNullable<Guard['priorHandoff']>) {
+    if (kind === 'publication') {
+      const receipt = campaign.priorDossier(scenario.id)
+      return Boolean(
+        parcelExercise &&
+        receipt?.publication?.patches &&
+        validDossierReceipt(receipt, scenario.dossier!.snapshot, 'publication', 2),
+      )
+    }
     if (kind === 'selection') {
       return Boolean(
         maskExercise &&
@@ -502,6 +524,9 @@ export function createRuntime(
           complete: (!step.guard.roles || state.host?.id === host) && allows(step.guard),
         }
       case 'dossier-candidate':
+        if (parcelExercise) {
+          return { label, complete: Boolean(state.dossier?.[host]?.placements) }
+        }
         if (maskExercise) {
           const count = state.dossier?.[host]?.patches?.length ?? 0
           return {
@@ -662,25 +687,33 @@ export function createRuntime(
       !host ||
       !dossierReportFlag ||
       !draft ||
-      (!needleExercise && !maskExercise && before.flags.includes(dossierReportFlag))
+      (!needleExercise &&
+        !maskExercise &&
+        !parcelExercise &&
+        before.flags.includes(dossierReportFlag))
     )
       return
-    let { candidate, patches, patchSelection, receipt } = draft
-    if (maskExercise) {
+    let { candidate, patches, patchSelection, placements, placementPublication, receipt } = draft
+    if (maskExercise || parcelExercise) {
       const checked = await engine.runDossier({
         version: 1,
         dataset: scenario.dossier!.dataset,
-        exercise: maskExercise,
-        command: 'review-patches',
+        exercise: maskExercise ?? parcelExercise,
+        command: maskExercise ? 'review-patches' : 'review-layout',
         args: [],
         patches,
         patchSelection,
+        placements,
+        placementPublication,
         prior: campaign.priorDossier(scenario.id),
       })
       if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
-      patches = checked.ok && checked.value.solved ? checked.value.patches : undefined
-      patchSelection = checked.ok && checked.value.solved ? checked.value.patchSelection : undefined
-      if (!patches?.length) receipt = undefined
+      const restored = checked.ok && checked.value.solved ? checked.value : undefined
+      patches = restored?.patches
+      patchSelection = restored?.patchSelection
+      placements = restored?.placements
+      placementPublication = restored?.placementPublication
+      if (!patches?.length && !placements) receipt = undefined
     }
     if (needleExercise && candidate) {
       const checked = await engine.runDossier({
@@ -697,12 +730,14 @@ export function createRuntime(
     }
     const checked =
       receipt &&
-      (candidate || patches) &&
+      (candidate || patches || placements) &&
       (await engine.runDossier({
         ...dossierReview(scenario, receipt, campaign.priorDossier(scenario.id)),
         candidate,
         patches,
         patchSelection,
+        placements,
+        placementPublication,
       }))
     if (state !== before || (checked && !checked.ok && isTransient(checked.error.code))) return
     const verified =
@@ -717,6 +752,8 @@ export function createRuntime(
           candidate,
           patches,
           patchSelection,
+          placements,
+          placementPublication,
           receipt: verified ? receipt : undefined,
         },
       },
@@ -1314,6 +1351,8 @@ export function createRuntime(
       case 'probe-path':
       case 'assets':
       case 'extract':
+      case 'layout':
+      case 'place':
       case 'roundtrip':
       case 'mirror': {
         if (!state.host) return error('Connect to a host first.')
@@ -1362,6 +1401,8 @@ export function createRuntime(
                     candidate: draft?.candidate,
                     patches: draft?.patches,
                     patchSelection: draft?.patchSelection,
+                    placements: draft?.placements,
+                    placementPublication: draft?.placementPublication,
                     prior: campaign.priorDossier(scenario.id),
                   })
                 : await engine.runRecovery({
@@ -1462,6 +1503,8 @@ export function createRuntime(
                     candidate: report.candidate ?? undefined,
                     patches: report.patches,
                     patchSelection: report.patchSelection,
+                    placements: report.placements,
+                    placementPublication: report.placementPublication,
                     receipt:
                       (legacy || report.solved ? report.handoff : undefined) ??
                       (keepReceipt ? draft?.receipt : undefined),

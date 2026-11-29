@@ -1,2 +1,16 @@
-Independent fixtures for the sandbox: links, parents, roots, prefix, duplicates, directories, limits, count, length, component, devices. Pass sample:<name> as the extraction mapping to try one. A rejected trial publishes no tree.
-Receiving trial: exact-byte desk restored the raw names. The folded desk reported existing-file collisions. The Win32-style reader refused a device basename and two trailing characters.
+STARTER TRANSFER / RETAINED TABLE
+Both desk exports were filed under duty. The cached FR-203 sample arrived with the same stored path as FR-201's sample, even though it has its own source reference.
+
+pub-01 · duty/Été.txt
+pub-02 · duty/Été.txt
+pub-03 · duty/Report.txt
+pub-04 · duty/report.txt
+pub-05 · inventory/fr203.json
+pub-06 · inventory/shifts.json
+pub-07 · duty/Report.txt
+pub-08 · handoff.txt
+
+SANDBOX OBSERVATIONS
+The exact-byte desk restored the original names. The folded desk reported existing-file collisions. The Win32-style reader refused a device basename and both trailing forms.
+Try probe-path with win32-compat raw NUL.txt or posix-cs nfkc notes／draft.txt. A filename comparison does not move a file.
+Independent trials also rejected links, parent steps, absolute roots, file and directory prefix conflicts, aliased directories, repeated IDs and over-limit member, byte and component counts.

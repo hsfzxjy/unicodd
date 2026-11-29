@@ -5,7 +5,7 @@
       "from": "Helena / MONONYM",
       "to": "Local operator",
       "subject": "What the client teams need",
-      "body": "The importer can keep the original names in the manifest. It needs a dependable path it can open on each reader. If this batch holds up, I’d like to keep it for our routine client checks.",
+      "body": "Mara approved the public view from review-16. The newer importer can keep its original names in the manifest. Our two offline desk readers still look for their own body and sample by the names issued with their test packs. Both can use one start.json to find the body. Each opens its sample beside it. I left their exact names in /client/opening.txt.",
       "date": "2026-09-04"
     }
   ]

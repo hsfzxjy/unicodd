@@ -201,6 +201,7 @@ export function createRuntime(
   const queueExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'queue-resume'
   const auditLayout = hasRecoveryExercise && hasRecoveryExercise.kind === 'audit-layout'
   const deliveryExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'delivery-ledger'
+  const indexExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'index-migration'
   const auditFlags = ['preview_ready', 'plan_verified', 'released']
   const brokerExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'broker-claims'
   const frameExercise =
@@ -217,7 +218,9 @@ export function createRuntime(
           ? 'review-queue'
           : deliveryExercise
             ? 'review-deliveries'
-            : undefined
+            : indexExercise
+              ? 'review-index'
+              : undefined
   const reportFlags = [
     ...new Set([objectiveResource?.access?.flag, objectiveResource?.discover?.flag]),
   ].filter((flag): flag is string => Boolean(flag))
@@ -247,7 +250,7 @@ export function createRuntime(
       identity: host?.guest ?? scenario.local,
       flags: released
         ? (final?.success.flatMap((effect) => (effect.type === 'flag' ? [effect.flag] : [])) ?? [])
-        : archiveReport && !noticeReplay && !queueExercise && !deliveryExercise
+        : archiveReport && !noticeReplay && !queueExercise && !deliveryExercise && !indexExercise
           ? reportFlags
           : [],
       completed: completed || released || Boolean(archiveReport),
@@ -324,7 +327,12 @@ export function createRuntime(
             ]
           : state.flags,
         completed:
-          scenario.dossier || noticeReplay || queueExercise || auditLayout || deliveryExercise
+          scenario.dossier ||
+          noticeReplay ||
+          queueExercise ||
+          auditLayout ||
+          deliveryExercise ||
+          indexExercise
             ? campaign.completed(scenario.id)
             : saved.completed,
         recovery,
@@ -424,6 +432,7 @@ export function createRuntime(
     if (incoming.kind === 'dispatch')
       return incoming.evidence.captureDigest === frameExercise?.captureDigest
     if (incoming.kind === 'release') return Boolean(incoming.outbox?.length)
+    if (incoming.kind === 'ingestion') return incoming.evidence.frames.length > 0
     if (incoming.kind === 'approvals') {
       return (
         incoming.approvals.length === recoveryDataset.registrations.length &&
@@ -485,9 +494,11 @@ export function createRuntime(
     const before = state
     const host = before.host?.id
     if (
-      deliveryExercise &&
+      (deliveryExercise || indexExercise) &&
       host &&
-      availableOperations().some(({ command }) => command === 'retry-delivery')
+      availableOperations().some(
+        ({ command }) => command === (deliveryExercise ? 'retry-delivery' : 'index-verify'),
+      )
     ) {
       const staged = before.recovery?.[host]
       const filed = campaign.handoff(scenario.id)
@@ -496,7 +507,9 @@ export function createRuntime(
       if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
       const context = checked.ok ? checked.value.context : {}
       const handoff =
-        checked.ok && checked.value.solved && checked.value.handoff?.kind === 'dispatch'
+        checked.ok &&
+        checked.value.solved &&
+        checked.value.handoff?.kind === scenario.objective.handoff
           ? checked.value.handoff
           : undefined
       const flags = before.flags.filter((flag) => !reportFlags.includes(flag))
@@ -577,6 +590,7 @@ export function createRuntime(
       !noticeReplay &&
       !queueExercise &&
       !deliveryExercise &&
+      !indexExercise &&
       host &&
       before.recovery?.[host] &&
       availableOperations().some(
@@ -626,6 +640,7 @@ export function createRuntime(
     if (noticeReplay) return sameNoticeHandoff(checked, stored)
     if (queueExercise) return sameAppealHandoff(checked, stored)
     if (deliveryExercise) return checked?.kind === 'dispatch' && stored?.kind === 'dispatch'
+    if (indexExercise) return checked?.kind === 'mirror' && stored?.kind === 'mirror'
     return frameExercise
       ? checked?.kind === 'ingestion' && stored?.kind === 'ingestion'
       : sameApprovalHandoff(checked, stored)
@@ -655,7 +670,10 @@ export function createRuntime(
       noticeScope: noticeScope(),
       prior: campaign.priorHandoff(scenario.id),
       staged:
-        staged?.kind === 'ingestion' || staged?.kind === 'appeals' || staged?.kind === 'dispatch'
+        staged?.kind === 'ingestion' ||
+        staged?.kind === 'appeals' ||
+        staged?.kind === 'dispatch' ||
+        staged?.kind === 'mirror'
           ? staged
           : undefined,
       committed,
@@ -1022,10 +1040,12 @@ export function createRuntime(
                   ? 'The handoff does not match the verified printer traversal and authentic intake appeals.'
                   : deliveryExercise
                     ? 'The report does not match both verified vault confirmations and the receiver capture.'
-                    : 'The authorization does not match the verified appeals and owner consents.',
+                    : indexExercise
+                      ? 'The report does not match the verified archive indexes and their source records.'
+                      : 'The authorization does not match the verified appeals and owner consents.',
           )
         handoff = checked.value.handoff
-        if (frameExercise || deliveryExercise) recoveryRows = checked.value.rows
+        if (frameExercise || deliveryExercise || indexExercise) recoveryRows = checked.value.rows
       } finally {
         if (pending === before) pending = undefined
       }
@@ -1083,7 +1103,8 @@ export function createRuntime(
       campaign.clearReadStatus()
       state = start(false)
       pending = undefined
-      if (noticeReplay || queueExercise || deliveryExercise) await restoreWorkspace()
+      if (noticeReplay || queueExercise || deliveryExercise || indexExercise)
+        await restoreWorkspace()
       return { clear: true, output: welcome() }
     }
     if (action.type === 'resetCampaign') {
@@ -1142,7 +1163,7 @@ export function createRuntime(
           visitedHosts: campaign.visitedHosts,
           updatedLevels: campaign.updates,
         }
-        if (noticeReplay || queueExercise || auditLayout || deliveryExercise)
+        if (noticeReplay || queueExercise || auditLayout || deliveryExercise || indexExercise)
           await restoreWorkspace()
         return { output: [narrative(host.welcome)] }
       }
@@ -1189,6 +1210,9 @@ export function createRuntime(
       case 'quarantine':
       case 'ingest':
       case 'identifier':
+      case 'index-view':
+      case 'index-put':
+      case 'index-verify':
       case 'search':
       case 'tokens':
       case 'select':

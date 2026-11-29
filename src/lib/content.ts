@@ -442,8 +442,12 @@ export function createContentLoader(
         canonical?.exercise?.kind === 'audit-layout' ? canonical.exercise : undefined
       const deliveryExercise =
         canonical?.exercise?.kind === 'delivery-ledger' ? canonical.exercise : undefined
+      const indexExercise =
+        canonical?.exercise?.kind === 'index-migration' ? canonical.exercise : undefined
       const gatewayRole = (access?: Guard) =>
         access?.roles?.length === 1 && access.roles[0] === 'gateway-reviewer'
+      const bridgeRole = (access?: Guard) =>
+        access?.roles?.length === 1 && access.roles[0] === 'bridge-reviewer'
 
       function identity(field: Field): Identity {
         const get = field.object('user', 'role')
@@ -454,7 +458,7 @@ export function createContentLoader(
         const get = field.object('roles', 'flag', 'priorHandoff')
         const priorHandoff = get('priorHandoff').optional((item) => {
           const predecessor = item.ref(
-            ['appeals', 'approvals', 'release', 'dispatch'] as const,
+            ['appeals', 'approvals', 'release', 'dispatch', 'ingestion'] as const,
             'prior handoff',
           )
           if (
@@ -464,6 +468,7 @@ export function createContentLoader(
               approvals: auditLayout,
               release: deliveryExercise,
               dispatch: frameExercise,
+              ingestion: indexExercise,
             }[predecessor]
           )
             item.fail('The prior handoff must match the case exercise and its predecessor.')
@@ -562,6 +567,18 @@ export function createContentLoader(
           'dataset command',
         )
         const access = get('access').optional(guard)
+        const indexEdit = command === 'index-put' || command === 'index-verify'
+        if (
+          (indexExercise || indexEdit || command === 'index-view') &&
+          (!indexExercise ||
+            (!indexEdit && command !== 'index-view' && command !== 'identifier') ||
+            !bridgeRole(access) ||
+            access?.flag ||
+            access?.priorHandoff !== (indexEdit ? 'ingestion' : undefined))
+        )
+          get('access').fail(
+            'The bridge reviewer needs verified ingestion to edit or verify the index.',
+          )
         if (
           deliveryExercise &&
           (!['deliveries', 'resolve', 'retry-delivery'].includes(command) ||
@@ -628,6 +645,19 @@ export function createContentLoader(
         const args = fields.map(({ initial }) => initial)
         const arity = isDossierCommand(command) ? dossierArity[command] : recoveryArity[command]
         if (fields.length !== arity) get('fields').fail('Match the command argument count.')
+        if (command === 'index-view' && args[0] !== 'modern')
+          get('fields').fail('Default to the modern candidate reader.')
+        if (
+          command === 'index-put' &&
+          (args.some(Boolean) ||
+            fields[0].kind !== 'text' ||
+            fields[1].kind !== 'payload' ||
+            !fields[1].inspectors?.includes('code-points') ||
+            !fields[1].inspectors.includes('utf-8'))
+        )
+          get('fields').fail(
+            'Use a blank stable record ID and blank posting key with both inspectors.',
+          )
         if (
           command === 'retry-delivery' &&
           (!deliveryExercise ||
@@ -704,6 +734,10 @@ export function createContentLoader(
           field.fail('Router trials cannot change the review workspace.')
         if (command === 'queue-view' && (success.length || invalidates.length))
           field.fail('The queue view cannot change the printer workspace.')
+        if (indexExercise && command !== 'index-verify' && success.length)
+          field.fail('Only index verification can grant archive report access.')
+        if (indexExercise && command !== 'index-put' && invalidates.length)
+          field.fail('Only a changed posting can revoke unfiled archive proof.')
         if (
           deliveryExercise &&
           (command === 'deliveries' || command === 'resolve') &&
@@ -1083,6 +1117,8 @@ export function createContentLoader(
         objective('handoff').fail('A receiver exercise requires an ingestion report.')
       if (deliveryExercise && handoff !== 'dispatch')
         objective('handoff').fail('A delivery ledger requires a gateway dispatch report.')
+      if (indexExercise && handoff !== 'mirror')
+        objective('handoff').fail('An index migration requires a reconciliation report.')
       const stage = objective('dossier').optional((item) =>
         item.ref(Object.keys(dossierStages) as DossierStage[], 'dossier stage'),
       )
@@ -1151,7 +1187,12 @@ export function createContentLoader(
         const gate = resource?.access?.flag
         const operation = host?.recovery?.find(
           ({ command }) =>
-            command === (deliveryExercise ? 'retry-delivery' : handoffStages[handoff]),
+            command ===
+            (deliveryExercise
+              ? 'retry-delivery'
+              : indexExercise
+                ? 'index-verify'
+                : handoffStages[handoff]),
         )
         const scoped = handoff === 'appeals' || handoff === 'approvals' || handoff === 'notice'
         if (
@@ -1388,6 +1429,42 @@ export function createContentLoader(
           )
             objective('handoff').fail(
               'The gateway resources differ from the canonical owner and path bindings.',
+            )
+        }
+        if (handoff === 'mirror' && indexExercise && canonical?.archive) {
+          const put = host?.recovery?.find(({ command }) => command === 'index-put')
+          if (
+            !bridgeRole(resource?.access) ||
+            resource?.access?.priorHandoff !== 'ingestion' ||
+            !gate ||
+            !put?.invalidates.includes(gate) ||
+            !host?.recovery?.some(({ command }) => command === 'index-view') ||
+            !host?.recovery?.some(({ command }) => command === 'identifier')
+          )
+            objective('handoff').fail(
+              'The bridge report requires the scoped reviewer, the index views and verified ingestion.',
+            )
+          const batch = host?.resources.find(({ path }) => path === '/audit/batch.txt')
+          const originals = canonical.archive.sources
+            .map(({ archiveId, registration, owner }) => ({
+              id: archiveId,
+              registration,
+              owner,
+              label: canonical.registrations.find(({ id }) => id === registration)!.name,
+            }))
+            .concat(canonical.archive.independent)
+          if (
+            batch?.type !== 'file' ||
+            !originals.every(({ id, registration, owner, label }, index) =>
+              batch.text
+                .split(/\r?\n/u)
+                .includes(
+                  [id, registration, owner, label, indexExercise.records[index].handle].join(' · '),
+                ),
+            )
+          )
+            objective('handoff').fail(
+              'The bridge batch differs from the frozen references and verified original labels.',
             )
         }
       }

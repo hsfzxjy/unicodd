@@ -7,6 +7,9 @@ use super::{
     Ingestion, Mirror, Report,
 };
 
+mod migration;
+pub(in crate::recovery) use migration::{IndexExercise, IndexWork};
+
 mod tables {
     include!(concat!(env!("OUT_DIR"), "/unicode_identifiers.rs"));
 }

@@ -222,6 +222,14 @@ const baseCommands = [
     'version',
     'label',
   ),
+  recoveryCommand('index-view', 'View frozen legacy postings or the modern draft.', 'reader'),
+  recoveryCommand(
+    'index-put',
+    'Replace the posting key for one record.',
+    'record-id',
+    argument('key', 'payload'),
+  ),
+  recoveryCommand('index-verify', 'Verify the two indexes and the original archive bindings.'),
   recoveryCommand(
     'mirror',
     'Verify archive references across both readers.',

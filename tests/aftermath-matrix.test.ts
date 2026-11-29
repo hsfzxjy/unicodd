@@ -20,11 +20,18 @@ import { engine, production } from './scenario-content'
 import { brokerHandoffs } from './broker-fixture'
 import { frameFixture } from './frame-fixture'
 import { dispatchHandoff, retryArguments } from './delivery-fixture'
+import { indexEdits } from './index-fixture'
 
 const scenarios = production.manifest().then(production.campaign)
-const legacyOperations = { deframe: 'ingest', dispatch: 'retry-delivery' } as const
+const legacyOperations = {
+  deframe: 'ingest',
+  dispatch: 'retry-delivery',
+  mirror: 'index-verify',
+} as const
 const scenarioOperation = (command: RecoveryRequest['command']) =>
-  command === 'deframe' || command === 'dispatch' ? legacyOperations[command] : command
+  command === 'deframe' || command === 'dispatch' || command === 'mirror'
+    ? legacyOperations[command]
+    : command
 const first = 'https://strasse.trace.test/archive/GW-1842'
 const second = 'https://straße.trace.test/archive/GW-2917/Cafe\u0301'
 const route = ['nontransitional', first, second]
@@ -60,7 +67,7 @@ async function evaluate(
   )!
   const authored = scenario.recovery!.dataset
   const dataset =
-    (command === 'deframe' || command === 'dispatch') && !authored.kind
+    scenarioOperation(command) !== command && !authored.kind
       ? { ...authored, exercise: undefined }
       : authored
   const result = await engine.runRecovery({
@@ -157,7 +164,7 @@ afterAll(async () => {
 it.each(matrix.cases)('$command · $id', async (vector) => {
   const [all, { recovery, release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
   const command = vector.command as RecoveryRequest['command']
-  const offline = command === 'deframe' || command === 'dispatch'
+  const offline = scenarioOperation(command) !== command
   const scenario = all.find((scenario) =>
     scenario.hosts.some((host) =>
       host.recovery?.some((binding) => binding.command === scenarioOperation(command)),
@@ -371,7 +378,7 @@ it('resumes completed release saves, restores read gates, and applies each hando
   for (const [scenario, command, args, path, priorEvidence] of [
     [gateway, 'retry-delivery', retryArguments, '/reports/gateway.txt', dispatch],
     [spool, 'ingest', [], '/reports/ingestion.txt', ingestion],
-    [bridge, 'mirror', reconciliation, '/reports/reconciliation.txt', undefined],
+    [bridge, 'index-verify', [], '/reports/reconciliation.txt', undefined],
   ] as const) {
     expect(campaign.enter(scenario.id)).toBe(true)
     let runtime = createRuntime(scenario, engine, campaign)
@@ -382,6 +389,10 @@ it('resumes completed release saves, restores read gates, and applies each hando
         expect(errors(await runtime.dispatch(puzzleAction('quarantine', [...interval])))).toEqual(
           [],
         )
+    }
+    if (command === 'index-verify') {
+      for (const edit of indexEdits)
+        expect(errors(await runtime.dispatch(puzzleAction('index-put', [...edit])))).toEqual([])
     }
     for (let index = 0; index < 2; index++)
       expect(errors(await runtime.dispatch(puzzleAction(command, [...args])))).toEqual([])

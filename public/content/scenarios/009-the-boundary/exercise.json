@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "kind": "index-migration",
+  "records": [
+    { "id": "AR-1842", "handle": "AR_1842", "legacyKey": "mira", "modernDraft": "mira" },
+    { "id": "AR-2917", "handle": "AR_2917", "legacyKey": "mіra", "modernDraft": "mіra" },
+    { "id": "AR-4101", "handle": "AR_4101", "legacyKey": "Ᲊora", "modernDraft": "Ᲊora" },
+    { "id": "AR-4102", "handle": "AR_4102", "legacyKey": "ᲊora", "modernDraft": "ᲊora" },
+    { "id": "AR-EU-1842", "handle": "AR_EU_1842", "legacyKey": "cafe\u0301", "modernDraft": "café" }
+  ]
+}

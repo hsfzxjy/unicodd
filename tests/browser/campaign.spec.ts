@@ -503,10 +503,20 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(link(page, 'The Boundary')).toBeVisible()
   await page.reload()
   await run(page, 'local scenario 009-the-boundary')
-  await run(page, 'mirror opaque id 18.0')
-  await expect(transcript(page)).toContainText('5 verified and queryable records')
+  await run(page, 'index-put AR-EU-1842 cafe\\u000301')
+  await page.reload()
+  await run(page, 'index-put AR-4101 ᲊora')
+  await run(page, 'index-verify')
+  await expect(transcript(page)).toContainText(
+    '5 preserved references · 5 legacy postings · 4 modern postings',
+  )
+  await page.reload()
   await run(page, 'cat /reports/reconciliation.txt')
   await expect(link(page, 'The Needle')).toBeVisible()
+  await run(page, 'local mail archive-item-closed')
+  await expect(transcript(page)).toContainText(
+    'packet boundaries, lookup versions and exact reference bindings',
+  )
   await page.reload()
   await expect(page.getByRole('button', { name: 'Goal: Complete', exact: true })).toBeVisible()
   await run(page, 'local scenario 001-the-relay')

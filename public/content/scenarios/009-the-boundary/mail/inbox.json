@@ -6,7 +6,7 @@
       "to": "Local operator",
       "subject": "Five records in scope",
       "date": "2026-08-30",
-      "body": "I’ve left the legacy reader off the schedule until we can clear the five-record batch. The first two rows came from ingestion. I have that report to check their owner records against."
+      "body": "The importer stopped with a staged modern index. The legacy table is still available. The first two rows came from ingestion. I have that report to check their owners against."
     },
     {
       "id": "archive-item-closed",
@@ -14,7 +14,7 @@
       "to": "Local operator",
       "subject": "Archive work item closed",
       "date": "2026-08-31",
-      "body": "I filed the two 8C2F confirmations with the Support cases. Mara’s sign-off is in the exchange record. I’ve closed the archive item on my side."
+      "body": "I filed the two 8C2F confirmations with the Support cases. Mara’s sign-off closes the archive item.\n\nThe client team will want to reproduce the checks for packet boundaries, lookup versions and exact reference bindings. The catalog assignment uses the separately approved French summer-duty records for that work."
     }
   ]
 }

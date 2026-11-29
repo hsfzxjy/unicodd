@@ -257,9 +257,18 @@ for (const [width, height] of [
       await act(link(page, 'The Boundary'))
       await expect(scenario(page)).toHaveValue('009-the-boundary')
 
-      await commandControl(page, 'mirror', act)
-      await act(page.getByRole('button', { name: /^Change command:/ }))
-      await act(page.getByRole('menuitemradio', { name: /^identifier\b/u }))
+      await commandControl(page, 'index-view', act)
+      await expect(choice(page, 'Reader')).toHaveValue('modern')
+      await submit()
+      await expect(last(page)).toContainText('Current modern candidate')
+      await expect(last(page)).toContainText('café')
+      await commandControl(page, 'index-view', act)
+      await choice(page, 'Reader').selectOption('legacy')
+      await submit()
+      await expect(last(page)).toContainText('Frozen legacy postings')
+      await expect(last(page)).toContainText('Native identifier ineligible')
+
+      await commandControl(page, 'identifier', act)
       const label = field(page, 'Original label')
       await label.fill('Ᲊora')
       await label.dispatchEvent('compositionstart')
@@ -274,23 +283,48 @@ for (const [width, height] of [
       await submit()
       await expect(last(page)).toContainText('XID_Start true')
 
-      await commandControl(page, 'mirror', act)
-      await choice(page, 'Label storage').selectOption('opaque')
-      await field(page, 'Legacy handle policy').fill('suffix')
+      await expect(last(page)).toContainText('Default full fold')
+      await commandControl(page, 'index-put', act)
+      const record = field(page, 'Record ID')
+      const key = field(page, 'Posting key')
+      await expect(record).toHaveValue('')
+      await expect(key).toHaveValue('')
+      await record.fill('AR-4101')
+      await key.fill('ᲊora')
       await submit()
-      await expect(last(page)).toContainText('Handle collision')
-      await expect(
-        last(page).getByRole('listitem').filter({ hasText: 'AR-4101' }).first(),
-      ).toContainText('Handle XID 15.1 ✓')
+      await expect(last(page)).toContainText('Now empty')
+      const merged = last(page).getByRole('listitem').filter({ hasText: 'Current posting' })
+      await expect(merged).toContainText('AR-4101')
+      await expect(merged).toContainText('AR-4102')
+      await page.reload()
+      await commandControl(page, 'index-verify', act, true)
+      await expect(last(page)).toContainText(
+        'The modern candidate has unexpected or missing postings.',
+      )
       await expect(last(page)).toContainText('AR-EU-1842')
-      await expect(field(page, 'Legacy handle policy')).toHaveValue('suffix')
-      await field(page, 'Legacy handle policy').fill('prefix:case_')
+      await expect(
+        last(page).getByRole('listitem').filter({ hasText: 'Unexpected association' }),
+      ).toContainText('U+00E9')
+      await expect(
+        last(page).getByRole('listitem').filter({ hasText: 'Missing association' }),
+      ).toContainText('U+0301')
+      await expect(last(page)).not.toContainText('Unexpected associationAR-4101')
+      if (width < 600) await page.setViewportSize({ width, height: 435 })
+      await commandControl(page, 'index-put', act)
+      await record.fill('AR-EU-1842')
+      await key.fill('cafe\u0301')
+      await expect(run(page)).toBeInViewport({ ratio: 1 })
+      await snap('03-bridge-key')
       await submit()
-      await expect(last(page)).toContainText('5 verified and queryable records')
+      await expect(last(page)).toContainText('cafe\u0301')
+      if (width < 600) await page.setViewportSize({ width, height })
+      await commandControl(page, 'index-verify', act, true)
+      await expect(last(page)).toContainText(
+        '5 preserved references · 5 legacy postings · 4 modern postings',
+      )
       await expect(
         last(page).getByRole('heading', { name: 'Archive references verified' }),
       ).toBeInViewport()
-      await expect(last(page)).toContainText('18.0.0 search collision')
       const reportLink = link(page, '/reports/reconciliation.txt')
       if (width < 600)
         expect(
@@ -314,6 +348,10 @@ for (const [width, height] of [
       await prompt.fill('cat ' + path)
       await prompt.press('Enter')
       const report = last(page).getByRole('list', { name: 'Report' })
+      await expect(report).toContainText('15.1.0 retained')
+      await expect(report.getByRole('listitem').filter({ hasText: 'ar_4101' })).toContainText(
+        'owner-4101',
+      )
       const evidenceText = await report.innerText()
       for (let index = 0; index < 81; index++) {
         await prompt.fill('whoami')

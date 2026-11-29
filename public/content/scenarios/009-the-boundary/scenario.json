@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "The Boundary",
-  "introduction": "The archive batch has five verified records, including both receipts from 8C2F. The legacy reader rejected two of its labels.",
+  "introduction": "The archive batch has five verified records, including both receipts from 8C2F. An interrupted import left the modern search index in staging.",
   "roles": ["bridge-reviewer"],
   "flags": ["mirror_verified"],
   "local": {
@@ -13,7 +13,8 @@
     "dataset": "recovery/8c2f.json",
     "source": "scenarios/003-the-index/files/8c2f-originals.json",
     "archive": "recovery/archive-8c2f.json",
-    "prior": "008-the-fragments"
+    "prior": "008-the-fragments",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -27,10 +28,10 @@
       "status": [
         {
           "label": "Archive references",
-          "value": "Reader checks pending",
+          "value": "Staged postings await verification",
           "after": {
             "flag": "mirror_verified",
-            "value": "Both readers resolve all five records"
+            "value": "Both indexes and issued references verified"
           }
         }
       ],
@@ -64,26 +65,60 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/readme.txt"
+          "content": "files/readme.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "batch"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "legacy-import"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "exchange"
+            }
+          ]
         },
         {
           "id": "batch",
           "path": "/audit/batch.txt",
           "type": "file",
           "content": "files/batch.txt",
-          "inspectNotation": true
+          "inspectNotation": true,
+          "format": "evidence"
         },
         {
           "id": "legacy-import",
           "path": "/logs/legacy-import.log",
           "type": "file",
-          "content": "files/legacy-import.txt"
+          "content": "files/legacy-import.txt",
+          "format": "log"
         },
         {
           "id": "exchange",
           "path": "/tools/exchange.txt",
           "type": "file",
-          "content": "files/exchange.txt"
+          "content": "files/exchange.txt",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "index-view"
+            },
+            {
+              "type": "operationLink",
+              "command": "identifier"
+            },
+            {
+              "type": "operationLink",
+              "command": "index-put"
+            },
+            {
+              "type": "operationLink",
+              "command": "index-verify"
+            }
+          ]
         },
         {
           "id": "01-native-keys",
@@ -109,9 +144,11 @@
           "type": "file",
           "content": "files/final-report.txt",
           "access": {
+            "roles": ["bridge-reviewer"],
+            "priorHandoff": "ingestion",
             "flag": "mirror_verified"
           },
-          "denied": "Reconciliation report unavailable until both readers verify the full batch."
+          "denied": "Reconciliation report unavailable until the staged postings and original bindings pass verification."
         }
       ],
       "recovery": [
@@ -137,30 +174,76 @@
           "success": [],
           "failure": "The current attempt did not pass verification.",
           "quick": true,
+          "rejected": [],
+          "access": {
+            "roles": ["bridge-reviewer"]
+          }
+        },
+        {
+          "command": "index-view",
+          "actionLabel": "View archive index",
+          "submitLabel": "Show index",
+          "label": "View archive index",
+          "access": {
+            "roles": ["bridge-reviewer"]
+          },
+          "fields": [
+            {
+              "input": "reader",
+              "label": "Reader",
+              "initial": "modern"
+            }
+          ],
+          "success": [],
+          "failure": "The archive check could not be completed.",
+          "quick": true,
           "rejected": []
         },
         {
-          "command": "mirror",
-          "actionLabel": "Reconcile archive",
-          "submitLabel": "Run mirror",
-          "label": "Reconcile archive",
+          "command": "index-put",
+          "actionLabel": "Replace one posting",
+          "submitLabel": "Replace posting",
+          "label": "Replace one posting",
+          "access": {
+            "roles": ["bridge-reviewer"],
+            "priorHandoff": "ingestion"
+          },
           "fields": [
             {
-              "input": "storage",
-              "label": "Label storage",
-              "initial": "identifier"
+              "input": "record-id",
+              "label": "Record ID",
+              "initial": ""
             },
             {
-              "input": "handles",
-              "label": "Legacy handle policy",
-              "initial": "labels"
-            },
-            {
-              "input": "version",
-              "label": "Search version",
-              "initial": "18.0"
+              "input": "key",
+              "label": "Posting key",
+              "initial": "",
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
             }
           ],
+          "success": [],
+          "failure": "The archive check could not be completed.",
+          "quick": true,
+          "rejected": [
+            {
+              "check": "ingestion-required",
+              "stage": "ingestion-required",
+              "message": "The verified ingestion report and its original gateway evidence are required."
+            }
+          ],
+          "invalidates": ["mirror_verified"]
+        },
+        {
+          "command": "index-verify",
+          "actionLabel": "Verify archive indexes",
+          "submitLabel": "Verify indexes",
+          "label": "Verify archive indexes",
+          "access": {
+            "roles": ["bridge-reviewer"],
+            "priorHandoff": "ingestion"
+          },
+          "fields": [],
           "success": [
             {
               "type": "flag",
@@ -168,7 +251,7 @@
               "milestone": {
                 "id": "mirror-verified",
                 "title": "Archive references verified",
-                "text": "Both readers can resolve the same five records while retaining their original labels."
+                "text": "The staged search postings and the frozen references match the five verified source records."
               }
             },
             {
@@ -176,43 +259,33 @@
               "resource": "final-report"
             }
           ],
-          "failure": "The current attempt did not pass verification.",
+          "failure": "The archive check could not be completed.",
           "quick": true,
           "rejected": [
             {
               "check": "ingestion-required",
               "stage": "ingestion-required",
-              "message": "Verified ingestion and its original gateway evidence are required."
+              "message": "The verified ingestion report and its original gateway evidence are required."
             },
             {
               "check": "original-bytes",
               "stage": "original-bytes",
-              "message": "At least one label changed bytes in the proposed exchange."
-            },
-            {
-              "check": "opaque-labels",
-              "stage": "opaque-labels",
-              "message": "The exchange requires an original label field independent of lookup and authorization."
+              "message": "The archive requires every original label and source binding."
             },
             {
               "check": "legacy-queryable",
               "stage": "legacy-queryable",
-              "message": "At least one reference is outside the legacy handle contract."
-            },
-            {
-              "check": "unique-handles",
-              "stage": "unique-handles",
-              "message": "At least two records share a handle in the legacy index."
-            },
-            {
-              "check": "stable-handles",
-              "stage": "stable-handles",
-              "message": "Keep the reference already issued to each record."
+              "message": "The frozen legacy postings and issued references must still resolve their original owners."
             },
             {
               "check": "stable-index",
               "stage": "stable-index",
-              "message": "The completed batch already has a recorded search index profile."
+              "message": "The modern candidate has unexpected or missing postings."
+            },
+            {
+              "check": "recorded-proof",
+              "stage": "recorded-proof",
+              "message": "The recorded reconciliation differs from this verified ingestion."
             }
           ]
         }
@@ -225,12 +298,12 @@
         {
           "host": "bridge-14",
           "status": "Archive references",
-          "label": "Check the records on both readers"
+          "label": "Verify both indexes and the issued references"
         }
       ],
       "finish": "Read the reconciliation report"
     },
-    "text": "Check all five records on both readers and open the reconciliation report.",
+    "text": "Repair the staged modern postings, verify both indexes and read the reconciliation report.",
     "read": "final-report",
     "handoff": "mirror",
     "message": "Archive reconciliation filed. Work item closed.",
@@ -249,5 +322,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": ["bridge-shift"]
-  }
+  },
+  "logicRevision": 2
 }

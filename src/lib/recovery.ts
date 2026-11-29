@@ -25,6 +25,9 @@ export const recoveryArity = {
   quarantine: 2,
   ingest: 0,
   identifier: 2,
+  'index-view': 1,
+  'index-put': 2,
+  'index-verify': 0,
   mirror: 3,
 } as const
 
@@ -153,13 +156,12 @@ export type RecoveryExercise =
   | QueueExercise
   | AuditLayoutExercise
   | DeliveryExercise
+  | {
+      version: 1
+      kind: 'index-migration'
+      records: { id: string; handle: string; legacyKey: string; modernDraft: string }[]
+    }
   | { version: 1; kind: 'frame-recovery'; captureDigest: string }
-  | ExerciseFixture<
-      Exclude<
-        (typeof recoveryExerciseKinds)[number],
-        'broker-claims' | 'frame-recovery' | 'queue-resume' | 'audit-layout' | 'delivery-ledger'
-      >
-    >
 
 export interface CanonicalRecoveryDataset {
   kind?: never
@@ -176,7 +178,18 @@ export interface CanonicalRecoveryDataset {
     verified: boolean
     diagnostic: boolean
   }[]
-  archive?: { sources: OutboxReceipt[]; endpoints: { id: string; owner: string; host: string }[] }
+  archive?: {
+    sources: OutboxReceipt[]
+    endpoints: { id: string; owner: string; host: string }[]
+    independent: {
+      id: string
+      registration: string
+      owner: string
+      label: string
+      digest: string
+      verified: boolean
+    }[]
+  }
   exercise?: RecoveryExercise
 }
 
@@ -226,6 +239,7 @@ export type RecoveryContext = Readonly<
     queueResume?: QueueResumeProof
     auditLayout?: { recipe: PrintRecipe; dryRun?: string | null }
     deliveryLedger?: { releaseDigest: string; attempts: DeliveryAttempt[] }
+    indexMigration?: { ingestionDigest: string; keys: Record<string, string> }
     brokerClaims?: BrokerClaim[]
     frameRecovery?: {
       incident: string
@@ -344,6 +358,7 @@ export interface RecoveryRequest {
     | 'review-queue'
     | 'review-layout'
     | 'review-deliveries'
+    | 'review-index'
     | 'bind'
     | 'probe'
     | 'deframe'
@@ -352,7 +367,7 @@ export interface RecoveryRequest {
   prior?: Handoff
   noticeScope?: NoticeScope
   committed?: Handoff
-  staged?: Extract<Handoff, { kind: 'ingestion' | 'appeals' | 'dispatch' }>
+  staged?: Extract<Handoff, { kind: 'ingestion' | 'appeals' | 'dispatch' | 'mirror' }>
   direct?: boolean
 }
 

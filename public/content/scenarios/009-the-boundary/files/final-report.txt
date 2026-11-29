@@ -1,5 +1,5 @@
 ARCHIVE EXCHANGE / RECONCILIATION
 
-Both readers resolved each assigned reference to its verified record ID. Original label bytes, owner bindings and source evidence are retained.
+Both readers resolved each issued reference to its verified record ID. The original label bytes, owner bindings and receiving evidence are retained. Search defaults to 18.0. The frozen 15.1 table remains available to existing consumers.
 
 Approved by Mara.

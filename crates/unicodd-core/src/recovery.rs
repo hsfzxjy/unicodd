@@ -44,6 +44,7 @@ enum Exercise {
     QueueResume(queue::ResumeFixture),
     BrokerClaims(broker::Fixture),
     FrameRecovery(archive::FrameExercise),
+    IndexMigration(archive::IndexExercise),
 }
 
 #[derive(Deserialize)]
@@ -150,6 +151,8 @@ pub struct Context {
     queue_resume: Option<queue::ResumeProof>,
     #[serde(rename = "deliveryLedger", skip_serializing_if = "Option::is_none")]
     delivery_ledger: Option<archive::DeliveryLedger>,
+    #[serde(rename = "indexMigration", skip_serializing_if = "Option::is_none")]
+    index_migration: Option<archive::IndexWork>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<notice::RestoredCopy>,
 }
@@ -259,6 +262,14 @@ pub enum Operation {
     #[serde(rename = "review-frames")]
     ReviewFrames,
     Identifier,
+    #[serde(rename = "index-view")]
+    IndexView,
+    #[serde(rename = "index-put")]
+    IndexPut,
+    #[serde(rename = "index-verify")]
+    IndexVerify,
+    #[serde(rename = "review-index")]
+    ReviewIndex,
     Mirror,
 }
 
@@ -346,6 +357,10 @@ impl Operation {
             | Self::Ingest
             | Self::ReviewFrames
             | Self::Identifier
+            | Self::IndexView
+            | Self::IndexPut
+            | Self::IndexVerify
+            | Self::ReviewIndex
             | Self::Mirror => archive::checks(self).to_vec(),
         }
     }
@@ -592,6 +607,7 @@ fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
         Some(Exercise::QueueResume(fixture)) => fixture.validate(data)?,
         Some(Exercise::BrokerClaims(fixture)) => fixture.validate(data)?,
         Some(Exercise::FrameRecovery(fixture)) => archive::validate_frame_exercise(data, fixture)?,
+        Some(Exercise::IndexMigration(fixture)) => fixture.validate(data)?,
         None => {}
     }
     Ok(())
@@ -904,6 +920,15 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
                 Exercise::FrameRecovery(fixture) => archive::run_frame_exercise(
                     &data,
                     fixture,
+                    command,
+                    &args,
+                    prior,
+                    staged.as_ref(),
+                    committed.as_ref(),
+                    &mut report,
+                )?,
+                Exercise::IndexMigration(fixture) => fixture.run(
+                    &data,
                     command,
                     &args,
                     prior,

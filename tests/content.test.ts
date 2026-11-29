@@ -598,6 +598,31 @@ it('validates the gateway observations, unchanged resource and scoped report', a
   )
 })
 
+it('validates the retained bridge keys, original batch labels, and mutation scopes', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '009-the-boundary')!
+  const exercisePath = entry.scenario.replace('scenario.json', 'exercise.json')
+  const fixture = JSON.parse((await readProduction(exercisePath)).toString())
+  fixture.records[2].legacyKey = 'ᲊora'
+  await expect(override(exercisePath, fixture).scenario(entry)).rejects.toThrow(
+    /Frozen references and interrupted keys/,
+  )
+
+  const batch = entry.scenario.replace('scenario.json', 'files/batch.txt')
+  const normalized = (await readProduction(batch)).toString().replace('Cafe\u0301', 'Café')
+  await expect(
+    override(batch, new TextEncoder().encode(normalized)).scenario(entry),
+  ).rejects.toThrow(/batch differs from the frozen references/)
+
+  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
+  const put = authored.hosts[0].recovery.find(
+    ({ command }: { command: string }) => command === 'index-put',
+  )
+  delete put.access.priorHandoff
+  await expect(override(entry.scenario, authored).scenario(entry)).rejects.toThrow(
+    /bridge reviewer needs verified ingestion/,
+  )
+})
+
 it('requires the original capture seal, its ACK ledger and scoped receiver bindings', async () => {
   const entry = (await production.manifest()).find(({ id }) => id === '008-the-fragments')!
   const exercisePath = entry.scenario.replace('scenario.json', 'exercise.json')

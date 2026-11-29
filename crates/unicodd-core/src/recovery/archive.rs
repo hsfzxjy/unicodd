@@ -16,6 +16,7 @@ mod routes;
 
 pub(super) use deliveries::{DeliveryExercise, DeliveryLedger};
 pub(super) use frames::{FrameExercise, FrameRecovery, HexRow};
+pub(super) use identifiers::{IndexExercise, IndexWork};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -254,6 +255,15 @@ pub(super) fn checks(command: Operation) -> &'static [&'static str] {
             "ack-integrity",
         ],
         Operation::Identifier => &[],
+        Operation::IndexView => &[],
+        Operation::IndexPut => &["ingestion-required"],
+        Operation::IndexVerify | Operation::ReviewIndex => &[
+            "ingestion-required",
+            "original-bytes",
+            "legacy-queryable",
+            "stable-index",
+            "recorded-proof",
+        ],
         Operation::Mirror => &[
             "ingestion-required",
             "original-bytes",
@@ -478,15 +488,7 @@ pub(super) fn run(
         }
         (Operation::Identifier, [version, label]) => identifiers::inspect(version, label, report)?,
         (Operation::Mirror, [storage, handles, version]) => {
-            let evidence = match prior {
-                Some(Evidence::Ingestion { evidence })
-                    if archive.valid_dispatch(data, &evidence.dispatch)
-                        && frames::valid_ingestion(&evidence.dispatch, &evidence.frames) =>
-                {
-                    Some(evidence)
-                }
-                _ => None,
-            };
+            let evidence = accepted_ingestion(archive, data, prior);
             report.check("ingestion-required", evidence.is_some());
             if let Some(evidence) = evidence {
                 let existing = match committed {
@@ -525,6 +527,22 @@ pub(super) fn run(
         }
     }
     Ok(())
+}
+
+fn accepted_ingestion<'a>(
+    archive: &Archive,
+    data: &Dataset,
+    prior: Option<&'a Evidence>,
+) -> Option<&'a Ingestion> {
+    match prior {
+        Some(Evidence::Ingestion { evidence })
+            if archive.valid_dispatch(data, &evidence.dispatch)
+                && frames::valid_ingestion(&evidence.dispatch, &evidence.frames) =>
+        {
+            Some(evidence)
+        }
+        _ => None,
+    }
 }
 
 fn accepted_dispatch<'a>(

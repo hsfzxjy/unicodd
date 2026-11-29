@@ -32,6 +32,7 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
   dispatch: { profile: hostProfiles },
   identifier: { version: unicodeVersions },
   'index-view': { reader: ['legacy', 'modern'] },
+  search: { scope: ['approved', 'title', 'body', 'all'] },
   mirror: {
     'label-storage': ['opaque', 'nfc', 'ascii', 'identifier', 'authorization'],
     'search-version': unicodeVersions,

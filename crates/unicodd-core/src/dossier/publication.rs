@@ -331,7 +331,7 @@ fn original(
     else {
         return Ok(None);
     };
-    let selected = search::verify(dataset, &prior.selection, snapshot)?;
+    let selected = search::verify(dataset, &prior.selection, snapshot, prior.version)?;
     Ok(selected
         .ok()
         .map(|(receipt, _)| receipt)

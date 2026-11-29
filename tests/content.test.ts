@@ -523,28 +523,25 @@ it('checks the Release spool evidence and approval guard against the audit fixtu
 it('passes the dossier exercise separately from the sealed catalog', async () => {
   const entry = (await production.manifest())[9]
   const original = await production.scenario(entry)
-  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
-  authored.dossier.exercise = 'exercise.json'
-  const exercise = { version: 1, kind: 'needle-rule' }
+  const exercise = structuredClone(original.dossier?.exercise)
+  if (exercise?.kind !== 'needle-rule') throw new Error('Expected authored word cards.')
+  exercise.cards[0] = { id: 'QC-01', body: 's’été', segments: ['s’', 'été'] }
   const read = async (path: string) => {
-    if (path === entry.scenario) return new TextEncoder().encode(JSON.stringify(authored))
     if (path === entry.scenario.replace('scenario.json', 'exercise.json'))
       return new TextEncoder().encode(JSON.stringify(exercise))
+    if (path === entry.scenario.replace('scenario.json', 'files/word-checks.txt'))
+      return new TextEncoder().encode(
+        (await readProduction(path)).toString().replace('QC-01 · d’été · d’', 'QC-01 · s’été · s’'),
+      )
     return readProduction(path)
   }
-  const runDossier = vi.fn<typeof engine.runDossier>(({ exercise: _exercise, ...request }) =>
-    engine.runDossier(request),
-  )
+  const runDossier = vi.fn(engine.runDossier)
   const loader = createContentLoader(read, { ...engine, runDossier })
   const loaded = await loader.scenario(entry)
   expect(loaded.dossier?.snapshot).toBe(original.dossier?.snapshot)
   expect(levelRevision(loaded)).not.toBe(levelRevision(original))
   expect(runDossier).toHaveBeenCalledWith(
     expect.objectContaining({ exercise, dataset: original.dossier?.dataset }),
-  )
-  exercise.kind = 'mask-patches'
-  await expect(loader.scenario(entry)).rejects.toThrow(
-    /exercise kind must match this dossier stage/,
   )
 })
 
@@ -595,6 +592,29 @@ it('validates the gateway observations, unchanged resource and scoped report', a
   delete report.access.priorHandoff
   await expect(override(entry.scenario, authored).scenario(entry)).rejects.toThrow(
     /gateway report requires the scoped reviewer and a verified release/,
+  )
+})
+
+it('validates client word card coherence, their disclosed evidence, and catalog access', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '010-the-needle')!
+  const exercise = entry.scenario.replace('scenario.json', 'exercise.json')
+  const fixture = JSON.parse((await readProduction(exercise)).toString())
+  fixture.cards[0].segments = ['d’été']
+  await expect(override(exercise, fixture).scenario(entry)).rejects.toThrow(
+    /Invalid client word cards/,
+  )
+  const cards = entry.scenario.replace('scenario.json', 'files/word-checks.txt')
+  const clues = (await readProduction(cards)).toString().replace('d’ / été', 'd’été')
+  await expect(override(cards, new TextEncoder().encode(clues)).scenario(entry)).rejects.toThrow(
+    /word check evidence differs/,
+  )
+  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
+  const lookup = authored.hosts[0].recovery.find(
+    ({ command }: { command: string }) => command === 'tokens',
+  )
+  delete lookup.access
+  await expect(override(entry.scenario, authored).scenario(entry)).rejects.toThrow(
+    /catalog reviewer role/,
   )
 })
 

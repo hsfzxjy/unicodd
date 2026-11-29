@@ -336,6 +336,7 @@ for (const [width, height] of [
 }
 
 test('completes and replays the recovery and archive arcs across reloads', async ({ page }) => {
+  test.setTimeout(60_000)
   await openCampaign(page)
   await run(page, 'campaign')
   await expect(link(page, 'The Relay')).toBeVisible()
@@ -519,6 +520,23 @@ test('completes and replays the recovery and archive arcs across reloads', async
   )
   await page.reload()
   await expect(page.getByRole('button', { name: 'Goal: Complete', exact: true })).toBeVisible()
+  await run(page, 'local scenario 010-the-needle')
+  await run(page, 'tokens QC-10 body uax+02bc.vowel/nfc/fold')
+  await expect(transcript(page)).toContainText('Expected client segments')
+  await run(page, 'search été uax+0027,2019.vowel/nfc/fold approved')
+  await run(page, 'select')
+  await page.reload()
+  await run(page, 'cat /reports/selection.txt')
+  await expect(link(page, 'The Mask')).toBeVisible()
+  await session(page).click()
+  await page.getByRole('button', { name: 'Restart session' }).click()
+  await run(page, 'cat /reports/selection.txt')
+  await expect(transcript(page)).toContainText('Verified rule')
+  await run(page, 'local scenario 011-the-mask')
+  await run(page, 'source selected body')
+  await expect(transcript(page)).toContainText(
+    '0fb5ac99dff724327fb35fa83e100cdb8ea8c2f30973d1d2575ed30786b69dd4',
+  )
   await run(page, 'local scenario 001-the-relay')
   await expect(session(page)).toHaveAccessibleName(/maintenance/)
   await page.getByRole('button', { name: /^Session:/ }).click()

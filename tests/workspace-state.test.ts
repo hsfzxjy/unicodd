@@ -152,7 +152,12 @@ it('restores a current dossier draft and rechecks its proof before opening the r
   }
   const snapshot = await engine.validateDossier(dataset)
   if (!snapshot.ok) throw new Error(snapshot.error.message)
-  scenario.dossier = { ...scenario.dossier!, dataset, snapshot: snapshot.value }
+  scenario.dossier = {
+    ...scenario.dossier!,
+    dataset,
+    snapshot: snapshot.value,
+    exercise: undefined,
+  }
   const campaign = createCampaign([scenario], undefined, scenario.id)
   const evaluator: Engine = {
     ...engine,

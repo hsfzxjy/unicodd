@@ -1,4 +1,4 @@
 09:00 legacy ASCII edges removed from the default path
 09:16 NFC/full-fold keys deployed on both sides
-09:22 default word boundaries deployed; French annotation still pending
-09:31 comparison run returned two report IDs; no archive writes
+09:22 generic Unicode word boundaries deployed; l’été and d'été remain whole segments
+09:31 default/nfc/fold returned FR-201 and FR-202 in approved fields; no archive writes

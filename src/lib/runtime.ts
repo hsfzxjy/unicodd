@@ -191,6 +191,8 @@ export function createRuntime(
   const hostKey = (host: Host, destination = scenario.id) => destination + '/' + host.id
   const resourceKey = (host: Host, resource: Resource) => hostKey(host) + '/' + resource.id
   const dossierStage = scenario.objective.dossier
+  const needleExercise =
+    scenario.dossier?.exercise?.kind === 'needle-rule' ? scenario.dossier.exercise : undefined
   const objectiveResource = scenario.hosts
     .flatMap(({ resources }) => resources)
     .find(({ id }) => id === scenario.objective.read)
@@ -353,7 +355,12 @@ export function createRuntime(
                         )
                           ? draft.candidate
                           : undefined,
-                        receipt: validDossierReceipt(draft.receipt, draft.snapshot, dossierStage)
+                        receipt: validDossierReceipt(
+                          draft.receipt,
+                          draft.snapshot,
+                          dossierStage,
+                          needleExercise ? 2 : undefined,
+                        )
                           ? draft.receipt
                           : undefined,
                       },
@@ -617,21 +624,52 @@ export function createRuntime(
       return
     }
     const draft = host ? before.dossier?.[host] : undefined
-    const receipt = draft?.receipt
-    if (!host || !dossierReportFlag || !receipt || before.flags.includes(dossierReportFlag)) return
+    if (
+      !host ||
+      !dossierReportFlag ||
+      !draft ||
+      (!needleExercise && before.flags.includes(dossierReportFlag))
+    )
+      return
+    let { candidate, receipt } = draft
+    if (needleExercise && candidate) {
+      const checked = await engine.runDossier({
+        version: 1,
+        dataset: scenario.dossier!.dataset,
+        exercise: needleExercise,
+        command: 'search',
+        args: candidate,
+      })
+      if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
+      candidate =
+        checked.ok && checked.value.solved ? (checked.value.candidate ?? undefined) : undefined
+      if (!candidate) receipt = undefined
+    }
+    if (!receipt) {
+      if (candidate !== draft.candidate || draft.receipt)
+        state = {
+          ...before,
+          dossier: { ...before.dossier, [host]: { ...draft, candidate, receipt } },
+        }
+      return
+    }
     const checked =
-      draft.candidate &&
+      candidate &&
       (await engine.runDossier({
         ...dossierReview(scenario, receipt, campaign.priorDossier(scenario.id)),
-        candidate: draft.candidate,
+        candidate,
       }))
     if (state !== before || (checked && !checked.ok && isTransient(checked.error.code))) return
     if (checked?.ok && checked.value.solved && sameReceipt(checked.value.handoff, receipt)) {
-      state = { ...before, flags: [...before.flags, dossierReportFlag] }
+      state = {
+        ...before,
+        flags: [...new Set([...before.flags, dossierReportFlag])],
+        dossier: { ...before.dossier, [host]: { ...draft, candidate, receipt } },
+      }
     } else {
       state = {
         ...before,
-        dossier: { ...before.dossier, [host]: { ...draft, receipt: undefined } },
+        dossier: { ...before.dossier, [host]: { ...draft, candidate, receipt: undefined } },
       }
     }
   }

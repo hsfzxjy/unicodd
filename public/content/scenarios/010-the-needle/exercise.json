@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "kind": "needle-rule",
+  "cards": [
+    { "id": "QC-01", "body": "d’été", "segments": ["d’", "été"] },
+    { "id": "QC-02", "body": "d'été", "segments": ["d'", "été"] },
+    { "id": "QC-03", "body": "l’Œuvre", "segments": ["l’", "Œuvre"] },
+    { "id": "QC-04", "body": "qu'Yves", "segments": ["qu'", "Yves"] },
+    { "id": "QC-05", "body": "d'Ægir", "segments": ["d'", "Ægir"] },
+    { "id": "QC-06", "body": "d'A\u030Age", "segments": ["d'", "A\u030Age"] },
+    { "id": "QC-07", "body": "aujourd’hui", "segments": ["aujourd’hui"] },
+    { "id": "QC-08", "body": "can't", "segments": ["can't"] },
+    { "id": "QC-09", "body": "prud’homme", "segments": ["prud’homme"] },
+    { "id": "QC-10", "body": "dʼété", "segments": ["dʼété"] },
+    { "id": "QC-11", "body": "d’бanc", "segments": ["d’бanc"] }
+  ]
+}

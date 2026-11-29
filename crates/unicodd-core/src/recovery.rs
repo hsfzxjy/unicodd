@@ -399,7 +399,7 @@ pub struct Report {
 
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum Transition {
+pub(crate) enum Transition {
     Unchanged,
     ReplaceWorkspace,
     ReplaceAndInvalidate,

@@ -5,6 +5,7 @@ pub mod recovery;
 mod schema;
 mod security;
 mod unicode;
+mod unicode_identifiers;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;

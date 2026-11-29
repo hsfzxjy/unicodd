@@ -331,7 +331,12 @@ export function createCampaign(
       return { destinations, newMail }
     if (
       scenario?.objective.dossier &&
-      (!validDossierReceipt(receipt, scenario.dossier!.snapshot, scenario.objective.dossier) ||
+      (!validDossierReceipt(
+        receipt,
+        scenario.dossier!.snapshot,
+        scenario.objective.dossier,
+        scenario.dossier?.exercise?.kind === 'needle-rule' ? 2 : priorDossier(id)?.version,
+      ) ||
         (scenario.dossier?.prior && !priorDossier(id)))
     )
       return { destinations, newMail }

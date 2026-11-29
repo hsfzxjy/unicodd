@@ -7,14 +7,18 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::{
     digest, digest_json, identifier,
     spans::{coordinates, transform, Case, Coordinates, Normalization},
-    Dataset, Receipt, Report, Source, VERSION,
+    Dataset, Receipt, Report, Source, SELECTION_VERSION, VERSION,
 };
-use crate::{skeleton, EngineError};
+use crate::{recovery::Transition, skeleton, EngineError};
+
+mod rule;
+pub(super) use rule::RuleExercise;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Boundary {
     Default,
     French,
+    Amended(rule::Amendment),
     Substring,
     Ascii,
 }
@@ -108,15 +112,17 @@ fn segments(text: &str, boundary: Boundary) -> Vec<Range<usize>> {
     let mut ranges = vec![];
     for (offset, segment) in text.split_word_bound_indices() {
         let mut start = offset;
-        if boundary == Boundary::French {
+        if matches!(boundary, Boundary::French | Boundary::Amended(_)) {
             let mut chars = segment.char_indices().peekable();
             while let Some((_, c)) = chars.next() {
-                if matches!(c, '\'' | '’') {
-                    if let Some(&(next, _)) = chars.peek().filter(|(_, c)| vowel(*c)) {
-                        let next = offset + next;
-                        ranges.push(start..next);
-                        start = next;
-                    }
+                if let Some(&(next, _)) = chars.peek().filter(|(_, next)| match boundary {
+                    Boundary::French => matches!(c, '\'' | '’') && vowel(*next),
+                    Boundary::Amended(amendment) => amendment.cuts(c, *next),
+                    _ => false,
+                }) {
+                    let next = offset + next;
+                    ranges.push(start..next);
+                    start = next;
                 }
             }
         }
@@ -138,7 +144,7 @@ fn ascii_boundary(text: &str, offset: usize) -> bool {
 fn find(text: &str, key: &str, profile: Profile) -> Result<Vec<Range<usize>>, EngineError> {
     let mut hits = Vec::new();
     match profile.boundary {
-        Boundary::Default | Boundary::French => {
+        Boundary::Default | Boundary::French | Boundary::Amended(_) => {
             for span in segments(text, profile.boundary) {
                 let token = &text[span.clone()];
                 if token.unicode_words().next().is_some() && profile.index.key(token)? == key {
@@ -287,48 +293,65 @@ fn rows(dataset: &Dataset, report: &mut Report, hits: &[Hit]) {
     }
 }
 
-fn candidate(dataset: &Dataset, args: &[String]) -> Option<Profile> {
+fn candidate(dataset: &Dataset, args: &[String], explicit: bool) -> Option<(Profile, String)> {
     let [query, mode, scope] = args else {
         return None;
     };
     if query.is_empty()
         || query.len() > 128
         || !(matches!(scope.as_str(), "all" | "approved")
-            || identifier(scope)
-                && dataset
-                    .records
-                    .iter()
-                    .any(|record| record.fields.contains_key(scope)))
+            || if explicit {
+                matches!(scope.as_str(), "title" | "body")
+            } else {
+                identifier(scope)
+                    && dataset
+                        .records
+                        .iter()
+                        .any(|record| record.fields.contains_key(scope))
+            })
     {
         return None;
     }
-    profile(mode)
+    if explicit {
+        rule::recipe(mode)
+    } else {
+        profile(mode).map(|profile| (profile, mode.clone()))
+    }
 }
 
 pub(super) fn stage(
     dataset: &Dataset,
     report: &mut Report,
-    args: Vec<String>,
+    mut args: Vec<String>,
+    explicit: bool,
 ) -> Result<(), EngineError> {
-    report.candidate = None;
-    let Some(profile) = candidate(dataset, &args) else {
+    if !explicit {
+        report.candidate = None;
+    }
+    let Some((profile, canonical)) = candidate(dataset, &args, explicit) else {
         report.reject(
             "profile",
-            "Enter a query, a search profile and a field scope from the catalog reference.",
+            if explicit { "Enter a term, a boundary and comparison rule, and a field scope from the catalog reference." } else { "Enter a query, a search profile and a field scope from the catalog reference." },
         );
         return Ok(());
     };
+    args[1] = canonical;
     report.check("profile", true);
     let hits = search(dataset, &args[0], profile, &args[2])?;
-    report.row(
-        "Query key",
-        [
-            profile.query.key(&args[0])?,
-            args[1].clone(),
-            args[2].clone(),
-        ],
-    );
+    let key = profile.query.key(&args[0])?;
+    if explicit {
+        report.row("Query key", [key, args[2].clone()]);
+    } else {
+        report.row("Query key", [key, args[1].clone(), args[2].clone()]);
+    }
     rows(dataset, report, &hits);
+    if explicit {
+        report.transition = Some(if report.candidate.as_ref() == Some(&args) {
+            Transition::ReplaceWorkspace
+        } else {
+            Transition::ReplaceAndInvalidate
+        });
+    }
     report.candidate = Some(args);
     Ok(())
 }
@@ -337,9 +360,20 @@ pub(super) fn tokens(
     dataset: &Dataset,
     report: &mut Report,
     args: &[String],
+    exercise: Option<&RuleExercise>,
 ) -> Result<(), EngineError> {
-    let (Some(text), Some(profile)) = (field(dataset, &args[0], &args[1]), profile(&args[2]))
-    else {
+    let card = exercise
+        .filter(|_| args[1] == "body")
+        .and_then(|exercise| exercise.card(&args[0]));
+    let text = card
+        .map(|card| card.body.as_str())
+        .or_else(|| field(dataset, &args[0], &args[1]));
+    let profile = if exercise.is_some() {
+        rule::recipe(&args[2]).map(|(profile, _)| profile)
+    } else {
+        profile(&args[2])
+    };
+    let (Some(text), Some(profile)) = (text, profile) else {
         report.reject(
             "profile",
             "Use a catalog record, its field and a supported search profile.",
@@ -347,6 +381,10 @@ pub(super) fn tokens(
         return Ok(());
     };
     report.check("profile", true);
+    if let Some(card) = card {
+        report.row("Client card", [card.id.clone(), text.into()]);
+        report.row("Expected client segments", card.segments.iter().cloned());
+    }
     if let (Boundary::Ascii | Boundary::Substring, Comparison::Scalar(form, case)) =
         (profile.boundary, profile.index)
     {
@@ -411,6 +449,7 @@ pub(super) fn select(
     dataset: &Dataset,
     report: &mut Report,
     snapshot: String,
+    exercise: Option<&RuleExercise>,
 ) -> Result<(), EngineError> {
     let Some(args) = report.candidate.clone() else {
         report.reject(
@@ -419,9 +458,28 @@ pub(super) fn select(
         );
         return Ok(());
     };
-    match verify(dataset, &args, &snapshot)? {
+    if let Some(exercise) = exercise {
+        if let Some((profile, _)) = candidate(dataset, &args, true) {
+            if let Some(detail) = exercise.first_disagreement(profile.boundary) {
+                report.reject("rule-contract", detail);
+                return Ok(());
+            }
+        }
+    }
+    let version = if exercise.is_some() {
+        SELECTION_VERSION
+    } else {
+        VERSION
+    };
+    match verify(dataset, &args, &snapshot, version)? {
         Ok((receipt, hits)) => {
             report.check("candidate", true);
+            if exercise.is_some() {
+                report.check("rule-contract", true);
+                report.row("Catalog snapshot", [receipt.snapshot.clone()]);
+                report.row("Verified rule", receipt.selection.iter().cloned());
+                report.transition = Some(Transition::ReplaceWorkspace);
+            }
             report.check("record-set", true);
             report.check("source-spans", true);
             rows(dataset, report, &hits);
@@ -437,8 +495,12 @@ pub(super) fn verify(
     dataset: &Dataset,
     args: &[String],
     snapshot: &str,
+    version: u32,
 ) -> Result<Result<(Receipt, Vec<Hit>), (&'static str, String)>, EngineError> {
-    let Some(profile) = candidate(dataset, args) else {
+    let explicit = version == SELECTION_VERSION;
+    let Some((profile, canonical)) = candidate(dataset, args, explicit)
+        .filter(|_| matches!(version, VERSION | SELECTION_VERSION))
+    else {
         return Ok(Err((
             "candidate",
             "The stored search profile is invalid. Run the search again.".into(),
@@ -476,15 +538,34 @@ pub(super) fn verify(
         return Ok(Err((
             "source-spans",
             format!(
-                "Occurrence disagreement in {} · {}. Compare its original field boundaries.",
-                difference.record, difference.field
+                "Occurrence disagreement in {} · {} at original UTF-8 [{},{}), UTF-16 [{},{}).",
+                difference.record,
+                difference.field,
+                difference.span.utf8[0],
+                difference.span.utf8[1],
+                difference.span.utf16[0],
+                difference.span.utf16[1]
             ),
         )));
     }
+    if explicit {
+        let approved = profile.boundary == Boundary::Amended(rule::APPROVED)
+            && matches!(
+                profile.index,
+                Comparison::Scalar(Normalization::Nfc | Normalization::Nfd, Case::Fold)
+            )
+            && args[2] == "approved"
+            && CANONICAL.key(&args[0])? == CANONICAL.key(&dataset.query)?;
+        if !approved {
+            return Ok(Err(("rule-contract", "The client requires the two elision marks before a vowel, canonical comparison with full folding, and approved fields for the signed term.".into())));
+        }
+    }
+    let mut selection = args.to_vec();
+    selection[1] = canonical;
     let receipt = Receipt {
-        version: VERSION,
+        version,
         snapshot: snapshot.into(),
-        selection: args.to_vec(),
+        selection,
         digest: digest_json(&(snapshot, &hits)),
         publication: None,
         bundle: None,

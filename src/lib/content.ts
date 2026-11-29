@@ -8,6 +8,7 @@ import {
   dossierPredecessor,
   dossierStages,
   isDossierCommand,
+  type DossierExercise,
   type DossierStage,
 } from './dossier.ts'
 import {
@@ -49,6 +50,10 @@ const identifier = /^[a-zA-Z0-9_-]{1,64}$/
 const assetPath = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/
 const virtualPath = /^\/(?:[^/\\\u0000-\u001f\u007f]+\/)*[^/\\\u0000-\u001f\u007f]+$/u
 const timedCommands = commandRegistry.map(({ name }) => name).filter((name) => name !== 'clear')
+const datasetCommands = [
+  ...(Object.keys(recoveryArity) as RecoveryCommand[]),
+  ...Object.keys(dossierArity).filter(isDossierCommand),
+]
 
 function invalid(file: string, field: string, message: string): never {
   throw new Error(`${file}${field ? ` · ${field}` : ''} — ${message}`)
@@ -418,11 +423,20 @@ export function createContentLoader(
           prior: get('prior').optional((item) => item.id()),
           exercisePath,
           exercise: exercisePath
-            ? await loadExercise(exercisePath, Object.values(dossierExerciseKinds))
+            ? ((await loadExercise(
+                exercisePath,
+                Object.values(dossierExerciseKinds),
+              )) as DossierExercise)
             : undefined,
         }
       })
       const inboxIds = inbox?.messages.map(({ id }) => id) ?? []
+      const needleExercise =
+        dossier?.exercise?.kind === 'needle-rule' ? dossier.exercise : undefined
+      const catalogRole = (access?: Guard) =>
+        access?.roles?.length === 1 &&
+        access.roles[0] === 'catalog-reviewer' &&
+        !access.priorHandoff
       const milestoneIds: Field[] = []
       const canonical = recovery?.dataset.kind === undefined ? recovery?.dataset : undefined
       const notice = recovery?.dataset.kind === 'notice-replay' ? recovery.dataset : undefined
@@ -531,7 +545,7 @@ export function createContentLoader(
                   'type',
                   'command',
                 )('command')
-                .ref(Object.keys(recoveryArity) as RecoveryCommand[], 'dataset command')
+                .ref(datasetCommands, 'dataset command')
               return { type, command }
             }
             case 'deliverMail':
@@ -559,14 +573,15 @@ export function createContentLoader(
           'quick',
           'invalidates',
         )
-        const command = get('command').ref(
-          [
-            ...(Object.keys(recoveryArity) as RecoveryCommand[]),
-            ...Object.keys(dossierArity).filter(isDossierCommand),
-          ],
-          'dataset command',
-        )
+        const command = get('command').ref(datasetCommands, 'dataset command')
         const access = get('access').optional(guard)
+        if (
+          needleExercise &&
+          (!['search', 'tokens', 'select'].includes(command) ||
+            !catalogRole(access) ||
+            access?.flag)
+        )
+          get('access').fail('The client rule commands require the catalog reviewer role.')
         const indexEdit = command === 'index-put' || command === 'index-verify'
         if (
           (indexExercise || indexEdit || command === 'index-view') &&
@@ -1164,7 +1179,8 @@ export function createContentLoader(
       }
       if (stage) {
         const host = hosts.find(({ resources }) => resources.some(({ id }) => id === read))
-        const gate = host?.resources.find(({ id }) => id === read)?.access?.flag
+        const access = host?.resources.find(({ id }) => id === read)?.access
+        const gate = access?.flag
         const operation = host?.recovery?.find(({ command }) => command === dossierStages[stage])
         const candidate = host?.recovery?.find(
           ({ command }) => command === dossierCandidates[stage],
@@ -1180,6 +1196,23 @@ export function createContentLoader(
           objective('dossier').fail(
             'Expected a read gate opened by the matching dossier operation.',
           )
+        if (needleExercise) {
+          const cards = host?.resources.find(({ path }) => path === '/tools/word-checks.txt')
+          if (!catalogRole(access) || !host?.recovery?.some(({ command }) => command === 'tokens'))
+            objective('dossier').fail(
+              'The selection report requires the scoped catalog reviewer and the card diagnostic.',
+            )
+          const lines = cards?.type === 'file' ? cards.text.split(/\r?\n/u) : []
+          if (
+            !Array.isArray(needleExercise.cards) ||
+            !needleExercise.cards.every(({ id, body, segments }) =>
+              lines.includes(`${id} · ${body} · ${segments.join(' / ')}`),
+            )
+          )
+            objective('dossier').fail(
+              'The word check evidence differs from the validated client cards.',
+            )
+        }
       }
       if (handoff) {
         const host = hosts.find(({ resources }) => resources.some(({ id }) => id === read))

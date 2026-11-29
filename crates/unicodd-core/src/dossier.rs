@@ -11,9 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{EngineError, ErrorCode};
+use crate::{recovery::Transition, EngineError, ErrorCode};
 
 const VERSION: u32 = 1;
+const SELECTION_VERSION: u32 = 2;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -156,10 +157,17 @@ struct Review {
 }
 
 #[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+enum Exercise {
+    NeedleRule(search::RuleExercise),
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     version: u32,
     dataset: Dataset,
+    exercise: Option<Exercise>,
     command: Command,
     args: Vec<String>,
     candidate: Option<Vec<String>>,
@@ -175,6 +183,8 @@ pub struct Report {
     rows: Vec<Row>,
     candidate: Option<Vec<String>>,
     handoff: Option<Receipt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transition: Option<Transition>,
 }
 
 #[derive(Serialize)]
@@ -243,14 +253,32 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
     let Request {
         version,
         dataset,
+        exercise,
         command,
         args,
         candidate,
         prior,
     } = request;
+    let needle = match &exercise {
+        Some(Exercise::NeedleRule(fixture)) => {
+            fixture.validate(&dataset)?;
+            Some(fixture)
+        }
+        None => None,
+    };
+    if needle.is_some() && !matches!(command, Command::Search | Command::Tokens | Command::Select) {
+        return Err(EngineError::new(
+            ErrorCode::InvalidProgram,
+            "This operation is outside the catalog rule exercise.",
+        ));
+    }
     let (arity, checks): (usize, &[_]) = match command {
         Command::Search => (3, &["profile"]),
         Command::Tokens => (3, &["profile"]),
+        Command::Select if needle.is_some() => (
+            0,
+            &["candidate", "rule-contract", "record-set", "source-spans"],
+        ),
         Command::Select => (0, &["candidate", "record-set", "source-spans"]),
         Command::Source => (2, &["selection", "source"]),
         Command::MapSpan => (3, &["selection", "source"]),
@@ -278,11 +306,12 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         rows: vec![],
         candidate,
         handoff: None,
+        transition: needle.map(|_| Transition::Unchanged),
     };
     match command {
-        Command::Search => search::stage(&dataset, &mut report, args),
-        Command::Tokens => search::tokens(&dataset, &mut report, &args),
-        Command::Select => search::select(&dataset, &mut report, snapshot),
+        Command::Search => search::stage(&dataset, &mut report, args, needle.is_some()),
+        Command::Tokens => search::tokens(&dataset, &mut report, &args, needle),
+        Command::Select => search::select(&dataset, &mut report, snapshot, needle),
         Command::JsonCheck => {
             publication::check_json(dataset.publication.as_ref(), &mut report, &args[0]);
             Ok(())

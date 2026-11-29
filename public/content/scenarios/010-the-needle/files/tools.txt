@@ -1,6 +1,16 @@
-Search profile syntax: boundary/form/case. An optional /form/case suffix overrides only the query comparison.
-Boundary: default (Unicode word breaks), fr (French apostrophe breaks), substring, ascii (ASCII word edges).
-Form: raw, nfc, nfd, nfkc, strip (remove non-starters), skeleton (whole segments only). Case: exact or fold.
-Scope: approved, all, or a field name from /archive/fields.txt.
-tokens <record> <field> <profile>
-For word profiles, inspect the original segments and their comparison keys. For substring and ASCII searches, inspect the whole comparison field. ASCII run offsets are in that field. Highlighted source ranges refer to the original. Ranges are zero-based and end-exclusive.
+search <term> <rule> <scope>
+tokens <record> <field> <rule>
+
+A rule has three terms in boundary/form/case order. Segment each original field first. Compare the whole query with each whole word using the same form and case operations. The matched range always points into the original field.
+
+The uax and default boundaries use the deployed Unicode 16.0 word breaks. Use uax+MARKS.TEST to amend those breaks. MARKS lists one or more distinct four-digit hexadecimal values from 0027, 2019 and 02BC, separated by commas. A selected mark cuts immediately after itself when the next original scalar inside the same segment passes TEST.
+
+vowel uses the first scalar of canonical decomposition and accepts a/e/i/o/u/y in either case plus æ, Æ, œ and Œ. letter uses General_Category L* from Unicode 18.0. any accepts any next scalar in the same segment. These tests look at the immediate next scalar.
+
+The raw form preserves spelling. The nfc and nfd forms compare canonical equivalents. The nfkc form also folds compatibility differences such as width, and strip removes non-starters. The exact case option preserves case. The fold option uses the pinned Unicode 15.1 default full fold. The client needs equivalent accent spellings and case variants to match, retaining accent, width and script distinctions.
+
+Try tokens QC-10 body uax+02bc.vowel/nfc/fold. The amendment splits the modifier apostrophe. Compare it with the joined word in /tools/word-checks.txt.
+
+The substring and ascii trials compare the whole transformed field. Substring edges are any scalar boundaries. The ASCII trial requires both ends of the match to fall on ASCII word edges. ASCII runs in tokens use comparison-field byte offsets.
+
+The approved scope covers title and body. Use title or body for a single field, or all to include diagnostics. Each field is searched independently. Source ranges are zero-based and end-exclusive.

@@ -53,7 +53,7 @@ export type Effect =
   | { type: 'message'; text: string }
   | { type: 'deliverMail'; message: string }
   | { type: 'resourceLink'; resource: string }
-  | { type: 'operationLink'; command: RecoveryCommand }
+  | { type: 'operationLink'; command: RecoveryCommand | DossierCommand }
 
 export interface MailMessage {
   id: string

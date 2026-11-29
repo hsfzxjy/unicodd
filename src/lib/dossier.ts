@@ -43,14 +43,16 @@ export const dossierExerciseKinds = {
   bundle: 'parcel-layout',
 } as const satisfies Record<DossierStage, string>
 
-export type DossierExercise = ExerciseFixture<(typeof dossierExerciseKinds)[DossierStage]>
+export type DossierExercise =
+  | { version: 1; kind: 'needle-rule'; cards: { id: string; body: string; segments: string[] }[] }
+  | ExerciseFixture<'mask-patches' | 'parcel-layout'>
 
 export function isDossierCommand(command: string): command is DossierCommand {
   return Object.hasOwn(dossierArity, command)
 }
 
 export interface DossierReceipt {
-  version: 1
+  version: 1 | 2
   snapshot: string
   selection: string[]
   digest: string
@@ -62,9 +64,11 @@ export function validDossierReceipt(
   receipt: DossierReceipt | undefined,
   snapshot: string,
   stage: DossierStage,
+  version?: DossierReceipt['version'],
 ): receipt is DossierReceipt {
   return (
-    receipt?.version === 1 &&
+    (receipt?.version === 1 || receipt?.version === 2) &&
+    (version === undefined || receipt.version === version) &&
     receipt.snapshot === snapshot &&
     validDigest(receipt.digest) &&
     validArguments(receipt.selection, 3) &&

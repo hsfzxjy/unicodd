@@ -240,8 +240,8 @@ const baseCommands = [
   recoveryCommand(
     'search',
     'Search the catalog and stage its original occurrences.',
-    'query',
-    'profile',
+    argument('term', 'payload'),
+    'rule',
     'scope',
   ),
   recoveryCommand(
@@ -249,7 +249,7 @@ const baseCommands = [
     'Inspect boundaries and comparison keys in a source field.',
     'record',
     'field',
-    'profile',
+    'rule',
   ),
   recoveryCommand('select', 'Reconcile the staged catalog search against the review ledger.'),
   recoveryCommand(

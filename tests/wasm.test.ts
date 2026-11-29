@@ -134,13 +134,17 @@ describe('generated WASM bindings', () => {
       guard.runDossier({
         version: 1,
         dataset: {},
-        exercise: { version: 1, kind: 'needle-rule', marker: '🧪\ud800' },
+        exercise: {
+          version: 1,
+          kind: 'needle-rule',
+          cards: [{ id: 'QC-01', body: '🧪\ud800', segments: [] }],
+        },
         command: 'select',
         args: [],
       }),
     ).resolves.toMatchObject({
       ok: false,
-      error: { code: 'invalid_input', path: 'request.marker', offset: 2 },
+      error: { code: 'invalid_input', path: 'request.body', offset: 2 },
     })
     await expect(
       guard.runRecovery({

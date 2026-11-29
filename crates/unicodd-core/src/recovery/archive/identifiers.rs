@@ -10,10 +10,7 @@ use super::{
 mod migration;
 pub(in crate::recovery) use migration::{IndexExercise, IndexWork};
 
-mod tables {
-    include!(concat!(env!("OUT_DIR"), "/unicode_identifiers.rs"));
-}
-use tables::*;
+use crate::unicode_identifiers::*;
 
 #[derive(Clone, Copy, Deserialize)]
 enum Profile {
@@ -48,12 +45,7 @@ impl Profile {
             Self::Legacy => CATEGORY_LEGACY,
             Self::Modern => CATEGORY_MODERN,
         };
-        let point = scalar as u32;
-        let index = ranges.partition_point(|range| range.1 < point);
-        ranges
-            .get(index)
-            .filter(|range| range.0 <= point)
-            .map_or("Cn", |range| range.2)
+        category(ranges, scalar)
     }
 
     fn fold(self, label: &str) -> Result<String, EngineError> {

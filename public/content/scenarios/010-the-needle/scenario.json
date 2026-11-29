@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "The Needle",
-  "introduction": "The archive exchange is closed. The client team needs French summer-duty reports it can use in regression tests.",
+  "introduction": "The archive exchange is closed. The client team needs a repeatable search rule for its approved French summer-duty reports.",
   "roles": ["catalog-reviewer"],
   "flags": ["selection_verified"],
   "local": {
@@ -10,7 +10,8 @@
   },
   "initialHost": "catalog-15",
   "dossier": {
-    "dataset": "dossier/summer-duty.json"
+    "dataset": "dossier/summer-duty.json",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -66,7 +67,29 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/readme.txt"
+          "content": "files/readme.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "ledger"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "fields"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "rollout"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "catalog-tools"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "word-checks"
+            }
+          ]
         },
         {
           "id": "ledger",
@@ -84,13 +107,46 @@
           "id": "rollout",
           "path": "/logs/search-rollout.log",
           "type": "file",
-          "content": "files/rollout.txt"
+          "content": "files/rollout.txt",
+          "format": "log"
         },
         {
           "id": "catalog-tools",
           "path": "/tools/catalog.txt",
           "type": "file",
-          "content": "files/tools.txt"
+          "content": "files/tools.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "word-checks"
+            },
+            {
+              "type": "operationLink",
+              "command": "tokens"
+            },
+            {
+              "type": "operationLink",
+              "command": "search"
+            },
+            {
+              "type": "operationLink",
+              "command": "select"
+            }
+          ]
+        },
+        {
+          "id": "word-checks",
+          "path": "/tools/word-checks.txt",
+          "type": "file",
+          "content": "files/word-checks.txt",
+          "inspectNotation": true,
+          "format": "evidence",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "tokens"
+            }
+          ]
         },
         {
           "id": "final-report",
@@ -98,7 +154,8 @@
           "type": "file",
           "content": "files/selection.txt",
           "access": {
-            "flag": "selection_verified"
+            "flag": "selection_verified",
+            "roles": ["catalog-reviewer"]
           },
           "denied": "Selection report unavailable until the staged search passes review."
         },
@@ -135,15 +192,15 @@
           "label": "Search catalog",
           "fields": [
             {
-              "input": "query",
-              "inspectors": ["code-points"],
-              "label": "Query",
+              "input": "term",
+              "inspectors": ["code-points", "utf-8"],
+              "label": "Search term",
               "initial": "été",
               "kind": "payload"
             },
             {
-              "input": "profile",
-              "label": "Search profile",
+              "input": "rule",
+              "label": "Search rule",
               "initial": "default/nfc/fold",
               "kind": "text"
             },
@@ -157,12 +214,15 @@
           "success": [
             {
               "type": "message",
-              "text": "Search candidate staged. Selection review is pending."
+              "text": "Search candidate staged. Run select."
             }
           ],
           "failure": "The catalog could not reconcile this attempt.",
           "quick": true,
-          "invalidates": ["selection_verified"]
+          "invalidates": ["selection_verified"],
+          "access": {
+            "roles": ["catalog-reviewer"]
+          }
         },
         {
           "command": "tokens",
@@ -183,15 +243,18 @@
               "kind": "text"
             },
             {
-              "input": "profile",
-              "label": "Search profile",
+              "input": "rule",
+              "label": "Search rule",
               "initial": "default/nfc/fold",
               "kind": "text"
             }
           ],
           "success": [],
           "failure": "The catalog could not reconcile this attempt.",
-          "quick": true
+          "quick": true,
+          "access": {
+            "roles": ["catalog-reviewer"]
+          }
         },
         {
           "command": "select",
@@ -206,7 +269,7 @@
               "milestone": {
                 "id": "select-verified",
                 "title": "Source selection verified",
-                "text": "The selected records and original occurrences match the approved summer-duty scope."
+                "text": "The client word checks, signed weeks and original occurrence ranges agree."
               }
             },
             {
@@ -216,7 +279,10 @@
           ],
           "failure": "Selection review rejected the staged search.",
           "quick": true,
-          "invalidates": ["selection_verified"]
+          "invalidates": ["selection_verified"],
+          "access": {
+            "roles": ["catalog-reviewer"]
+          }
         }
       ]
     }
@@ -227,7 +293,7 @@
         {
           "host": "catalog-15",
           "state": "dossier-candidate",
-          "label": "Stage a search candidate"
+          "label": "Stage a search rule"
         },
         {
           "host": "catalog-15",
@@ -237,7 +303,7 @@
       ],
       "finish": "Read the selection report"
     },
-    "text": "Reconcile the search with the signed duty ledger and read the selection report.",
+    "text": "Build a repeatable search rule, reconcile the signed occurrences and read the selection report.",
     "read": "final-report",
     "dossier": "selection",
     "message": "Source selection filed for disclosure review.",
@@ -252,5 +318,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": ["dossier-assignment"]
-  }
+  },
+  "logicRevision": 2
 }

@@ -9,10 +9,12 @@ use super::{
     RestoredIdentity, Row,
 };
 
+mod deliveries;
 mod frames;
 mod identifiers;
 mod routes;
 
+pub(super) use deliveries::{DeliveryExercise, DeliveryLedger};
 pub(super) use frames::{FrameExercise, FrameRecovery, HexRow};
 
 #[derive(Deserialize)]
@@ -217,6 +219,17 @@ pub(super) fn checks(command: Operation) -> &'static [&'static str] {
             "route-authorized",
             "distinct-endpoints",
         ],
+        Operation::Deliveries => &["release-required"],
+        Operation::RetryDelivery => &[
+            "release-required",
+            "route-authorized",
+            "distinct-endpoints",
+            "already-sealed",
+            "recorded-proof",
+        ],
+        Operation::ReviewDeliveries => {
+            &["release-required", "recorded-proof", "distinct-endpoints"]
+        }
         Operation::Capture => &["dispatch-required", "capture-range"],
         Operation::FrameCheck => &["dispatch-required", "frame-offset"],
         Operation::Quarantine => &["dispatch-required", "quarantine-span"],
@@ -308,15 +321,7 @@ fn dispatch(
     report: &mut Report,
 ) -> Result<(), EngineError> {
     let profile = option(profile, 0, "transitional or nontransitional")?;
-    let release = match prior {
-        Some(Evidence::Release {
-            identities, outbox, ..
-        }) if archive.valid_release(data, identities, outbox) => Some(Release {
-            identities: identities.clone(),
-            outbox: outbox.clone(),
-        }),
-        _ => None,
-    };
+    let release = authorized_release(archive, data, prior);
     report.check("release-required", release.is_some());
     report.check(
         "routing-profile",
@@ -346,23 +351,74 @@ fn dispatch(
         distinct(routes.iter().map(|route| route.endpoint.as_str())),
     );
     if report.solved {
-        let release = release.expect("validated release");
-        let capture = frames::capture(archive, &release.outbox).expect("validated capture");
-        let capture_digest = digest(&capture);
-        report.row(
-            "Dispatch confirmed",
-            ["Two authorized destinations · application ingestion pending"],
+        stage_dispatch(
+            data,
+            archive,
+            release.expect("validated release"),
+            routes,
+            report,
         );
-        report.handoff = Some(data.handoff(Evidence::Dispatch {
-            evidence: Dispatch {
-                release,
-                routes,
-                capture,
-                capture_digest,
-            },
-        }));
     }
     Ok(())
+}
+
+fn authorized_release(
+    archive: &Archive,
+    data: &Dataset,
+    prior: Option<&Evidence>,
+) -> Option<Release> {
+    match prior {
+        Some(Evidence::Release {
+            identities, outbox, ..
+        }) if archive.valid_release(data, identities, outbox) => Some(Release {
+            identities: identities.clone(),
+            outbox: outbox.clone(),
+        }),
+        _ => None,
+    }
+}
+
+fn canonical_dispatch(archive: &Archive, release: Release, routes: Vec<routes::Route>) -> Dispatch {
+    let capture = frames::capture(archive, &release.outbox).expect("validated capture");
+    let capture_digest = digest(&capture);
+    Dispatch {
+        release,
+        routes,
+        capture,
+        capture_digest,
+    }
+}
+
+fn stage_dispatch(
+    data: &Dataset,
+    archive: &Archive,
+    release: Release,
+    routes: Vec<routes::Route>,
+    report: &mut Report,
+) {
+    report.row(
+        "Dispatch confirmed",
+        ["Two authorized destinations · application ingestion pending"],
+    );
+    report.handoff = Some(data.handoff(Evidence::Dispatch {
+        evidence: canonical_dispatch(archive, release, routes),
+    }));
+}
+
+pub(super) fn run_delivery_exercise(
+    data: &Dataset,
+    fixture: &DeliveryExercise,
+    command: Operation,
+    args: &[&str],
+    prior: Option<&Evidence>,
+    staged: Option<&Handoff>,
+    committed: Option<&Handoff>,
+    report: &mut Report,
+) -> Result<(), EngineError> {
+    let archive = data.archive.as_ref().expect("validated delivery archive");
+    fixture.run(
+        data, archive, command, args, prior, staged, committed, report,
+    )
 }
 
 pub(super) fn run(

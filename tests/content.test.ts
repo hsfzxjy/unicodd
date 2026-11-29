@@ -573,6 +573,31 @@ it('rejects inconsistent broker records, clues and access rules during loading',
   )
 })
 
+it('validates the gateway observations, unchanged resource and scoped report', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '007-the-other-side')!
+  const exercisePath = entry.scenario.replace('scenario.json', 'exercise.json')
+  const fixture = JSON.parse((await readProduction(exercisePath)).toString())
+  fixture.history[2].rawPath = fixture.history[1].rawPath
+  await expect(override(exercisePath, fixture).scenario(entry)).rejects.toThrow(
+    /both failed observations/,
+  )
+
+  const logPath = entry.scenario.replace('scenario.json', 'files/gateway-log.txt')
+  const log = (await readProduction(logPath))
+    .toString()
+    .replace('resource unchecked', 'resource miss')
+  await expect(override(logPath, new TextEncoder().encode(log)).scenario(entry)).rejects.toThrow(
+    /gateway log differs/,
+  )
+
+  const authored = JSON.parse((await readProduction(entry.scenario)).toString())
+  const report = authored.hosts[0].resources.find(({ id }: { id: string }) => id === 'final-report')
+  delete report.access.priorHandoff
+  await expect(override(entry.scenario, authored).scenario(entry)).rejects.toThrow(
+    /gateway report requires the scoped reviewer and a verified release/,
+  )
+})
+
 it('requires the original capture seal, its ACK ledger and scoped receiver bindings', async () => {
   const entry = (await production.manifest()).find(({ id }) => id === '008-the-fragments')!
   const exercisePath = entry.scenario.replace('scenario.json', 'exercise.json')

@@ -44,6 +44,7 @@ for (const [width, height] of [
       test.setTimeout(60_000)
       const act = (target: Locator) => (width < 600 ? target.tap() : target.click())
       const submit = () => act(run(page))
+      const prompt = field(page, 'Terminal command')
       const snap = async (name: string) => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
         expect(await transcript(page).evaluate((el) => el.scrollWidth)).toBe(
@@ -61,16 +62,25 @@ for (const [width, height] of [
       await commandControl(page, 'ls', act, true)
       await act(link(page, 'outbox/'))
       await act(link(page, 'contracts.txt'))
-      await expect(last(page)).toContainText('Final path segment ends')
-      const urls = (await last(page).innerText()).match(/https:\/\/\S+/gu) ?? []
-      expect(urls).toHaveLength(2)
-      const [firstUrl, secondUrl] = urls
-      if (!firstUrl || !secondUrl)
-        throw new Error('Both receipt URLs must be available in the outbox.')
-      expect(secondUrl.endsWith('Cafe\u0301')).toBe(true)
+      await expect(last(page)).toContainText('U+0065 U+0301')
+      const contract = await last(page).innerText()
+      const authority = /Source authority: (straße\S+)/u.exec(contract)?.[1]
+      const exactPath = /GW-2917 resource: (\S+)/u.exec(contract)?.[1]
+      if (!authority || !exactPath)
+        throw new Error('Expected separate authority and resource evidence.')
+      expect(exactPath.endsWith('Cafe\u0301')).toBe(true)
+
+      await commandControl(page, 'deliveries', act, true)
+      await expect(last(page)).toContainText('A1')
+      await expect(last(page)).toContainText('B1')
+      await expect(last(page)).toContainText('B2')
+      await expect(last(page)).toContainText('Resource miss')
+      await last(page).locator('.report-row').filter({ hasText: /B2/u }).scrollIntoViewIfNeeded()
+      await snap('01-gateway-ledger')
 
       await commandControl(page, 'resolve', act)
       const url = field(page, 'Destination URL')
+      const secondUrl = 'https://' + authority + exactPath
       await url.fill(secondUrl)
       await submit()
       await expect(last(page)).toContainText('endpoint is assigned to a different owner')
@@ -80,22 +90,35 @@ for (const [width, height] of [
       await expect(last(page)).toContainText('xn--strae-oqa.trace.test')
       await expect(last(page)).toContainText('endpoint and resource match')
       await snap('01-gateway')
-      const prompt = field(page, 'Terminal command')
-      await prompt.fill('dispatch')
-      await prompt.press('Space')
-      await expect(page.getByRole('button', { name: /^Change command:/ })).toContainText('dispatch')
-      await field(page, 'GW-1842 URL').fill(firstUrl)
-      await field(page, 'GW-2917 URL').fill(secondUrl)
+      await commandControl(page, 'retry-delivery', act)
+      const receipt = field(page, 'Receipt ID')
+      const target = field(page, 'Authority')
+      const resource = field(page, 'Resource path')
+      for (const input of [receipt, target, resource]) await expect(input).toHaveValue('')
+      await receipt.fill('GW-2917')
+      await target.fill('strasse.trace.test')
+      await resource.fill(exactPath)
       await submit()
-      await expect(last(page)).toContainText(
-        'Both transport requests resolved to the same endpoint.',
-      )
-      await expect(field(page, 'GW-2917 URL')).toHaveValue(secondUrl)
-      await choice(page, 'Host profile').selectOption('nontransitional')
+      await expect(last(page)).toContainText('Owner rejected')
+      await expect(last(page)).toContainText('Resource unchecked')
+      await expect(resource).toHaveValue(exactPath)
+      await target.fill(authority)
+      await resource.fill('/archive/GW-2917/Café')
+      await submit()
+      await expect(last(page)).toContainText('Owner accepted')
+      await expect(last(page)).toContainText('Resource miss')
+      if (width < 600) await page.setViewportSize({ width, height: 435 })
+      await expect(run(page)).toBeInViewport({ ratio: 1 })
+      await snap('01-gateway-retry')
+      if (width < 600) await page.setViewportSize({ width, height })
+      await page.reload()
+      await expect(receipt).toHaveValue('GW-2917')
+      await expect(resource).toHaveValue('/archive/GW-2917/Café')
+      await resource.fill(exactPath)
       await submit()
       await expect(last(page)).toContainText('application ingestion pending')
       const dispatch = transcript(page).getByRole('heading', { name: 'Both destinations verified' })
-      await expect(dispatch).toBeInViewport()
+      await expect(dispatch).toBeVisible()
       const gatewayComplete = transcript(page).getByRole('heading', {
         name: 'The Other Side · Complete',
       })
@@ -109,6 +132,7 @@ for (const [width, height] of [
       await expect(last(page)).toContainText(
         'Gateway reconciliation filed. Application ingestion is still pending.',
       )
+      await snap('01-gateway-filed')
       await act(link(page, 'The Fragments'))
       await expect(scenario(page)).toHaveValue('008-the-fragments')
       const progress = page.getByRole('button', { name: /^Progress:/ })

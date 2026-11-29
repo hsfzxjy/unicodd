@@ -440,6 +440,10 @@ export function createContentLoader(
         canonical?.exercise?.kind === 'frame-recovery' ? canonical.exercise : undefined
       const auditLayout =
         canonical?.exercise?.kind === 'audit-layout' ? canonical.exercise : undefined
+      const deliveryExercise =
+        canonical?.exercise?.kind === 'delivery-ledger' ? canonical.exercise : undefined
+      const gatewayRole = (access?: Guard) =>
+        access?.roles?.length === 1 && access.roles[0] === 'gateway-reviewer'
 
       function identity(field: Field): Identity {
         const get = field.object('user', 'role')
@@ -450,14 +454,17 @@ export function createContentLoader(
         const get = field.object('roles', 'flag', 'priorHandoff')
         const priorHandoff = get('priorHandoff').optional((item) => {
           const predecessor = item.ref(
-            ['appeals', 'approvals', 'dispatch'] as const,
+            ['appeals', 'approvals', 'release', 'dispatch'] as const,
             'prior handoff',
           )
           if (
             !recovery?.prior ||
-            !{ appeals: brokerExercise, approvals: auditLayout, dispatch: frameExercise }[
-              predecessor
-            ]
+            !{
+              appeals: brokerExercise,
+              approvals: auditLayout,
+              release: deliveryExercise,
+              dispatch: frameExercise,
+            }[predecessor]
           )
             item.fail('The prior handoff must match the case exercise and its predecessor.')
           return predecessor
@@ -556,6 +563,16 @@ export function createContentLoader(
         )
         const access = get('access').optional(guard)
         if (
+          deliveryExercise &&
+          (!['deliveries', 'resolve', 'retry-delivery'].includes(command) ||
+            !gatewayRole(access) ||
+            access?.flag ||
+            access?.priorHandoff !== (command === 'retry-delivery' ? 'release' : undefined))
+        )
+          get('access').fail(
+            'The gateway reviewer needs the committed release to retry a delivery.',
+          )
+        if (
           auditLayout &&
           (!['preview', 'verify', 'commit'].includes(command) ||
             access?.roles?.length !== 1 ||
@@ -611,6 +628,23 @@ export function createContentLoader(
         const args = fields.map(({ initial }) => initial)
         const arity = isDossierCommand(command) ? dossierArity[command] : recoveryArity[command]
         if (fields.length !== arity) get('fields').fail('Match the command argument count.')
+        if (
+          command === 'retry-delivery' &&
+          (!deliveryExercise ||
+            args.some(Boolean) ||
+            fields[0].kind !== 'text' ||
+            fields
+              .slice(1)
+              .some(
+                ({ kind, inspectors }) =>
+                  kind !== 'payload' ||
+                  !inspectors?.includes('code-points') ||
+                  !inspectors.includes('utf-8'),
+              ))
+        )
+          get('fields').fail(
+            'Use a blank receipt ID and blank authority and path payloads with both inspectors.',
+          )
         if (
           auditLayout &&
           command === 'preview' &&
@@ -670,6 +704,12 @@ export function createContentLoader(
           field.fail('Router trials cannot change the review workspace.')
         if (command === 'queue-view' && (success.length || invalidates.length))
           field.fail('The queue view cannot change the printer workspace.')
+        if (
+          deliveryExercise &&
+          (command === 'deliveries' || command === 'resolve') &&
+          (success.length || invalidates.length)
+        )
+          field.fail('Gateway ledger and resolver views are read-only.')
         return {
           command,
           label: get('label').text(),
@@ -1041,6 +1081,8 @@ export function createContentLoader(
         objective('handoff').fail('A printer exercise requires an appeals report.')
       if (frameExercise && handoff !== 'ingestion')
         objective('handoff').fail('A receiver exercise requires an ingestion report.')
+      if (deliveryExercise && handoff !== 'dispatch')
+        objective('handoff').fail('A delivery ledger requires a gateway dispatch report.')
       const stage = objective('dossier').optional((item) =>
         item.ref(Object.keys(dossierStages) as DossierStage[], 'dossier stage'),
       )
@@ -1107,7 +1149,10 @@ export function createContentLoader(
         const host = hosts.find(({ resources }) => resources.some(({ id }) => id === read))
         const resource = host?.resources.find(({ id }) => id === read)
         const gate = resource?.access?.flag
-        const operation = host?.recovery?.find(({ command }) => command === handoffStages[handoff])
+        const operation = host?.recovery?.find(
+          ({ command }) =>
+            command === (deliveryExercise ? 'retry-delivery' : handoffStages[handoff]),
+        )
         const scoped = handoff === 'appeals' || handoff === 'approvals' || handoff === 'notice'
         if (
           !recovery ||
@@ -1288,6 +1333,63 @@ export function createContentLoader(
           )
             objective('handoff').fail('The ACK ledger differs from the canonical receipt evidence.')
         }
+        if (handoff === 'dispatch' && deliveryExercise && canonical?.archive) {
+          const lines = (path: string) => {
+            const resource = host?.resources.find((resource) => resource.path === path)
+            return resource?.type === 'file' ? resource.text.split(/\r?\n/u) : []
+          }
+          if (
+            !gatewayRole(resource?.access) ||
+            resource?.access?.priorHandoff !== 'release' ||
+            !host?.recovery?.some(({ command }) => command === 'deliveries') ||
+            !host?.recovery?.some(({ command }) => command === 'resolve')
+          )
+            objective('handoff').fail(
+              'The gateway report requires the scoped reviewer and a verified release.',
+            )
+          const log = lines('/logs/gateway.log')
+          if (
+            !deliveryExercise.history.every(
+              ({
+                id,
+                receipt,
+                profile,
+                authority,
+                rawPath,
+                endpoint,
+                transport,
+                ownerResult,
+                pathResult,
+              }) =>
+                log.includes(
+                  [
+                    id,
+                    receipt,
+                    profile,
+                    authority,
+                    rawPath,
+                    endpoint,
+                    transport,
+                    `owner ${ownerResult}`,
+                    `resource ${pathResult}`,
+                  ].join(' · '),
+                ),
+            )
+          )
+            objective('handoff').fail('The gateway log differs from the retained delivery ledger.')
+          const registry = lines('/registry/endpoints.txt')
+          if (
+            !canonical.archive.endpoints.every(({ id, owner, host }) =>
+              registry.includes([id, owner, host].join(' · ')),
+            ) ||
+            !canonical.archive.sources.every(({ id, path }) =>
+              lines('/outbox/contracts.txt').includes(`${id} resource: ${path}`),
+            )
+          )
+            objective('handoff').fail(
+              'The gateway resources differ from the canonical owner and path bindings.',
+            )
+        }
       }
       const progress = objective('progress').optional((field) => {
         const get = field.object('steps', 'finish')
@@ -1447,11 +1549,14 @@ export function createContentLoader(
               'Expected an earlier recovery scenario with the same dataset and a discovery link.',
             )
           const stage = scenario.objective.handoff
+          const precedingData = predecessor.recovery?.dataset
           const needed =
             stage === 'dispatch'
               ? 'commit'
               : stage === 'ingestion'
-                ? 'dispatch'
+                ? !precedingData?.kind && precedingData?.exercise?.kind === 'delivery-ledger'
+                  ? 'retry-delivery'
+                  : 'dispatch'
                 : stage === 'mirror'
                   ? 'ingest'
                   : stage === 'approvals'

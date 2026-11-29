@@ -13,7 +13,8 @@
     "dataset": "recovery/8c2f.json",
     "source": "scenarios/003-the-index/files/8c2f-originals.json",
     "archive": "recovery/archive-8c2f.json",
-    "prior": "006-the-release"
+    "prior": "006-the-release",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -27,12 +28,12 @@
       "status": [
         {
           "label": "Vault confirmations",
-          "value": "Vault and resource checks pending",
+          "value": "Pending confirmation in the delivery ledger",
           "after": {
             "flag": "dispatch_verified",
             "value": "Both receipts match the registry"
           },
-          "description": "A 202 records gateway acceptance. A vault confirmation names what the vault received."
+          "description": "Transport acceptance, the owner check and the exact resource check are recorded separately."
         }
       ],
       "resources": [
@@ -70,32 +71,74 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/readme.txt"
+          "content": "files/readme.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "contracts"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "endpoints"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "gateway-log"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "gateway-tools"
+            }
+          ]
         },
         {
           "id": "contracts",
           "path": "/outbox/contracts.txt",
           "type": "file",
           "content": "files/contracts.txt",
-          "inspectNotation": true
+          "inspectNotation": true,
+          "format": "evidence"
         },
         {
           "id": "endpoints",
           "path": "/registry/endpoints.txt",
           "type": "file",
-          "content": "files/endpoints.txt"
+          "content": "files/endpoints.txt",
+          "format": "evidence"
         },
         {
           "id": "gateway-log",
           "path": "/logs/gateway.log",
           "type": "file",
-          "content": "files/gateway-log.txt"
+          "content": "files/gateway-log.txt",
+          "format": "log",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "deliveries"
+            }
+          ]
         },
         {
           "id": "gateway-tools",
           "path": "/tools/destinations.txt",
           "type": "file",
-          "content": "files/gateway-tools.txt"
+          "content": "files/gateway-tools.txt",
+          "inspectNotation": true,
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "deliveries"
+            },
+            {
+              "type": "operationLink",
+              "command": "resolve"
+            },
+            {
+              "type": "operationLink",
+              "command": "retry-delivery"
+            }
+          ]
         },
         {
           "id": "01-compatibility",
@@ -115,12 +158,33 @@
           "type": "file",
           "content": "files/final-report.txt",
           "access": {
-            "flag": "dispatch_verified"
+            "flag": "dispatch_verified",
+            "roles": ["gateway-reviewer"],
+            "priorHandoff": "release"
           },
           "denied": "Gateway report unavailable until both vault and resource bindings are verified."
         }
       ],
       "recovery": [
+        {
+          "command": "deliveries",
+          "actionLabel": "View delivery ledger",
+          "submitLabel": "Show deliveries",
+          "label": "Delivery ledger",
+          "access": {
+            "roles": ["gateway-reviewer"]
+          },
+          "quick": true,
+          "fields": [],
+          "success": [],
+          "failure": "A verified release with both owner-bound receipts is required.",
+          "rejected": [
+            {
+              "check": "release-required",
+              "message": "The recorded sweep is visible. Verify the committed release to confirm its outbox."
+            }
+          ]
+        },
         {
           "command": "resolve",
           "actionLabel": "Trace destination",
@@ -154,32 +218,41 @@
               "stage": "route-authorized",
               "message": "This trace did not establish an authorized receipt destination."
             }
-          ]
+          ],
+          "access": {
+            "roles": ["gateway-reviewer"]
+          }
         },
         {
-          "command": "dispatch",
-          "actionLabel": "Verify dispatch",
-          "submitLabel": "Run dispatch",
-          "label": "Verify dispatch",
+          "command": "retry-delivery",
+          "actionLabel": "Retry one delivery",
+          "submitLabel": "Retry delivery",
+          "label": "Retry one delivery",
+          "access": {
+            "roles": ["gateway-reviewer"],
+            "priorHandoff": "release"
+          },
+          "quick": true,
           "fields": [
             {
-              "input": "profile",
-              "label": "Host profile",
-              "initial": "transitional"
+              "input": "receipt",
+              "label": "Receipt ID",
+              "initial": "",
+              "kind": "text"
             },
             {
-              "input": "first",
-              "inspectors": ["code-points", "utf-8"],
-              "label": "GW-1842 URL",
+              "input": "authority",
+              "label": "Authority",
               "initial": "",
-              "kind": "payload"
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
             },
             {
-              "input": "second",
-              "inspectors": ["code-points", "utf-8"],
-              "label": "GW-2917 URL",
+              "input": "path",
+              "label": "Resource path",
               "initial": "",
-              "kind": "payload"
+              "kind": "payload",
+              "inspectors": ["code-points", "utf-8"]
             }
           ],
           "success": [
@@ -189,7 +262,7 @@
               "milestone": {
                 "id": "dispatch-verified",
                 "title": "Both destinations verified",
-                "text": "Each receipt reached its registered vault and matched its authorized resource."
+                "text": "The original confirmation and the targeted retry are both ready to file."
               }
             },
             {
@@ -197,28 +270,32 @@
               "resource": "final-report"
             }
           ],
-          "failure": "The current attempt did not pass verification.",
-          "quick": true,
+          "failure": "The pending job has no verified receiver confirmation.",
           "rejected": [
             {
               "check": "release-required",
-              "stage": "release-required",
-              "message": "The committed split and its two outbox receipts are required."
-            },
-            {
-              "check": "routing-profile",
-              "stage": "routing-profile",
-              "message": "The historical profile is for trace comparisons. Dispatch uses the current registry profile."
+              "stage": "scope",
+              "message": "The committed split and its two exact outbox receipts are required."
             },
             {
               "check": "route-authorized",
-              "stage": "route-authorized",
-              "message": "Dispatch could not verify an authorized vault and resource for each receipt."
+              "stage": "receipt",
+              "message": "The assigned vault and exact resource must confirm the receipt."
+            },
+            {
+              "check": "already-sealed",
+              "stage": "receipt",
+              "message": "This receipt is already sealed. Its confirmed destination cannot be changed."
             },
             {
               "check": "distinct-endpoints",
-              "stage": "distinct-endpoints",
-              "message": "Both transport requests resolved to the same endpoint."
+              "stage": "vault",
+              "message": "The two confirmations must come from different assigned vaults."
+            },
+            {
+              "check": "recorded-proof",
+              "stage": "vault",
+              "message": "The filed confirmations do not match this release."
             }
           ]
         }
@@ -231,12 +308,12 @@
         {
           "host": "gateway-12",
           "status": "Vault confirmations",
-          "label": "Verify both vault deliveries"
+          "label": "Confirm the pending vault delivery"
         }
       ],
       "finish": "Read the gateway report"
     },
-    "text": "Confirm both vault deliveries and read the gateway report.",
+    "text": "Keep the original confirmation, retry the pending receipt and read the gateway report.",
     "read": "final-report",
     "handoff": "dispatch",
     "message": "Gateway reconciliation filed. Application ingestion is still pending.",
@@ -255,5 +332,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": ["gateway-daily-sweep"]
-  }
+  },
+  "logicRevision": 2
 }

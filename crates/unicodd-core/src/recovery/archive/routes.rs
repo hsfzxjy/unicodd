@@ -3,11 +3,12 @@ use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
-use super::{inspect_non_ascii, Archive, Report, Source};
+use super::{inspect_non_ascii, Archive, EngineError, Report, Source};
+use crate::recovery::bad_input;
 
 pub(super) const PROFILE: &str = "UTS #46 · Unicode 15.1 · STD3 / Bidi / ContextJ";
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Profile {
     Transitional,
@@ -65,12 +66,20 @@ fn parse(url: &str) -> Result<(&str, String, &str), &'static str> {
     }
     let path_start = rest.find('/').unwrap_or(rest.len());
     let (authority, path) = rest.split_at(path_start);
+    Ok((
+        authority,
+        dns_host(authority)?,
+        if path.is_empty() { "/" } else { path },
+    ))
+}
+
+fn dns_host(authority: &str) -> Result<String, &'static str> {
     let host = authority.strip_suffix(":443").unwrap_or(authority);
     let host = decode(host)?;
     if host.is_empty() || host.contains(['@', ':', '[', ']', '/', '\\', '?', '#', '%']) {
         return Err("Use a DNS host and optional default port, without credentials.");
     }
-    Ok((authority, host, if path.is_empty() { "/" } else { path }))
+    Ok(host)
 }
 
 fn resource_path(path: &str) -> Result<String, &'static str> {
@@ -131,13 +140,220 @@ pub(super) fn canonical_path(path: &str) -> bool {
 pub(super) fn authorized(archive: &Archive, source: &Source, route: &Route) -> bool {
     route.receipt == source.id
         && route.endpoint == source.endpoint
-        && route.path == source.path
         && route.status == 202
         && archive.endpoints.iter().any(|endpoint| {
             endpoint.id == source.endpoint
                 && endpoint.host == route.host
                 && endpoint.owner == source.owner
         })
+        && route.path == source.path
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum OwnerResult {
+    Unchecked,
+    Accepted,
+    Rejected,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum PathResult {
+    Unchecked,
+    Matched,
+    Miss,
+}
+
+impl OwnerResult {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Unchecked => "Owner unchecked",
+            Self::Accepted => "Owner accepted",
+            Self::Rejected => "Owner rejected",
+        }
+    }
+}
+
+impl PathResult {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Unchecked => "Resource unchecked",
+            Self::Matched => "Exact resource confirmed",
+            Self::Miss => "Resource miss",
+        }
+    }
+}
+
+fn decisions(
+    endpoint: Option<&Endpoint>,
+    source: &Source,
+    path: &str,
+) -> (OwnerResult, PathResult) {
+    match endpoint {
+        None => (OwnerResult::Unchecked, PathResult::Unchecked),
+        Some(endpoint) if endpoint.owner != source.owner || endpoint.id != source.endpoint => {
+            (OwnerResult::Rejected, PathResult::Unchecked)
+        }
+        Some(_) if path == source.path => (OwnerResult::Accepted, PathResult::Matched),
+        Some(_) => (OwnerResult::Accepted, PathResult::Miss),
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Attempt {
+    pub receipt: String,
+    pub authority: String,
+    pub raw_path: String,
+    pub canonical_host: String,
+    pub decoded_path: String,
+    pub endpoint: Option<String>,
+    pub transport: Option<u16>,
+    pub owner_result: OwnerResult,
+    pub path_result: PathResult,
+    pub confirmation: Option<Route>,
+}
+
+impl Attempt {
+    pub(super) fn rows(&self, label: &str, profile: Profile, report: &mut Report) {
+        let row = report.row(
+            label,
+            [
+                self.receipt.as_str(),
+                profile.label(),
+                self.endpoint.as_deref().unwrap_or("No virtual endpoint"),
+                self.transport
+                    .map_or("No transport acceptance", |_| "202 Accepted"),
+                self.owner_result.label(),
+                self.path_result.label(),
+            ],
+        );
+        row.details = vec![format!("A-label · {}", self.canonical_host)];
+        let authority = report.row("Authority", [&self.authority]);
+        inspect_non_ascii(authority, &self.authority);
+        authority.transfer = Some(super::super::TextTransfer {
+            label: "Use authority",
+            text: self.authority.clone(),
+        });
+        let path = report.row("Resource path", [&self.raw_path]);
+        if self.raw_path != self.decoded_path {
+            path.details = vec![format!("Decoded once · {}", self.decoded_path)];
+        }
+        inspect_non_ascii(path, &self.decoded_path);
+        path.transfer = Some(super::super::TextTransfer {
+            label: "Use path",
+            text: self.raw_path.clone(),
+        });
+    }
+}
+
+impl Profile {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Transitional => "transitional (historical)",
+            Self::Nontransitional => "nontransitional",
+        }
+    }
+}
+
+pub(super) fn attempt(
+    archive: &Archive,
+    source: &Source,
+    authority: &str,
+    raw_path: &str,
+    profile: Profile,
+) -> Result<Attempt, EngineError> {
+    let forbidden = |text: &str| {
+        text.chars().any(|c| c.is_whitespace() || c.is_control()) || text.contains(['?', '#', '\\'])
+    };
+    if forbidden(authority) || authority.contains(['/', '@']) {
+        return Err(bad_input(
+            "Enter only a DNS host and optional HTTPS default port.",
+            1,
+        ));
+    }
+    let parsed_host = dns_host(authority).map_err(|reason| bad_input(reason, 1))?;
+    let input = match profile {
+        Profile::Transitional => transitional(&parsed_host),
+        Profile::Nontransitional => parsed_host,
+    };
+    let host =
+        ascii(&input).map_err(|_| bad_input("The authority failed IDNA label validation.", 1))?;
+    if unicode_round_trip(&host).is_none() {
+        return Err(bad_input(
+            "The authority does not round-trip as an IDNA host.",
+            1,
+        ));
+    }
+    if !raw_path.starts_with('/') || forbidden(raw_path) {
+        return Err(bad_input(
+            "Enter a slash-rooted resource path without a query or fragment.",
+            2,
+        ));
+    }
+    let path = resource_path(raw_path).map_err(|reason| bad_input(reason, 2))?;
+    let endpoint = archive
+        .endpoints
+        .iter()
+        .find(|endpoint| endpoint.host == host);
+    let (owner_result, path_result) = decisions(endpoint, source, &path);
+    let confirmation = endpoint
+        .filter(|_| path_result == PathResult::Matched)
+        .map(|endpoint| Route {
+            receipt: source.id.clone(),
+            endpoint: endpoint.id.clone(),
+            host: host.clone(),
+            path: path.clone(),
+            status: 202,
+        });
+    Ok(Attempt {
+        receipt: source.id.clone(),
+        authority: authority.into(),
+        raw_path: raw_path.into(),
+        canonical_host: host,
+        decoded_path: path,
+        endpoint: endpoint.map(|ep| ep.id.clone()),
+        transport: endpoint.map(|_| 202),
+        owner_result,
+        path_result,
+        confirmation,
+    })
+}
+
+fn unicode_round_trip(host: &str) -> Option<String> {
+    let (unicode, valid) =
+        Uts46::new().to_unicode(host.as_bytes(), AsciiDenyList::STD3, Hyphens::Check);
+    (valid.is_ok() && ascii(&unicode).is_ok_and(|round_trip| round_trip == host))
+        .then(|| unicode.into_owned())
+}
+
+pub(super) fn delivery_trace(
+    archive: &Archive,
+    receipt: &str,
+    url: &str,
+    profile: Profile,
+    report: &mut Report,
+) -> Result<(), EngineError> {
+    let route = resolve(archive, receipt, url, profile, report);
+    let source = archive.sources.iter().find(|source| source.id == receipt);
+    let results = route
+        .as_ref()
+        .zip(source)
+        .map(|(route, source)| {
+            let endpoint = archive
+                .endpoints
+                .iter()
+                .find(|endpoint| endpoint.id == route.endpoint);
+            decisions(endpoint, source, &route.path)
+        })
+        .unwrap_or((OwnerResult::Unchecked, PathResult::Unchecked));
+    report.row(
+        "Trial checks",
+        [results.0.label(), results.1.label(), "Read-only trace"],
+    );
+    report.check("route-authorized", results.1 == PathResult::Matched);
+    Ok(())
 }
 
 pub(super) fn resolve(
@@ -193,15 +409,13 @@ pub(super) fn resolve(
         }]);
         return None;
     };
-    let uts = Uts46::new();
-    let (unicode, valid) = uts.to_unicode(host.as_bytes(), AsciiDenyList::STD3, Hyphens::Check);
-    if valid.is_err() || !ascii(&unicode).is_ok_and(|round_trip| round_trip == host) {
+    let Some(unicode) = unicode_round_trip(&host) else {
         report.row(
             "A-label rejected",
             ["The Unicode form does not round-trip."],
         );
         return None;
-    }
+    };
     let unicode_row = report.row("Unicode host", [&unicode]);
     if unicode != mapped {
         inspect_non_ascii(unicode_row, &unicode);

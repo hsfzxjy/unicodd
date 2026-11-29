@@ -40,6 +40,7 @@ pub struct Dataset {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Exercise {
     AuditLayout(audit::LayoutFixture),
+    DeliveryLedger(archive::DeliveryExercise),
     QueueResume(queue::ResumeFixture),
     BrokerClaims(broker::Fixture),
     FrameRecovery(archive::FrameExercise),
@@ -147,6 +148,8 @@ pub struct Context {
     frame_recovery: Option<archive::FrameRecovery>,
     #[serde(rename = "queueResume", skip_serializing_if = "Option::is_none")]
     queue_resume: Option<queue::ResumeProof>,
+    #[serde(rename = "deliveryLedger", skip_serializing_if = "Option::is_none")]
+    delivery_ledger: Option<archive::DeliveryLedger>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<notice::RestoredCopy>,
 }
@@ -242,6 +245,11 @@ pub enum Operation {
     Commit,
     Resolve,
     Dispatch,
+    Deliveries,
+    #[serde(rename = "retry-delivery")]
+    RetryDelivery,
+    #[serde(rename = "review-deliveries")]
+    ReviewDeliveries,
     Capture,
     Deframe,
     #[serde(rename = "frame-check")]
@@ -328,6 +336,9 @@ impl Operation {
             }
             Self::Resolve
             | Self::Dispatch
+            | Self::Deliveries
+            | Self::RetryDelivery
+            | Self::ReviewDeliveries
             | Self::Capture
             | Self::Deframe
             | Self::FrameCheck
@@ -577,6 +588,7 @@ fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
     }
     match &data.exercise {
         Some(Exercise::AuditLayout(fixture)) => fixture.validate(data)?,
+        Some(Exercise::DeliveryLedger(fixture)) => fixture.validate(data)?,
         Some(Exercise::QueueResume(fixture)) => fixture.validate(data)?,
         Some(Exercise::BrokerClaims(fixture)) => fixture.validate(data)?,
         Some(Exercise::FrameRecovery(fixture)) => archive::validate_frame_exercise(data, fixture)?,
@@ -854,6 +866,16 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         }
         (Some(exercise), _) => {
             match exercise {
+                Exercise::DeliveryLedger(fixture) => archive::run_delivery_exercise(
+                    &data,
+                    fixture,
+                    command,
+                    &args,
+                    prior,
+                    staged.as_ref(),
+                    committed.as_ref(),
+                    &mut report,
+                )?,
                 Exercise::AuditLayout(fixture) => run_audit_layout(
                     &data,
                     fixture,

@@ -1,9 +1,13 @@
 resolve PROFILE RECEIPT URL
 Profiles: transitional (archived compatibility trace), nontransitional (registry policy).
-Use an absolute HTTPS URL. The default port may be explicit. No credentials, query or fragment.
-Hosts are validated as DNS labels. Path segments use their exact UTF-8 after percent decoding.
-Dots and percent escapes in an authority are interpreted independently from the resource path.
+This is a read-only comparison. Try one virtual HTTPS URL with either profile. Host mapping chooses an A-label before the registry lookup. It never changes the path.
 
-dispatch PROFILE FIRST-URL SECOND-URL
-Supply the URL for GW-1842 first, then the URL for GW-2917.
-The batch is accepted only when each receipt is bound to its registered endpoint and exact resource.
+deliveries
+Review the immutable sweep and dry probe, then any retries. A registered endpoint can accept the attempt envelope with 202. That tells you which vault heard it. The vault checks owner and then the exact resource. A failed owner leaves the resource unchecked. Only a match at both layers confirms the payload.
+
+retry-delivery RECEIPT AUTHORITY PATH
+Retry the pending job only. The authority is a DNS name with an optional root dot and explicit port 443. The slash-rooted path is supplied separately. No credentials, query, fragment or backslash. The gateway joins the two fields under virtual HTTPS and uses nontransitional mapping. Path segments are percent-decoded once as strict UTF-8. Canonically equivalent spellings can name different resources.
+
+Example: resolve nontransitional GW-TEST https://storage.example.test/archive/GW-TEST/A%CC%8A. The path decoder shows A followed by U+030A. The registry reports no virtual endpoint, so both owner and resource are unchecked.
+
+Preserve the confirmation that already exists. Repeating its exact destination returns the sealed confirmation without sending another payload. Other spellings are equivalent if they resolve to the same host and exact resource bytes.

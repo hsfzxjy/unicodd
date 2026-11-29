@@ -477,14 +477,22 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(transcript(page)).toContainText('Only mine.')
   await run(page, 'local scenario 007-the-other-side')
   await expect(session(page)).toHaveAccessibleName(/@gateway-12/)
-  await run(
-    page,
-    'dispatch nontransitional https://strasse.trace.test/archive/GW-1842 https://straße.trace.test/archive/GW-2917/Cafe\u0301',
-  )
+  await run(page, 'deliveries')
+  await expect(transcript(page)).toContainText('Owner rejected')
+  await run(page, 'retry-delivery GW-2917 xn--strae-oqa.trace.test /archive/GW-2917/Cafe%CC%81')
   await expect(transcript(page)).toContainText('Dispatch confirmed')
   await page.reload()
   await run(page, 'cat /reports/gateway.txt')
   await expect(link(page, 'The Fragments')).toBeVisible()
+  await session(page).click()
+  await page.getByRole('button', { name: 'Restart session' }).click()
+  await run(page, 'cat /reports/gateway.txt')
+  const gatewayReport = transcript(page).getByRole('region', { name: 'File /reports/gateway.txt' })
+  await expect(gatewayReport).toContainText('Both owner-bound receipts have vault confirmations')
+  await expect(transcript(page)).toContainText('49 bytes')
+  await expect(
+    transcript(page).getByRole('heading', { name: 'The Other Side · Complete' }),
+  ).toHaveCount(0)
   await run(page, 'local scenario 008-the-fragments')
   const { marks } = await frameFixture()
   for (const interval of [...marks].reverse()) await run(page, 'quarantine ' + interval.join(' '))

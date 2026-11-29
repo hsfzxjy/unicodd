@@ -19,8 +19,12 @@ import matrix from './fixtures/aftermath-matrix.json'
 import { engine, production } from './scenario-content'
 import { brokerHandoffs } from './broker-fixture'
 import { frameFixture } from './frame-fixture'
+import { dispatchHandoff, retryArguments } from './delivery-fixture'
 
 const scenarios = production.manifest().then(production.campaign)
+const legacyOperations = { deframe: 'ingest', dispatch: 'retry-delivery' } as const
+const scenarioOperation = (command: RecoveryRequest['command']) =>
+  command === 'deframe' || command === 'dispatch' ? legacyOperations[command] : command
 const first = 'https://strasse.trace.test/archive/GW-1842'
 const second = 'https://straße.trace.test/archive/GW-2917/Cafe\u0301'
 const route = ['nontransitional', first, second]
@@ -51,14 +55,14 @@ async function evaluate(
   const all = await scenarios
   const scenario = all.find((scenario) =>
     scenario.hosts.some((host) =>
-      host.recovery?.some(
-        (binding) => binding.command === (command === 'deframe' ? 'ingest' : command),
-      ),
+      host.recovery?.some((binding) => binding.command === scenarioOperation(command)),
     ),
   )!
   const authored = scenario.recovery!.dataset
   const dataset =
-    command === 'deframe' && !authored.kind ? { ...authored, exercise: undefined } : authored
+    (command === 'deframe' || command === 'dispatch') && !authored.kind
+      ? { ...authored, exercise: undefined }
+      : authored
   const result = await engine.runRecovery({
     version: 1,
     dataset,
@@ -80,7 +84,7 @@ const lineage = (async () => {
   }
   const approvals = recovery['005-the-handshake']
   const release = await releaseHandoff((await releaseFixture()).dataset, approvals)
-  const dispatch = extract((await evaluate('dispatch', route, release)).handoff, 'dispatch')
+  const dispatch = await dispatchHandoff(release)
   const { marks, reference, run } = await frameFixture(dispatch)
   let context: RecoveryContext | undefined
   for (const interval of marks)
@@ -153,10 +157,10 @@ afterAll(async () => {
 it.each(matrix.cases)('$command · $id', async (vector) => {
   const [all, { recovery, release, dispatch, ingestion }] = await Promise.all([scenarios, lineage])
   const command = vector.command as RecoveryRequest['command']
-  const offline = command === 'deframe'
+  const offline = command === 'deframe' || command === 'dispatch'
   const scenario = all.find((scenario) =>
     scenario.hosts.some((host) =>
-      host.recovery?.some((binding) => binding.command === (offline ? 'ingest' : command)),
+      host.recovery?.some((binding) => binding.command === scenarioOperation(command)),
     ),
   )!
   const prior =
@@ -365,7 +369,7 @@ it('resumes completed release saves, restores read gates, and applies each hando
   ).toEqual([])
   expect(campaign.handoff(releaseScenario.id)).toEqual(release)
   for (const [scenario, command, args, path, priorEvidence] of [
-    [gateway, 'dispatch', route, '/reports/gateway.txt', dispatch],
+    [gateway, 'retry-delivery', retryArguments, '/reports/gateway.txt', dispatch],
     [spool, 'ingest', [], '/reports/ingestion.txt', ingestion],
     [bridge, 'mirror', reconciliation, '/reports/reconciliation.txt', undefined],
   ] as const) {

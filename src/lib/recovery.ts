@@ -18,6 +18,8 @@ export const recoveryArity = {
   commit: 0,
   resolve: 3,
   dispatch: 3,
+  deliveries: 0,
+  'retry-delivery': 3,
   capture: 2,
   'frame-check': 1,
   quarantine: 2,
@@ -100,6 +102,39 @@ interface AuditLayoutExercise {
   rollbackRevision: string
 }
 
+interface DeliveryExercise {
+  version: 1
+  kind: 'delivery-ledger'
+  maxAttempts: 6
+  history: {
+    id: string
+    receipt: string
+    profile: 'transitional' | 'nontransitional'
+    authority: string
+    rawPath: string
+    endpoint: string
+    transport: 202
+    ownerResult: OwnerResult
+    pathResult: PathResult
+  }[]
+}
+
+type OwnerResult = 'unchecked' | 'accepted' | 'rejected'
+type PathResult = 'unchecked' | 'matched' | 'miss'
+
+interface DeliveryAttempt {
+  receipt: string
+  authority: string
+  rawPath: string
+  canonicalHost: string
+  decodedPath: string
+  endpoint: string | null
+  transport: 202 | null
+  ownerResult: OwnerResult
+  pathResult: PathResult
+  confirmation: DispatchEvidence['routes'][number] | null
+}
+
 interface PrintRecipe {
   layout: ('CASE' | 'ID' | 'LABEL' | 'TXT' | 'STATE' | 'ST')[]
   cut: { unit: 'utf16' | 'scalar' | 'egc'; count: number }
@@ -117,11 +152,12 @@ export type RecoveryExercise =
   | BrokerExercise
   | QueueExercise
   | AuditLayoutExercise
+  | DeliveryExercise
   | { version: 1; kind: 'frame-recovery'; captureDigest: string }
   | ExerciseFixture<
       Exclude<
         (typeof recoveryExerciseKinds)[number],
-        'broker-claims' | 'frame-recovery' | 'queue-resume' | 'audit-layout'
+        'broker-claims' | 'frame-recovery' | 'queue-resume' | 'audit-layout' | 'delivery-ledger'
       >
     >
 
@@ -140,7 +176,7 @@ export interface CanonicalRecoveryDataset {
     verified: boolean
     diagnostic: boolean
   }[]
-  archive?: { sources: OutboxReceipt[] }
+  archive?: { sources: OutboxReceipt[]; endpoints: { id: string; owner: string; host: string }[] }
   exercise?: RecoveryExercise
 }
 
@@ -189,6 +225,7 @@ export type RecoveryContext = Readonly<
     notice?: RestoredNoticeCopy
     queueResume?: QueueResumeProof
     auditLayout?: { recipe: PrintRecipe; dryRun?: string | null }
+    deliveryLedger?: { releaseDigest: string; attempts: DeliveryAttempt[] }
     brokerClaims?: BrokerClaim[]
     frameRecovery?: {
       incident: string
@@ -306,6 +343,7 @@ export interface RecoveryRequest {
     | 'review-frames'
     | 'review-queue'
     | 'review-layout'
+    | 'review-deliveries'
     | 'bind'
     | 'probe'
     | 'deframe'
@@ -314,7 +352,7 @@ export interface RecoveryRequest {
   prior?: Handoff
   noticeScope?: NoticeScope
   committed?: Handoff
-  staged?: Extract<Handoff, { kind: 'ingestion' | 'appeals' }>
+  staged?: Extract<Handoff, { kind: 'ingestion' | 'appeals' | 'dispatch' }>
   direct?: boolean
 }
 

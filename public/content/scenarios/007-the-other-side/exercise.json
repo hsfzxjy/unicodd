@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "kind": "delivery-ledger",
+  "maxAttempts": 6,
+  "history": [
+    {
+      "id": "A1",
+      "receipt": "GW-1842",
+      "profile": "transitional",
+      "authority": "strasse.trace.test",
+      "rawPath": "/archive/GW-1842",
+      "endpoint": "VAULT-1842",
+      "transport": 202,
+      "ownerResult": "accepted",
+      "pathResult": "matched"
+    },
+    {
+      "id": "B1",
+      "receipt": "GW-2917",
+      "profile": "transitional",
+      "authority": "straße.trace.test",
+      "rawPath": "/archive/GW-2917/Cafe\u0301",
+      "endpoint": "VAULT-1842",
+      "transport": 202,
+      "ownerResult": "rejected",
+      "pathResult": "unchecked"
+    },
+    {
+      "id": "B2",
+      "receipt": "GW-2917",
+      "profile": "nontransitional",
+      "authority": "straße.trace.test",
+      "rawPath": "/archive/GW-2917/Café",
+      "endpoint": "VAULT-2917",
+      "transport": 202,
+      "ownerResult": "accepted",
+      "pathResult": "miss"
+    }
+  ]
+}

@@ -195,6 +195,14 @@ const baseCommands = [
     'first-url',
     'second-url',
   ),
+  recoveryCommand('deliveries', 'Read the gateway delivery ledger.'),
+  recoveryCommand(
+    'retry-delivery',
+    'Retry one pending receipt at its assigned vault.',
+    'receipt',
+    argument('authority', 'payload'),
+    argument('path', 'payload'),
+  ),
   recoveryCommand('capture', 'Show a range of captured network bytes.', 'offset', 'count'),
   recoveryCommand(
     'frame-check',

@@ -3,9 +3,11 @@ profile loaded from compatibility migration: transitional
 current registry revision: split-vault-4
 
 2026-08-29 01:02 UTC · archival sweep 8C2F
-GW-1842 · strasse.trace.test · VAULT-1842 · 202
-GW-2917 · strasse.trace.test · VAULT-1842 · 202
+A1 · GW-1842 · transitional · strasse.trace.test · /archive/GW-1842 · VAULT-1842 · 202 · owner accepted · resource matched
+B1 · GW-2917 · transitional · straße.trace.test · /archive/GW-2917/Café · VAULT-1842 · 202 · owner rejected · resource unchecked
+Two 202 responses. A1 is the only durable vault confirmation from the sweep.
 
 2026-08-29 06:30 UTC · receipt reconciliation
-VAULT-1842 confirmed GW-1842
-VAULT-2917 has no dispatch for GW-2917
+The gateway now uses the current nontransitional mapping for retries. The follow-up used the resource from the old export cache.
+B2 · GW-2917 · nontransitional · straße.trace.test · /archive/GW-2917/Café · VAULT-2917 · 202 · owner accepted · resource miss
+Dry probe only. That cache composed U+0065 U+0301 to U+00E9 before building the URL. No receipt payload left the outbox.

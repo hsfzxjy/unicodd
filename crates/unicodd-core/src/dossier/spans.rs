@@ -44,6 +44,24 @@ pub(super) fn coordinates(text: &str, span: Range<usize>) -> Coordinates {
     }
 }
 
+pub(super) fn utf16_byte_at(text: &str, needle: usize) -> Result<usize, &'static str> {
+    let mut offset = 0;
+    for (byte, scalar) in text.char_indices() {
+        if offset == needle {
+            return Ok(byte);
+        }
+        offset += scalar.len_utf16();
+        if offset > needle {
+            return Err("The UTF-16 endpoint splits a surrogate pair.");
+        }
+    }
+    if offset == needle {
+        Ok(text.len())
+    } else {
+        Err("The UTF-16 range is outside the decoded body.")
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Normalization {
     Raw,

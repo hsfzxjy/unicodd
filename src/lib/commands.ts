@@ -277,6 +277,7 @@ const baseCommands = [
     'replacement',
     'exports',
   ),
+  recoveryCommand('patch', 'Replace or clear one original body range.', 'record', 'edit'),
   recoveryCommand('surfaces', 'Inspect an output from the candidate release.', 'surface'),
   recoveryCommand('audit', 'Verify the candidate publication across its output surfaces.'),
   recoveryCommand('targets', 'List the virtual extraction targets and comparison policies.'),

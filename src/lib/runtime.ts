@@ -17,7 +17,7 @@ import {
 } from './commands.ts'
 import {
   dossierArity,
-  dossierCandidates,
+  dossierCandidate,
   dossierReview,
   dossierStages,
   isDossierCommand,
@@ -25,8 +25,11 @@ import {
   stagesDossierCandidate,
   validArguments,
   validDossierReceipt,
+  validDigest,
+  validPatchTable,
   type DossierCommand,
   type DossierReceipt,
+  type DossierPatch,
 } from './dossier.ts'
 import {
   handoffRows,
@@ -148,6 +151,8 @@ export interface CaseProgress {
 interface DossierDraft {
   snapshot: string
   candidate?: string[]
+  patches?: DossierPatch[]
+  patchSelection?: string
   receipt?: DossierReceipt
 }
 
@@ -193,6 +198,8 @@ export function createRuntime(
   const dossierStage = scenario.objective.dossier
   const needleExercise =
     scenario.dossier?.exercise?.kind === 'needle-rule' ? scenario.dossier.exercise : undefined
+  const maskExercise =
+    scenario.dossier?.exercise?.kind === 'mask-patches' ? scenario.dossier.exercise : undefined
   const objectiveResource = scenario.hosts
     .flatMap(({ resources }) => resources)
     .find(({ id }) => id === scenario.objective.read)
@@ -351,15 +358,23 @@ export function createRuntime(
                         snapshot: draft.snapshot,
                         candidate: validArguments(
                           draft.candidate,
-                          dossierArity[dossierCandidates[dossierStage]],
+                          dossierArity[dossierCandidate(scenario.dossier?.exercise, dossierStage)],
                         )
                           ? draft.candidate
                           : undefined,
+                        patches:
+                          maskExercise && validPatchTable(draft.patches)
+                            ? draft.patches
+                            : undefined,
+                        patchSelection:
+                          maskExercise && validDigest(draft.patchSelection)
+                            ? draft.patchSelection
+                            : undefined,
                         receipt: validDossierReceipt(
                           draft.receipt,
                           draft.snapshot,
                           dossierStage,
-                          needleExercise ? 2 : undefined,
+                          needleExercise || maskExercise ? 2 : undefined,
                         )
                           ? draft.receipt
                           : undefined,
@@ -427,6 +442,17 @@ export function createRuntime(
   }
 
   function hasPriorHandoff(kind: NonNullable<Guard['priorHandoff']>) {
+    if (kind === 'selection') {
+      return Boolean(
+        maskExercise &&
+        validDossierReceipt(
+          campaign.priorDossier(scenario.id),
+          scenario.dossier!.snapshot,
+          'selection',
+          2,
+        ),
+      )
+    }
     const incoming = campaign.priorHandoff(scenario.id)
     if (
       !recoveryDataset ||
@@ -476,6 +502,14 @@ export function createRuntime(
           complete: (!step.guard.roles || state.host?.id === host) && allows(step.guard),
         }
       case 'dossier-candidate':
+        if (maskExercise) {
+          const count = state.dossier?.[host]?.patches?.length ?? 0
+          return {
+            label,
+            complete: count === maskExercise.annotations.length,
+            detail: `${count} of ${maskExercise.annotations.length} body patches staged`,
+          }
+        }
         return { label, complete: Boolean(state.dossier?.[host]?.candidate) }
       case 'approval-receipts': {
         const expected =
@@ -628,10 +662,26 @@ export function createRuntime(
       !host ||
       !dossierReportFlag ||
       !draft ||
-      (!needleExercise && before.flags.includes(dossierReportFlag))
+      (!needleExercise && !maskExercise && before.flags.includes(dossierReportFlag))
     )
       return
-    let { candidate, receipt } = draft
+    let { candidate, patches, patchSelection, receipt } = draft
+    if (maskExercise) {
+      const checked = await engine.runDossier({
+        version: 1,
+        dataset: scenario.dossier!.dataset,
+        exercise: maskExercise,
+        command: 'review-patches',
+        args: [],
+        patches,
+        patchSelection,
+        prior: campaign.priorDossier(scenario.id),
+      })
+      if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
+      patches = checked.ok && checked.value.solved ? checked.value.patches : undefined
+      patchSelection = checked.ok && checked.value.solved ? checked.value.patchSelection : undefined
+      if (!patches?.length) receipt = undefined
+    }
     if (needleExercise && candidate) {
       const checked = await engine.runDossier({
         version: 1,
@@ -645,32 +695,31 @@ export function createRuntime(
         checked.ok && checked.value.solved ? (checked.value.candidate ?? undefined) : undefined
       if (!candidate) receipt = undefined
     }
-    if (!receipt) {
-      if (candidate !== draft.candidate || draft.receipt)
-        state = {
-          ...before,
-          dossier: { ...before.dossier, [host]: { ...draft, candidate, receipt } },
-        }
-      return
-    }
     const checked =
-      candidate &&
+      receipt &&
+      (candidate || patches) &&
       (await engine.runDossier({
         ...dossierReview(scenario, receipt, campaign.priorDossier(scenario.id)),
         candidate,
+        patches,
+        patchSelection,
       }))
     if (state !== before || (checked && !checked.ok && isTransient(checked.error.code))) return
-    if (checked?.ok && checked.value.solved && sameReceipt(checked.value.handoff, receipt)) {
-      state = {
-        ...before,
-        flags: [...new Set([...before.flags, dossierReportFlag])],
-        dossier: { ...before.dossier, [host]: { ...draft, candidate, receipt } },
-      }
-    } else {
-      state = {
-        ...before,
-        dossier: { ...before.dossier, [host]: { ...draft, candidate, receipt: undefined } },
-      }
+    const verified =
+      receipt && checked?.ok && checked.value.solved && sameReceipt(checked.value.handoff, receipt)
+    state = {
+      ...before,
+      flags: verified ? [...new Set([...before.flags, dossierReportFlag])] : before.flags,
+      dossier: {
+        ...before.dossier,
+        [host]: {
+          ...draft,
+          candidate,
+          patches,
+          patchSelection,
+          receipt: verified ? receipt : undefined,
+        },
+      },
     }
   }
 
@@ -1258,6 +1307,7 @@ export function createRuntime(
       case 'map-span':
       case 'json-check':
       case 'redact':
+      case 'patch':
       case 'surfaces':
       case 'audit':
       case 'targets':
@@ -1310,6 +1360,8 @@ export function createRuntime(
                     command: binding.command,
                     args: values,
                     candidate: draft?.candidate,
+                    patches: draft?.patches,
+                    patchSelection: draft?.patchSelection,
                     prior: campaign.priorDossier(scenario.id),
                   })
                 : await engine.runRecovery({
@@ -1408,6 +1460,8 @@ export function createRuntime(
                   [hostId]: {
                     snapshot: dossier!.snapshot,
                     candidate: report.candidate ?? undefined,
+                    patches: report.patches,
+                    patchSelection: report.patchSelection,
                     receipt:
                       (legacy || report.solved ? report.handoff : undefined) ??
                       (keepReceipt ? draft?.receipt : undefined),

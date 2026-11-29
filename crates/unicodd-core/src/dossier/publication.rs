@@ -9,10 +9,13 @@ use super::{
     digest, digest_json, identifier,
     json::{self, JsonString},
     search,
-    spans::{coordinates, transform, Case, Normalization},
-    Dataset, Receipt, Report, Review,
+    spans::{coordinates, transform, utf16_byte_at, Case, Normalization},
+    Dataset, PublicationReview, Receipt, Report, Review,
 };
 use crate::{EngineError, ErrorCode};
+
+mod patches;
+pub(super) use patches::{Patch, PatchExercise};
 
 pub(super) const CHECKS: &[&str] = &[
     "selection",
@@ -128,6 +131,7 @@ enum Selector<'a> {
     UnitsAsBytes,
     EditSource,
     Explicit(BTreeMap<&'a str, Range<usize>>),
+    Patches(&'a [Patch]),
 }
 
 struct Options<'a> {
@@ -396,9 +400,19 @@ fn build(policy: &Policy, options: &Options<'_>) -> (Publication, Vec<Finding>) 
         let body = &source["body"].value;
         let sample = &source["sample"].value;
         let expected = span(document);
+        let mut marker = options.marker;
         let mut ranges = match &options.selector {
             Selector::Ledger | Selector::EditSource => vec![expected.clone()],
             Selector::Explicit(ranges) => ranges.get(id.as_str()).cloned().into_iter().collect(),
+            Selector::Patches(patches) => patches
+                .iter()
+                .find(|patch| patch.record == *id)
+                .map(|patch| {
+                    marker = patch.marker(policy);
+                    patch.start_byte..patch.end_byte
+                })
+                .into_iter()
+                .collect(),
             Selector::Literal | Selector::Fold => matching(
                 body,
                 &policy.literal_contact,
@@ -431,7 +445,7 @@ fn build(policy: &Policy, options: &Options<'_>) -> (Publication, Vec<Finding>) 
         let record = PublicRecord {
             id: id.clone(),
             title: source["title"].value.clone(),
-            body: splice(body, &ranges, options.marker),
+            body: splice(body, &ranges, marker),
             sample: match options.selector {
                 Selector::Literal | Selector::Fold => splice(
                     sample,
@@ -445,7 +459,7 @@ fn build(policy: &Policy, options: &Options<'_>) -> (Publication, Vec<Finding>) 
                 _ => sample.clone(),
             },
         };
-        let intended_body = splice(body, &[expected], options.marker);
+        let intended_body = splice(body, &[expected], marker);
         if record.body != intended_body || record.sample != *sample {
             note(
                 "technical-evidence",
@@ -684,10 +698,10 @@ pub(super) fn audit(
                 ],
             );
         }
-        receipt.publication = Some(Review {
+        receipt.publication = Some(PublicationReview::Legacy(Review {
             args,
             digest: view.seal(policy, &receipt.digest),
-        });
+        }));
         report.handoff = Some(receipt);
     }
     Ok(())
@@ -713,12 +727,24 @@ pub(super) fn approved(
     if original(dataset, Some(&selection), snapshot)?.is_none() {
         return Ok(None);
     }
-    let Some(options) = options(policy, &review.args) else {
-        return Ok(None);
+    let (options, seal) = match review {
+        PublicationReview::Patched { patches, digest }
+            if prior.version == super::SELECTION_VERSION
+                && patches::valid_table(policy, patches) =>
+        {
+            (patches::projection_options(policy, patches), digest)
+        }
+        PublicationReview::Legacy(review) => {
+            let Some(options) = options(policy, &review.args) else {
+                return Ok(None);
+            };
+            (options, &review.digest)
+        }
+        _ => return Ok(None),
     };
     let (view, findings) = build(policy, &options);
     Ok(
-        (findings.is_empty() && view.seal(policy, &prior.digest) == review.digest)
+        (findings.is_empty() && &view.seal(policy, &prior.digest) == seal)
             .then_some((prior.clone(), view)),
     )
 }
@@ -859,20 +885,17 @@ pub(super) fn map_span(
                 .zip(edges.get(range.end))
                 .map(|(&start, &end)| start..end)
         }
-        "scalars" | "utf16" => {
+        "utf16" => utf16_byte_at(&body.value, range.start)
+            .ok()
+            .zip(utf16_byte_at(&body.value, range.end).ok())
+            .map(|(start, end)| start..end),
+        "scalars" => {
             let byte = |needle| {
-                let mut offset = 0;
-                for (index, scalar) in body.value.char_indices() {
-                    if offset == needle {
-                        return Some(index);
-                    }
-                    offset += if args[1] == "utf16" {
-                        scalar.len_utf16()
-                    } else {
-                        1
-                    };
-                }
-                (offset == needle).then_some(body.value.len())
+                body.value
+                    .char_indices()
+                    .map(|(index, _)| index)
+                    .chain([body.value.len()])
+                    .nth(needle)
             };
             byte(range.start)
                 .zip(byte(range.end))
@@ -958,10 +981,15 @@ pub(super) fn surfaces(
         return Ok(());
     };
     let (projection, _) = build(policy, &options);
+    show_surface(report, view, projection);
+    Ok(())
+}
+
+fn show_surface(report: &mut Report, view: &str, projection: Publication) {
     let text = match view {
         "body" => {
             review_rows(report, &projection);
-            return Ok(());
+            return;
         }
         "json" => projection.json,
         "index" => json_text(&projection.index),
@@ -974,11 +1002,10 @@ pub(super) fn surfaces(
                 "surface",
                 "Choose body, json, index, metadata, names, manifest or log.",
             );
-            return Ok(());
+            return;
         }
     };
     let row = report.row(view, [text.clone()]);
     row.serialized = Some(text);
     row.copy_label = Some("Copy candidate output");
-    Ok(())
 }

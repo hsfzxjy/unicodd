@@ -4,6 +4,7 @@ import { noticeFixture } from '../notice-fixture'
 import { campaignSave } from '../campaign-save'
 import { brokerFixture } from '../broker-fixture'
 import { frameFixture } from '../frame-fixture'
+import { maskEdits } from '../mask-fixture'
 import { production } from '../scenario-content'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -537,6 +538,22 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(transcript(page)).toContainText(
     '0fb5ac99dff724327fb35fa83e100cdb8ea8c2f30973d1d2575ed30786b69dd4',
   )
+  for (const [index, edit] of maskEdits.entries()) {
+    await run(page, 'patch ' + edit.join(' '))
+    if (index === 1) await page.reload()
+  }
+  await run(page, 'audit')
+  await expect(transcript(page)).toContainText('4 approved body ranges · 8 public assets')
+  await page.reload()
+  await run(page, 'cat /reports/publication.txt')
+  await expect(link(page, 'The Parcel')).toBeVisible()
+  await session(page).click()
+  await page.getByRole('button', { name: 'Restart session' }).click()
+  await run(page, 'cat /reports/publication.txt')
+  await expect(transcript(page)).toContainText('Public samples preserved')
+  await run(page, 'local scenario 012-the-parcel')
+  await run(page, 'assets all')
+  await expect(transcript(page)).toContainText('pub-08')
   await run(page, 'local scenario 001-the-relay')
   await expect(session(page)).toHaveAccessibleName(/maintenance/)
   await page.getByRole('button', { name: /^Session:/ }).click()

@@ -127,6 +127,8 @@ enum Command {
     MapSpan,
     JsonCheck,
     Redact,
+    Patch,
+    ReviewPatches,
     Surfaces,
     Audit,
     Targets,
@@ -144,7 +146,7 @@ struct Receipt {
     selection: Vec<String>,
     digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    publication: Option<Review>,
+    publication: Option<PublicationReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bundle: Option<Review>,
 }
@@ -156,10 +158,21 @@ struct Review {
     digest: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+enum PublicationReview {
+    Patched {
+        patches: Vec<publication::Patch>,
+        digest: String,
+    },
+    Legacy(Review),
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Exercise {
     NeedleRule(search::RuleExercise),
+    MaskPatches(publication::PatchExercise),
 }
 
 #[derive(Deserialize)]
@@ -172,6 +185,8 @@ pub struct Request {
     args: Vec<String>,
     candidate: Option<Vec<String>>,
     prior: Option<Receipt>,
+    patches: Option<Vec<publication::Patch>>,
+    patch_selection: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -183,6 +198,10 @@ pub struct Report {
     rows: Vec<Row>,
     candidate: Option<Vec<String>>,
     handoff: Option<Receipt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    patches: Option<Vec<publication::Patch>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    patch_selection: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     transition: Option<Transition>,
 }
@@ -258,13 +277,19 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         args,
         candidate,
         prior,
+        patches,
+        patch_selection,
     } = request;
     let needle = match &exercise {
         Some(Exercise::NeedleRule(fixture)) => {
             fixture.validate(&dataset)?;
             Some(fixture)
         }
-        None => None,
+        _ => None,
+    };
+    let patching = match &exercise {
+        Some(Exercise::MaskPatches(fixture)) => Some(fixture),
+        _ => None,
     };
     if needle.is_some() && !matches!(command, Command::Search | Command::Tokens | Command::Select) {
         return Err(EngineError::new(
@@ -282,8 +307,11 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         Command::Select => (0, &["candidate", "record-set", "source-spans"]),
         Command::Source => (2, &["selection", "source"]),
         Command::MapSpan => (3, &["selection", "source"]),
+        Command::JsonCheck if patching.is_some() => (1, &["selection", "json"]),
         Command::JsonCheck => (1, &["json"]),
         Command::Redact => (3, &["selection", "candidate"]),
+        Command::Patch => (2, &["selection", "candidate", "patch-range"]),
+        Command::ReviewPatches => (0, &["selection", "candidate"]),
         Command::Surfaces => (1, &["selection", "candidate", "surface"]),
         Command::Audit => (0, publication::CHECKS),
         Command::Targets => (0, &[]),
@@ -306,8 +334,21 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         rows: vec![],
         candidate,
         handoff: None,
-        transition: needle.map(|_| Transition::Unchanged),
+        patches,
+        patch_selection,
+        transition: exercise.as_ref().map(|_| Transition::Unchanged),
     };
+    if let Some(fixture) = patching {
+        fixture.run(
+            &dataset,
+            command,
+            &args,
+            prior.as_ref(),
+            &snapshot,
+            &mut report,
+        )?;
+        return Ok(report);
+    }
     match command {
         Command::Search => search::stage(&dataset, &mut report, args, needle.is_some()),
         Command::Tokens => search::tokens(&dataset, &mut report, &args, needle),
@@ -352,7 +393,10 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
                 Command::Audit => {
                     publication::audit(&dataset, policy, &mut report, prior, &snapshot)
                 }
-                _ => unreachable!(),
+                _ => Err(EngineError::new(
+                    ErrorCode::InvalidProgram,
+                    "This operation requires the publication patch exercise.",
+                )),
             }
         }
     }?;

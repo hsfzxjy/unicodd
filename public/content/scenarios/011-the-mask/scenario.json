@@ -11,7 +11,8 @@
   "initialHost": "review-16",
   "dossier": {
     "dataset": "dossier/summer-duty.json",
-    "prior": "010-the-needle"
+    "prior": "010-the-needle",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -21,7 +22,7 @@
         "user": "release-reviewer",
         "role": "release-reviewer"
       },
-      "welcome": "Disclosure review. The sealed originals and disclosure ledger are read-only.",
+      "welcome": "Disclosure review. The sealed originals and review windows are ready.",
       "status": [
         {
           "label": "Client copy",
@@ -63,31 +64,123 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/readme.txt"
+          "content": "files/readme.txt",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          },
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "policy-contract"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "annotation-notes"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "history"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "source-tools"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "publish-tools"
+            }
+          ]
         },
         {
           "id": "policy-contract",
           "path": "/policy/disclosure.txt",
           "type": "file",
-          "content": "files/policy-contract.txt"
+          "content": "files/policy-contract.txt",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
+        },
+        {
+          "id": "annotation-notes",
+          "path": "/policy/annotation-notes.txt",
+          "type": "file",
+          "content": "files/annotation-notes.txt",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          },
+          "format": "evidence",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "source"
+            },
+            {
+              "type": "operationLink",
+              "command": "map-span"
+            }
+          ]
         },
         {
           "id": "history",
           "path": "/logs/redaction-history.log",
           "type": "file",
-          "content": "files/history.txt"
+          "content": "files/history.txt",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          },
+          "format": "log"
         },
         {
           "id": "source-tools",
           "path": "/tools/spans.txt",
           "type": "file",
-          "content": "files/source-tools.txt"
+          "content": "files/source-tools.txt",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          },
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "source"
+            },
+            {
+              "type": "operationLink",
+              "command": "map-span"
+            },
+            {
+              "type": "operationLink",
+              "command": "json-check"
+            }
+          ]
         },
         {
           "id": "publish-tools",
           "path": "/tools/projection.txt",
           "type": "file",
-          "content": "files/publish-tools.txt"
+          "content": "files/publish-tools.txt",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          },
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "patch"
+            },
+            {
+              "type": "operationLink",
+              "command": "surfaces"
+            },
+            {
+              "type": "operationLink",
+              "command": "audit"
+            }
+          ]
         },
         {
           "id": "final-report",
@@ -95,6 +188,8 @@
           "type": "file",
           "content": "files/final-report.txt",
           "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection",
             "flag": "publication_verified"
           },
           "denied": "Publication report is unavailable until the output audit passes."
@@ -103,19 +198,31 @@
           "id": "01-preview",
           "path": "/mail/01-preview",
           "type": "mail",
-          "content": "mail/01-preview.json"
+          "content": "mail/01-preview.json",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
           "id": "02-escapes",
           "path": "/mail/02-escapes",
           "type": "mail",
-          "content": "mail/02-escapes.json"
+          "content": "mail/02-escapes.json",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
           "id": "03-scope",
           "path": "/mail/03-scope",
           "type": "mail",
-          "content": "mail/03-scope.json"
+          "content": "mail/03-scope.json",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         }
       ],
       "recovery": [
@@ -140,7 +247,11 @@
           ],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
           "command": "map-span",
@@ -169,7 +280,11 @@
           ],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
           "command": "json-check",
@@ -187,42 +302,37 @@
           ],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
-          "command": "redact",
-          "actionLabel": "Stage release projection",
-          "label": "Stage release projection",
-          "submitLabel": "Run redact",
+          "command": "patch",
+          "actionLabel": "Patch one body",
+          "label": "Patch one body",
+          "submitLabel": "Apply patch",
           "fields": [
             {
-              "input": "selector",
-              "label": "Span selector",
-              "initial": "literal",
-              "kind": "text"
+              "input": "record",
+              "label": "Record",
+              "initial": ""
             },
             {
-              "input": "replacement",
-              "label": "Replacement",
-              "initial": "marker",
-              "kind": "text"
-            },
-            {
-              "input": "exports",
-              "label": "Export pipeline",
-              "initial": "preview",
-              "kind": "text"
+              "input": "edit",
+              "label": "Edit",
+              "initial": ""
             }
           ],
           "quick": true,
-          "success": [
-            {
-              "type": "message",
-              "text": "Draft public copy staged for audit."
-            }
-          ],
-          "failure": "The current attempt did not pass review.",
-          "invalidates": ["publication_verified"]
+          "success": [],
+          "failure": "The patch could not be staged.",
+          "invalidates": ["publication_verified"],
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
           "command": "surfaces",
@@ -239,7 +349,11 @@
           ],
           "quick": true,
           "success": [],
-          "failure": "The current attempt did not pass review."
+          "failure": "The current attempt did not pass review.",
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         },
         {
           "command": "audit",
@@ -264,7 +378,11 @@
             }
           ],
           "failure": "This candidate failed the publication audit.",
-          "invalidates": ["publication_verified"]
+          "invalidates": ["publication_verified"],
+          "access": {
+            "roles": ["release-reviewer"],
+            "priorHandoff": "selection"
+          }
         }
       ]
     }
@@ -275,7 +393,7 @@
         {
           "host": "review-16",
           "state": "dossier-candidate",
-          "label": "Stage the client copy"
+          "label": "Stage the four body patches"
         },
         {
           "host": "review-16",
@@ -285,7 +403,7 @@
       ],
       "finish": "Read the publication report"
     },
-    "text": "Audit the client copy against the disclosure rules and read the publication report.",
+    "text": "Patch the four original contact values, audit the generated client copy, and read the publication report.",
     "read": "final-report",
     "dossier": "publication",
     "message": "Publication approval filed for delivery.",
@@ -300,5 +418,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": ["dossier-disclosure"]
-  }
+  },
+  "logicRevision": 2
 }

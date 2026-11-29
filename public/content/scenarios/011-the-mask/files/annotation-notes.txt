@@ -1,0 +1,10 @@
+DISCLOSURE ANNOTATIONS / RELEASE POLICY 2
+
+The browser desk measured windows in decoded body UTF-16 code units. The serializer measured bytes of the original JSON document starting at its opening brace. The windows identify neighborhoods to inspect. Patch the full contact value, keeping its label and adjacent punctuation.
+
+FR-201 · Body UTF-16 [82,103) · Withhold the contact value. Keep the surrounding log text and approved keyboard sample.
+FR-202 · Raw JSON UTF-8 [141,147) · This mark belongs to the contact’s initial, just after the escaped workstation glyph. Withhold the complete contact value.
+FR-203 · Raw JSON UTF-8 [124,130) · Review the name following the Duty contact label. The escaped example in sample is public.
+FR-204 · Body UTF-16 [51,73) · The contact value ends before the desk comment. Keep the comment and the exact technical sample.
+
+Use source to compare the marked original neighborhoods. Open the sample separately to check the public wording.

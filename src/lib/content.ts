@@ -3,7 +3,7 @@ import { argumentInspectorIds } from './argument-inspectors.ts'
 import { commandRegistry } from './commands.ts'
 import {
   dossierArity,
-  dossierCandidates,
+  dossierCandidate,
   dossierExerciseKinds,
   dossierPredecessor,
   dossierStages,
@@ -433,6 +433,11 @@ export function createContentLoader(
       const inboxIds = inbox?.messages.map(({ id }) => id) ?? []
       const needleExercise =
         dossier?.exercise?.kind === 'needle-rule' ? dossier.exercise : undefined
+      const maskExercise = dossier?.exercise?.kind === 'mask-patches' ? dossier.exercise : undefined
+      const releaseReviewer = (access?: Guard) =>
+        access?.roles?.length === 1 &&
+        access.roles[0] === 'release-reviewer' &&
+        access.priorHandoff === 'selection'
       const catalogRole = (access?: Guard) =>
         access?.roles?.length === 1 &&
         access.roles[0] === 'catalog-reviewer' &&
@@ -472,18 +477,20 @@ export function createContentLoader(
         const get = field.object('roles', 'flag', 'priorHandoff')
         const priorHandoff = get('priorHandoff').optional((item) => {
           const predecessor = item.ref(
-            ['appeals', 'approvals', 'release', 'dispatch', 'ingestion'] as const,
+            ['appeals', 'approvals', 'release', 'dispatch', 'ingestion', 'selection'] as const,
             'prior handoff',
           )
           if (
-            !recovery?.prior ||
-            !{
-              appeals: brokerExercise,
-              approvals: auditLayout,
-              release: deliveryExercise,
-              dispatch: frameExercise,
-              ingestion: indexExercise,
-            }[predecessor]
+            predecessor === 'selection'
+              ? !maskExercise || !dossier?.prior
+              : !recovery?.prior ||
+                !{
+                  appeals: brokerExercise,
+                  approvals: auditLayout,
+                  release: deliveryExercise,
+                  dispatch: frameExercise,
+                  ingestion: indexExercise,
+                }[predecessor]
           )
             item.fail('The prior handoff must match the case exercise and its predecessor.')
           return predecessor
@@ -576,6 +583,16 @@ export function createContentLoader(
         const command = get('command').ref(datasetCommands, 'dataset command')
         const access = get('access').optional(guard)
         if (
+          (maskExercise || command === 'patch') &&
+          (!maskExercise ||
+            !['source', 'map-span', 'json-check', 'patch', 'surfaces', 'audit'].includes(command) ||
+            !releaseReviewer(access) ||
+            access?.flag)
+        )
+          get('access').fail(
+            'Publication review commands require the release reviewer and verified selection.',
+          )
+        if (
           needleExercise &&
           (!['search', 'tokens', 'select'].includes(command) ||
             !catalogRole(access) ||
@@ -660,6 +677,11 @@ export function createContentLoader(
         const args = fields.map(({ initial }) => initial)
         const arity = isDossierCommand(command) ? dossierArity[command] : recoveryArity[command]
         if (fields.length !== arity) get('fields').fail('Match the command argument count.')
+        if (
+          command === 'patch' &&
+          fields.some(({ initial, kind }) => initial !== '' || kind !== 'text')
+        )
+          get('fields').fail('Both patch arguments start blank.')
         if (command === 'index-view' && args[0] !== 'modern')
           get('fields').fail('Default to the modern candidate reader.')
         if (
@@ -1183,7 +1205,7 @@ export function createContentLoader(
         const gate = access?.flag
         const operation = host?.recovery?.find(({ command }) => command === dossierStages[stage])
         const candidate = host?.recovery?.find(
-          ({ command }) => command === dossierCandidates[stage],
+          ({ command }) => command === dossierCandidate(dossier?.exercise, stage),
         )
         if (
           !dossier ||
@@ -1211,6 +1233,30 @@ export function createContentLoader(
           )
             objective('dossier').fail(
               'The word check evidence differs from the validated client cards.',
+            )
+        }
+        if (maskExercise) {
+          if (
+            !releaseReviewer(access) ||
+            !['source', 'map-span', 'json-check', 'surfaces'].every((name) =>
+              host?.recovery?.some(({ command }) => command === name),
+            )
+          )
+            objective('dossier').fail(
+              'The publication report requires the scoped release reviewer and its inspection commands.',
+            )
+          const sheet = host?.resources.find(({ path }) => path === '/policy/annotation-notes.txt')
+          const lines = sheet?.type === 'file' ? sheet.text.split(/\r?\n/u) : []
+          if (
+            !Array.isArray(maskExercise.annotations) ||
+            !maskExercise.annotations.every(({ record, unit, start, end, note }) =>
+              lines.includes(
+                `${record} · ${unit === 'utf16' ? 'Body UTF-16' : 'Raw JSON UTF-8'} [${start},${end}) · ${note}`,
+              ),
+            )
+          )
+            objective('dossier').fail(
+              'The annotation sheet differs from the sealed review windows.',
             )
         }
       }
@@ -1521,7 +1567,7 @@ export function createContentLoader(
             const command =
               state === 'approval-receipts'
                 ? brokerExercise && 'fetch-consent'
-                : stage && dossierCandidates[stage]
+                : stage && dossierCandidate(dossier?.exercise, stage)
             if (!host.recovery?.some((binding) => binding.command === command))
               step('state').fail('This host does not provide the corresponding operation.')
             step('state').unique(seen, `${hostId}/state/${state}`)

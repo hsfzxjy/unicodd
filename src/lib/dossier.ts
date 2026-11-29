@@ -11,6 +11,7 @@ export const dossierArity = {
   'map-span': 3,
   'json-check': 1,
   redact: 3,
+  patch: 2,
   surfaces: 1,
   audit: 0,
   targets: 0,
@@ -31,6 +32,9 @@ export const dossierCandidates = {
   publication: 'redact',
   bundle: 'extract',
 } as const
+export function dossierCandidate(exercise: DossierExercise | undefined, stage: DossierStage) {
+  return exercise?.kind === 'mask-patches' ? 'patch' : dossierCandidates[stage]
+}
 export const dossierPredecessor: Partial<Record<DossierStage, DossierStage>> = {
   publication: 'selection',
   bundle: 'publication',
@@ -45,7 +49,19 @@ export const dossierExerciseKinds = {
 
 export type DossierExercise =
   | { version: 1; kind: 'needle-rule'; cards: { id: string; body: string; segments: string[] }[] }
-  | ExerciseFixture<'mask-patches' | 'parcel-layout'>
+  | {
+      version: 1
+      kind: 'mask-patches'
+      annotations: {
+        record: string
+        unit: 'utf16' | 'json'
+        start: number
+        end: number
+        note: string
+        sourceDigest: string
+      }[]
+    }
+  | ExerciseFixture<'parcel-layout'>
 
 export function isDossierCommand(command: string): command is DossierCommand {
   return Object.hasOwn(dossierArity, command)
@@ -56,8 +72,39 @@ export interface DossierReceipt {
   snapshot: string
   selection: string[]
   digest: string
-  publication?: { args: string[]; digest: string }
+  publication?: { digest: string } & (
+    { args: string[]; patches?: never } | { patches: DossierPatch[]; args?: never }
+  )
   bundle?: { args: string[]; digest: string }
+}
+
+export interface DossierPatch {
+  record: string
+  startByte: number
+  endByte: number
+  style: 'marker' | 'omit'
+}
+
+export function validPatchTable(value: unknown): value is DossierPatch[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 4 &&
+    Array.from(value).every(
+      (patch: DossierPatch, index, rows) =>
+        patch &&
+        typeof patch === 'object' &&
+        Object.keys(patch).length === 4 &&
+        typeof patch.record === 'string' &&
+        /^[a-zA-Z0-9_-]{1,64}$/u.test(patch.record) &&
+        (index === 0 || rows[index - 1].record < patch.record) &&
+        Number.isInteger(patch.startByte) &&
+        Number.isInteger(patch.endByte) &&
+        patch.startByte >= 0 &&
+        patch.startByte < patch.endByte &&
+        patch.endByte <= 4096 &&
+        (patch.style === 'marker' || patch.style === 'omit'),
+    )
+  )
 }
 
 export function validDossierReceipt(
@@ -75,7 +122,12 @@ export function validDossierReceipt(
     (stage === 'selection'
       ? receipt.publication === undefined
       : validDigest(receipt.publication?.digest) &&
-        validArguments(receipt.publication?.args, dossierArity.redact)) &&
+        (receipt.publication?.patches === undefined
+          ? validArguments(receipt.publication?.args, dossierArity.redact)
+          : receipt.version === 2 &&
+            receipt.publication.args === undefined &&
+            validPatchTable(receipt.publication.patches) &&
+            receipt.publication.patches.length === 4)) &&
     (stage === 'bundle'
       ? validDigest(receipt.bundle?.digest) &&
         validArguments(receipt.bundle?.args, dossierArity.extract)
@@ -83,7 +135,7 @@ export function validDossierReceipt(
   )
 }
 
-function validDigest(value: unknown) {
+export function validDigest(value: unknown) {
   return typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
 }
 
@@ -93,6 +145,7 @@ export function dossierReview(
   prior?: DossierReceipt,
 ): DossierRequest {
   const stage = scenario.objective.dossier!
+  const patches = stage === 'publication' ? receipt.publication?.patches : undefined
   return {
     version: 1,
     dataset: scenario.dossier!.dataset,
@@ -100,6 +153,8 @@ export function dossierReview(
     command: dossierStages[stage],
     args: [],
     candidate: stage === 'selection' ? receipt.selection : receipt[stage]!.args,
+    patches,
+    patchSelection: patches && receipt.digest,
     prior,
   }
 }
@@ -107,6 +162,8 @@ export function dossierReview(
 export function sameReceipt(checked: DossierReceipt | null, stored: DossierReceipt) {
   const sameArgs = (left?: string[], right?: string[]) =>
     JSON.stringify(left) === JSON.stringify(right)
+  const left = checked?.publication?.patches
+  const right = stored.publication?.patches
   return (
     checked?.version === stored.version &&
     checked?.snapshot === stored.snapshot &&
@@ -114,13 +171,29 @@ export function sameReceipt(checked: DossierReceipt | null, stored: DossierRecei
     sameArgs(checked.selection, stored.selection) &&
     checked.publication?.digest === stored.publication?.digest &&
     sameArgs(checked.publication?.args, stored.publication?.args) &&
+    ((left === undefined && right === undefined) ||
+      (left &&
+        right &&
+        left.length === right.length &&
+        left.every(({ record, startByte, endByte, style }, index) => {
+          const patch = right[index]
+          return (
+            record === patch.record &&
+            startByte === patch.startByte &&
+            endByte === patch.endByte &&
+            style === patch.style
+          )
+        }))) &&
     checked.bundle?.digest === stored.bundle?.digest &&
     sameArgs(checked.bundle?.args, stored.bundle?.args)
   )
 }
 
 export function stagesDossierCandidate(command: DossierCommand) {
-  return Object.values(dossierCandidates).some((candidate) => candidate === command)
+  return (
+    command === 'patch' ||
+    Object.values(dossierCandidates).some((candidate) => candidate === command)
+  )
 }
 
 export function validArguments(value: unknown, count: number): value is string[] {
@@ -138,10 +211,12 @@ export interface DossierRequest {
   version: 1
   dataset: unknown
   exercise?: DossierExercise
-  command: DossierCommand
+  command: DossierCommand | 'review-patches'
   args: string[]
   candidate?: string[]
   prior?: DossierReceipt
+  patches?: DossierPatch[]
+  patchSelection?: string
 }
 
 export interface DossierReport {
@@ -151,5 +226,7 @@ export interface DossierReport {
   rows: RecoveryRow[]
   candidate: string[] | null
   handoff: DossierReceipt | null
+  patches?: DossierPatch[]
+  patchSelection?: string
   transition?: WorkspaceTransition
 }

@@ -1,3 +1,5 @@
-Selectors: ledger (protected range references), literal (historical spelling substitution), fold (canonical folded substitution), units-as-bytes (old offset adapter), edit-source (in-place trial), or bytes:<record>=<start>-<end>,... (explicit decoded UTF-8 edges).
-Replacement: omit or marker. Export pipelines: preview, cache, source-json, source-name, source-digest, source-log, double-encode, fresh.
-Use surfaces to read body, json, index, metadata, names, manifest or log. Audit compares the candidate against both the disclosure ledger and the sealed originals.
+patch <record> <edit> stages one decoded body range against the original source. Write utf16:START-END, json:START-END or bytes:START-END. Append /omit for an empty replacement or /marker for [withheld]. The marker is the default. Use clear to remove that record’s patch. You can replace a patch in any accepted coordinate form. Every range refers to the sealed original.
+
+Use surfaces to inspect body, json, index, metadata, names, manifest or log. All candidate outputs are rebuilt from the current patches. Title, technical body text and approved samples remain part of the client copy. Review-only fields stay with the sealed source.
+
+Use audit to verify the exact covered values, all public output surfaces and the original asset identities and digests. Read the publication report to release the verified client copy for delivery.

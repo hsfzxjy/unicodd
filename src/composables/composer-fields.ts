@@ -37,8 +37,8 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
     'label-storage': ['opaque', 'nfc', 'ascii', 'identifier', 'authorization'],
     'search-version': unicodeVersions,
   },
-  source: { view: ['body', 'fold', 'json', 'fields'] },
-  'map-span': { 'offset-space': ['json', 'bytes', 'graphemes', 'scalars', 'utf16'] },
+  source: { view: ['body', 'json', 'sample'] },
+  'map-span': { 'offset-space': ['utf16', 'json', 'bytes'] },
   redact: {
     replacement: ['omit', 'marker'],
     exports: [

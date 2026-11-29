@@ -595,6 +595,27 @@ it('validates the gateway observations, unchanged resource and scoped report', a
   )
 })
 
+it('validates sealed publication sources, the annotation sheet and selection access', async () => {
+  const entry = (await production.manifest()).find(({ id }) => id === '011-the-mask')!
+  const catalog = 'dossier/summer-duty.json'
+  const dataset = JSON.parse((await readProduction(catalog)).toString())
+  dataset.publication.documents[1].json += ' '
+  await expect(override(catalog, dataset).scenario(entry)).rejects.toThrow(
+    /differs from its sealed original JSON digest/,
+  )
+  const notes = entry.scenario.replace('scenario.json', 'files/annotation-notes.txt')
+  const text = (await readProduction(notes)).toString().replace('[141,147)', '[142,147)')
+  await expect(override(notes, new TextEncoder().encode(text)).scenario(entry)).rejects.toThrow(
+    /annotation sheet differs/,
+  )
+  const scenario = JSON.parse((await readProduction(entry.scenario)).toString())
+  delete scenario.hosts[0].recovery.find(({ command }: { command: string }) => command === 'patch')
+    .access.priorHandoff
+  await expect(override(entry.scenario, scenario).scenario(entry)).rejects.toThrow(
+    /release reviewer and verified selection/,
+  )
+})
+
 it('validates client word card coherence, their disclosed evidence, and catalog access', async () => {
   const entry = (await production.manifest()).find(({ id }) => id === '010-the-needle')!
   const exercise = entry.scenario.replace('scenario.json', 'exercise.json')

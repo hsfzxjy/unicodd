@@ -1,15 +1,17 @@
-Recovery controls
+Recovery print reader
 
-prepare stages an identity mapping for the two independently verified owners.
-  Identity key     registration / skeleton / name / fold
-  Original names   preserve / nfc
+preview layout cut isolation notation
 
-preview renders an audit line for each sample.
-  Limit units      utf16 / scalar / grapheme
-  Field limit      1–64
-  Bidi policy      raw / isolate / isolate-first
-  Controls         raw / escape / reject
+Choose three comma-separated field names in print order. Use one name from each pair.
+  CASE or ID        Seven-digit registration
+  LABEL or TXT      Prefix cut from the exact source label
+  STATE or ST       APPROVED, taken from the owner authorization
 
-Keep at least four complete clusters per sample. The UTF-8 budget covers the whole line. Keep the dynamic field and fixed labels in separate visual positions and make suspicious formatting visible.
+Each field prints as KEY=value, joined to the next by one ASCII pipe. Use all three fields. The label may contain neither a pipe nor any active formatting or line break. The registration and state are copied in full outside the cut.
 
-verify checks the current mapping, owner evidence, preview and rollback readiness without applying changes. Changing the plan or preview invalidates the previous dry run. commit applies the verified split once.
+1. Cut a prefix on original text with utf16:N, scalar:N or egc:N, where N is 1–64. A supplementary scalar takes two UTF-16 units. A base and combining mark take two scalars and can form one extended grapheme cluster. Keep the original cluster boundaries, all required label text and source controls. Short sources stop at their ends.
+2. Render formatting controls as visible text. uplus renders U+202E as [U+202E]. braced uses \u{202E}. raw is a diagnostic trial. The joiner in the emoji is part of its original cluster.
+3. Wrap after cutting and escaping. all puts FSI and PDI around every label. rtl wraps a label that contains a right-to-left, Arabic letter or Arabic number bidi class. none leaves fields unwrapped for comparison. The fixed values and pipe separators must retain their positions when the line is read left to right.
+4. Count all UTF-8 bytes, including names, equal signs, pipes and wrappers. FSI plus PDI takes six bytes. Check the separate capacities and exact sample requirements in /samples. Both real labels must stay whole and fit 48 bytes each.
+
+verify checks both approvals, the current printout and the rollback snapshot. A changed recipe requires a fresh dry run. commit checks them again and applies the two-account split once.

@@ -76,7 +76,7 @@ pub(super) struct Mirror {
     modern_search: BTreeMap<String, Vec<String>>,
 }
 
-fn digest(payload: &[u8]) -> String {
+pub(super) fn digest(payload: &[u8]) -> String {
     format!("{:x}", Sha256::digest(payload))
 }
 
@@ -309,14 +309,12 @@ fn dispatch(
 ) -> Result<(), EngineError> {
     let profile = option(profile, 0, "transitional or nontransitional")?;
     let release = match prior {
-        Some(Evidence::Release { identities, outbox })
-            if archive.valid_release(data, identities, outbox) =>
-        {
-            Some(Release {
-                identities: identities.clone(),
-                outbox: outbox.clone(),
-            })
-        }
+        Some(Evidence::Release {
+            identities, outbox, ..
+        }) if archive.valid_release(data, identities, outbox) => Some(Release {
+            identities: identities.clone(),
+            outbox: outbox.clone(),
+        }),
         _ => None,
     };
     report.check("release-required", release.is_some());

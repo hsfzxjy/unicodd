@@ -1,4 +1,4 @@
-import { releaseHandoff } from '../campaign-save'
+import { releaseHandoff } from '../release-fixture'
 import { brokerHandoffs } from '../broker-fixture'
 import { frameFixture } from '../frame-fixture'
 import { production } from '../scenario-content'

@@ -2,4 +2,7 @@
 2026-08-26 / audit 4.2 candidate: scalar cut; supplementary characters no longer split
 2026-08-27 / review: decomposed accent and ZWJ samples still split; bidirectional association unresolved
 
-Review build retains both old cut modes for comparison. Byte capacity applies to the complete UTF-8 audit line, including labels and presentation controls.
+2026-08-27 / review: wrapping the source before clipping used up part of its cut and could leave FSI open
+2026-08-28 / spool refusal: full field names with five clusters and an isolated label used 47 bytes on the 41-byte accent probe and 55 bytes on the 48-byte emoji probe
+
+Both print readers accept the short names on the approved alias list. In a training job, CASE=1234567 and ID=1234567 reserve the same registration slot. The shorter form saves two bytes.

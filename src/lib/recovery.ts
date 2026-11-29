@@ -91,14 +91,37 @@ interface QueueResumeProof {
   visited: string[]
 }
 
+interface AuditLayoutExercise {
+  version: 1
+  kind: 'audit-layout'
+  probeRegistration: string
+  overrideReference: string
+  liveCapacity: number
+  rollbackRevision: string
+}
+
+interface PrintRecipe {
+  layout: ('CASE' | 'ID' | 'LABEL' | 'TXT' | 'STATE' | 'ST')[]
+  cut: { unit: 'utf16' | 'scalar' | 'egc'; count: number }
+  isolation: 'all' | 'rtl' | 'none'
+  notation: 'uplus' | 'braced' | 'raw'
+}
+
+interface PrintReceipt extends PrintRecipe {
+  version: 1
+  lines: [string, string]
+  digest: string
+}
+
 export type RecoveryExercise =
   | BrokerExercise
   | QueueExercise
+  | AuditLayoutExercise
   | { version: 1; kind: 'frame-recovery'; captureDigest: string }
   | ExerciseFixture<
       Exclude<
         (typeof recoveryExerciseKinds)[number],
-        'broker-claims' | 'frame-recovery' | 'queue-resume'
+        'broker-claims' | 'frame-recovery' | 'queue-resume' | 'audit-layout'
       >
     >
 
@@ -108,6 +131,7 @@ export interface CanonicalRecoveryDataset {
   revision: string
   registrations: Registration[]
   appeals: { id: string; registration: string; diagnostic: boolean; title: string }[]
+  auditSamples: { id: string; text: string; minimumClusters: number; capacity: number }[]
   receipts: {
     id: string
     registration: string
@@ -164,6 +188,7 @@ export type RecoveryContext = Readonly<
   Record<string, unknown> & {
     notice?: RestoredNoticeCopy
     queueResume?: QueueResumeProof
+    auditLayout?: { recipe: PrintRecipe; dryRun?: string | null }
     brokerClaims?: BrokerClaim[]
     frameRecovery?: {
       incident: string
@@ -261,7 +286,12 @@ export type Handoff = {
   | { kind: 'notice'; restoredCopy: RestoredNoticeCopy }
   | { kind: 'appeals'; records: string[] }
   | { kind: 'approvals'; approvals: Approval[] }
-  | { kind: 'release'; identities: RestoredIdentity[]; outbox?: OutboxReceipt[] }
+  | {
+      kind: 'release'
+      identities: RestoredIdentity[]
+      outbox?: OutboxReceipt[]
+      print?: PrintReceipt
+    }
   | { kind: 'dispatch'; evidence: DispatchEvidence }
   | { kind: 'ingestion'; evidence: IngestionEvidence }
   | { kind: 'mirror'; evidence: MirrorEvidence }
@@ -275,6 +305,7 @@ export interface RecoveryRequest {
     | 'review-consents'
     | 'review-frames'
     | 'review-queue'
+    | 'review-layout'
     | 'bind'
     | 'probe'
     | 'deframe'
@@ -357,6 +388,30 @@ export function handoffRows(handoff: Handoff): RecoveryRow[] {
     default:
       return []
   }
+}
+
+export function validPrintReceipt(print?: PrintReceipt) {
+  return (
+    print?.version === 1 &&
+    Array.isArray(print.layout) &&
+    print.layout.length === 3 &&
+    [
+      ['CASE', 'ID'],
+      ['LABEL', 'TXT'],
+      ['STATE', 'ST'],
+    ].every((aliases) => print.layout.some((alias) => aliases.includes(alias))) &&
+    ['utf16', 'scalar', 'egc'].includes(print.cut?.unit) &&
+    Number.isInteger(print.cut.count) &&
+    print.cut.count >= 1 &&
+    print.cut.count <= 64 &&
+    ['all', 'rtl', 'none'].includes(print.isolation) &&
+    ['uplus', 'braced', 'raw'].includes(print.notation) &&
+    Array.isArray(print.lines) &&
+    print.lines.length === 2 &&
+    print.lines.every((line) => typeof line === 'string' && line.length > 0 && line.length <= 48) &&
+    typeof print.digest === 'string' &&
+    /^[a-f0-9]{64}$/u.test(print.digest)
+  )
 }
 
 export function sameApprovalHandoff(checked?: Handoff, stored?: Handoff): boolean {

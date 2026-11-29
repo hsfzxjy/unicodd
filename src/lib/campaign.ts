@@ -1,5 +1,5 @@
 import { levelRevision, type MailMessage, type Scenario } from './scenario.ts'
-import { validNoticeCopy, type Handoff } from './recovery.ts'
+import { validNoticeCopy, validPrintReceipt, type Handoff } from './recovery.ts'
 import type { Engine } from '../types.ts'
 import { dossierReview, sameReceipt, validDossierReceipt, type DossierReceipt } from './dossier.ts'
 import type { LevelSave } from './workspace.ts'
@@ -128,7 +128,9 @@ export function validHandoff(handoff: Handoff | undefined): handoff is Handoff {
       return Array.isArray(handoff.approvals) && handoff.approvals.every(approval)
     case 'release':
       return (
-        identities(handoff.identities) && (handoff.outbox === undefined || outbox(handoff.outbox))
+        identities(handoff.identities) &&
+        (handoff.outbox === undefined || outbox(handoff.outbox)) &&
+        (handoff.print === undefined || validPrintReceipt(handoff.print))
       )
     case 'dispatch':
       return Boolean(dispatch(handoff.evidence))
@@ -313,11 +315,18 @@ export function createCampaign(
 
   function complete(id: string, handoff?: Handoff, receipt?: DossierReceipt) {
     const scenario = byId.get(id)
+    const dataset = scenario?.recovery?.dataset
     const destinations: Scenario[] = []
     const newMail: string[] = []
     if (
       (scenario?.objective.handoff && handoff?.kind !== scenario.objective.handoff) ||
-      (scenario?.objective.action === 'commit' && handoff?.kind !== 'release')
+      (scenario?.objective.action === 'commit' && handoff?.kind !== 'release') ||
+      (!dataset?.kind &&
+        dataset?.exercise?.kind === 'audit-layout' &&
+        (!validHandoff(handoff) ||
+          handoff.kind !== 'release' ||
+          !handoff.outbox ||
+          !validPrintReceipt(handoff.print)))
     )
       return { destinations, newMail }
     if (
@@ -382,8 +391,27 @@ export function createCampaign(
     updates.add(id)
   }
 
-  async function verifyDossier(engine: Engine) {
+  async function verifyReceipts(engine: Engine) {
     for (const scenario of available) {
+      const dataset = scenario.recovery?.dataset
+      const committed = handoffs.get(scenario.id)
+      if (
+        committed?.kind === 'release' &&
+        dataset &&
+        !dataset.kind &&
+        dataset.exercise?.kind === 'audit-layout'
+      ) {
+        const result = await engine.runRecovery({
+          version: 1,
+          dataset,
+          command: 'commit',
+          args: [],
+          committed,
+        })
+        if (!result.ok && ['engine_unavailable', 'evaluation_failure'].includes(result.error.code))
+          throw new Error(result.error.message)
+        if (!result.ok || !result.value.solved) invalidate(scenario)
+      }
       const receipt = dossierReceipts.get(scenario.id)
       if (!receipt) continue
       const result = await engine.runDossier(
@@ -577,7 +605,7 @@ export function createCampaign(
     acknowledgeUpdate(id: string) {
       if (updates.delete(id)) persist()
     },
-    verifyDossier,
+    verifyReceipts,
     completed: (id: string) => completed.has(id),
     destinations: () => available.filter(({ id }) => selectable(id)),
     enter,

@@ -1,3 +1,4 @@
+import { printRecipe } from '../release-fixture'
 import { queueFixture } from '../queue-fixture'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -28,15 +29,15 @@ async function seedIndexSave(page: Page) {
   })
 }
 
-test('prepares the release independently through the development entry', async ({ page }) => {
+test('requires the filed approvals in the development entry', async ({ page }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_TEST_PREVIEW), 'Requires the development entry')
   await page.goto('/?scenario=006-the-release')
   await log(page).waitFor({ timeout: 20_000 })
   await expect(page.getByRole('combobox', { name: 'Case' })).toHaveValue('006-the-release')
-  await commandControl(page, 'prepare')
-  await choice(page, 'Identity key').selectOption('registration')
-  await run(page).click()
-  await expect(last(page)).toContainText('Identity mapping staged.')
+  const input = field(page, 'Terminal command')
+  await input.fill('preview ' + printRecipe.join(' '))
+  await input.press('Enter')
+  await expect(last(page)).toContainText('preview is unavailable with the current access.')
   expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign.v1'))).toBeNull()
 })
 
@@ -58,7 +59,7 @@ test('keeps the Release briefing visible in a short viewport', async ({ page }) 
   await expect(checks).toBeInViewport()
   await checks.click()
   const progress = page.getByRole('region', { name: 'Progress', exact: true })
-  await expect(progress.locator('.case-next')).toHaveText(/Next step\s*Stage the split plan/)
+  await expect(progress.locator('.case-next')).toHaveText(/Next step\s*Fit the audit printout/)
   await progress.getByText('Host checks', { exact: true }).click()
   await expect(progress).toContainText('Checks the plan, approvals, preview and rollback readiness')
   await checks.click()
@@ -273,33 +274,36 @@ for (const [width, height] of [
       await expect(log(page).getByRole('region', { name: 'Unicode U+0301' })).toContainText(
         'COMBINING ACUTE ACCENT',
       )
-      await commandControl(page, 'prepare', act)
-      await submit()
-      await expect(last(page)).toContainText('key collides')
-      await choose('Identity key', 'registration')
-      await submit()
       await commandControl(page, 'preview', act)
+      await expect(field(page, 'Layout')).toHaveValue('')
+      await expect(field(page, 'Cut')).toHaveValue('')
+      await expect(choice(page, 'Isolation')).toHaveValue('all')
+      await expect(choice(page, 'Control notation')).toHaveValue('uplus')
+      await fill('Layout', printRecipe[0])
+      await fill('Cut', 'utf16:4')
       await submit()
       await expect(last(page)).toContainText('invalid UTF-16')
-      await choose('Limit units', 'grapheme')
-      await choose('Bidi policy', 'isolate')
-      await choose('Controls', 'escape')
+      await expect(field(page, 'Cut')).toHaveValue('utf16:4')
+      if (width === 390) {
+        await page.setViewportSize({ width, height: 435 })
+        await expect(run(page)).toBeInViewport({ ratio: 1 })
+        await capture('02-audit-retry-keyboard-height')
+        await page.setViewportSize({ width, height })
+      }
+      await fill('Cut', printRecipe[1])
       await submit()
       await expect(last(page)).toContainText('Audit preview passed')
-      const audit = log(page)
+      const mixed = log(page)
         .locator('.terminal-entry')
         .filter({ hasText: 'Audit preview passed' })
         .last()
-      const mixed = audit
         .locator('.report-row')
         .filter({ hasText: 'تمت' })
-        .filter({ hasText: '0002917' })
-      await expect(mixed.locator('bdi')).toHaveText([
-        'rtl',
-        '41/64 UTF-8 bytes',
-        'CASE ',
-        'تمت ',
-        ' 0002917 STATE APPROVED',
+      await expect(mixed).toContainText('42/64 UTF-8 bytes')
+      await expect(mixed.locator('[data-resource-text] bdi')).toHaveText([
+        'ID=0002917',
+        'TXT=تمت ا',
+        'ST=APPROVED',
       ])
       await expect(last(page)).toContainText('Café')
       await expect(last(page)).toContainText('👩‍💻')
@@ -309,7 +313,7 @@ for (const [width, height] of [
         await act(mixed.getByRole('button', { name: 'Copy line' }))
         await expect
           .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-          .toBe('CASE \u2068تمت \u2069 0002917 STATE APPROVED')
+          .toBe('ID=0002917|TXT=\u2068تمت ا\u2069|ST=APPROVED')
       }
       await mixed.scrollIntoViewIfNeeded()
       await capture('02-audit-fields')
@@ -317,10 +321,12 @@ for (const [width, height] of [
       await commandControl(page, 'verify', act, true)
       await expect(last(page).getByRole('heading', { name: 'Dry run passed' })).toBeVisible()
       await commandControl(page, 'verify', act, true)
-      await expect(last(page)).toContainText('Verified original records')
+      await expect(last(page)).toContainText(
+        'Both original registrations and rollback snapshot verified.',
+      )
       await expect(log(page).getByRole('heading', { name: 'Dry run passed' })).toHaveCount(1)
       const progress = page.getByRole('button', { name: /^Progress:/ })
-      await expect(progress).toHaveAccessibleName(/3 of 4 case steps complete/)
+      await expect(progress).toHaveAccessibleName(/2 of 3 case steps complete/)
       await act(progress)
       const details = page.getByRole('region', { name: 'Progress', exact: true })
       await expect(details.locator('.case-next')).toHaveText(/Last step\s*Apply the account split/)
@@ -337,7 +343,9 @@ for (const [width, height] of [
       ).toBeVisible()
       await expect(last(page)).toContainText('0001842Mira')
       await expect(last(page)).toContainText('0002917Mіra')
-      await expect(last(page).getByRole('button', { name: 'U+0456', exact: true })).toBeVisible()
+      await expect(
+        last(page).getByRole('button', { name: 'U+0456', exact: true }).first(),
+      ).toBeVisible()
       const replies = last(page).getByRole('list', { name: 'New mail' })
       await expect(replies.getByRole('button')).toHaveText([
         'It worked',
@@ -354,7 +362,10 @@ for (const [width, height] of [
         .getByRole('heading', { name: 'The Release · Complete' })
         .scrollIntoViewIfNeeded()
       await capture('03-release-closeout')
-      await last(page).getByRole('button', { name: 'U+0456', exact: true }).scrollIntoViewIfNeeded()
+      await last(page)
+        .getByRole('button', { name: 'U+0456', exact: true })
+        .first()
+        .scrollIntoViewIfNeeded()
       await capture('03-restored-identities')
 
       await act(replies.getByRole('button', { name: 'It worked' }))
@@ -371,6 +382,10 @@ for (const [width, height] of [
         'Complete',
       )
       await act(goal)
+      await commandControl(page, 'commit', act)
+      await submit()
+      await expect(last(page)).toContainText('Transaction already applied.')
+      await expect(last(page)).toContainText('Printout 0002917')
       await act(page.getByRole('button', { name: /^Open local inbox/ }))
       await expect(link(page, 'It worked')).toHaveAccessibleDescription(
         'it-worked · Mira / Registration 0002917 Read',

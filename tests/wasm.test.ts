@@ -151,6 +151,7 @@ describe('generated WASM bindings', () => {
           registrations: [],
           receipts: [],
           appeals: [],
+          auditSamples: [],
         },
         context: { 'key\udfff': 'value' },
         command: 'verify',

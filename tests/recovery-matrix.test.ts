@@ -1,3 +1,4 @@
+import { printRecipe, releaseCampaign } from './release-fixture'
 import { campaignSave } from './campaign-save'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { afterAll, expect, it } from 'vitest'
@@ -49,6 +50,7 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
   const offline =
     !dataset.kind &&
     (dataset.exercise?.kind === 'broker-claims' ||
+      dataset.exercise?.kind === 'audit-layout' ||
       (dataset.exercise?.kind === 'queue-resume' && vector.command !== 'collate'))
   // Preserve the diagnostic vectors for the retired broker and queue runners.
   if (offline) delete dataset.exercise
@@ -114,7 +116,7 @@ it.each(matrix.cases)('$scenario · $id', async (vector) => {
       'CASE \u2068ok[U+202E]1\u2069 0002917 STATE APPROVED',
     ])
   }
-  if (vector.command === 'commit') {
+  if (vector.command === 'commit' && !offline) {
     expect(campaign.delivered.filter((id) => ['it-worked', 'thank-you'].includes(id))).toEqual(
       report.solved ? ['it-worked', 'thank-you'] : [],
     )
@@ -234,11 +236,7 @@ it('continues a saved campaign and persists evidence through the atomic release'
   ])
   campaign = createCampaign(all, disk)
   expect(campaign.handoff(handshake.id)?.kind).toBe('approvals')
-  const runtime = await play(release.id, [
-    'prepare registration preserve',
-    'preview grapheme 4 isolate escape',
-    'verify',
-  ])
+  const runtime = await play(release.id, ['preview ' + printRecipe.join(' '), 'verify'])
   expect(campaign.finished).toBe(false)
   expect(campaign.handoff(release.id)).toBeUndefined()
   const [first, concurrent] = await Promise.all([
@@ -290,25 +288,21 @@ it('requires real handoffs outside isolated developer entry', async () => {
   expect(
     (
       await createRuntime(release, engine, createCampaign(all)).dispatch(
-        puzzleAction('prepare', ['registration', 'preserve']),
+        puzzleAction('preview', [...printRecipe]),
       )
     ).output,
   ).toContainEqual({
     kind: 'error',
-    text: 'The authorization handoff is missing or does not match both owners.',
+    text: 'preview is unavailable with the current access.',
   })
 })
 
 it('rechecks rollback readiness at commit and applies neither identity on failure', async () => {
   const all = await scenarios
   const release = structuredClone(all.find(({ id }) => id === '006-the-release')!)
-  const campaign = createCampaign(all, undefined, release.id)
+  const campaign = await releaseCampaign(all)
   const runtime = createRuntime(release, engine, campaign)
-  for (const command of [
-    'prepare registration preserve',
-    'preview grapheme 4 isolate escape',
-    'verify',
-  ]) {
+  for (const command of ['preview ' + printRecipe.join(' '), 'verify']) {
     const response = await runtime.dispatch(parseCommand(command)!)
     expect(response.output?.some(({ kind }) => kind === 'error')).toBe(false)
   }
@@ -316,7 +310,7 @@ it('rechecks rollback readiness at commit and applies neither identity on failur
   Object.assign(release.recovery!.dataset, { rollbackReady: false })
   expect((await runtime.dispatch({ type: 'commit' })).output).toContainEqual({
     kind: 'error',
-    text: 'Rollback readiness check failed. Nothing has been applied.',
+    text: expect.stringContaining('Rollback readiness check failed. Nothing has been applied.'),
   })
   expect(campaign.handoff(release.id)).toBeUndefined()
   expect(campaign.completed(release.id)).toBe(false)

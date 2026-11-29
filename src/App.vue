@@ -224,7 +224,7 @@ function needsOpening() {
 
 async function startCampaign() {
   campaign = createCampaign(scenarios.value, storage, direct)
-  await campaign.verifyDossier(props.engine)
+  await campaign.verifyReceipts(props.engine)
   scenarioId.value = campaign.current
 }
 

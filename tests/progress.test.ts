@@ -1,3 +1,4 @@
+import { printRecipe, releaseCampaign } from './release-fixture'
 import { expect, it } from 'vitest'
 import { createCampaign } from '../src/lib/campaign'
 import { parseCommand } from '../src/lib/commands'
@@ -115,20 +116,21 @@ it('counts both authentic receipts once and leaves the authorization read as the
   expect(runtime.caseProgress).toMatchObject({ completed: 3, nextIndex: -1 })
 })
 
-it('recalculates Release progress when a new plan invalidates the preview and dry run', async () => {
+it('recalculates Release progress when a changed print recipe invalidates the dry run', async () => {
   const scenarios = await production.campaign(await production.manifest())
   const scenario = scenarios.find(({ id }) => id === '006-the-release')!
-  const campaign = createCampaign(scenarios, undefined, scenario.id)
+  const campaign = await releaseCampaign(scenarios)
   const runtime = createRuntime(scenario, engine, campaign)
   const run = (command: string) => runtime.dispatch(parseCommand(command)!)
 
-  await run('prepare registration preserve')
-  await run('preview grapheme 4 isolate escape')
+  await run('preview ' + printRecipe.join(' '))
   await run('verify')
-  expect(runtime.caseProgress).toMatchObject({ completed: 3, nextIndex: 3 })
-  await run('prepare registration preserve')
-  expect(runtime.caseProgress).toMatchObject({ completed: 1, nextIndex: 1 })
+  expect(runtime.caseProgress).toMatchObject({ completed: 2, nextIndex: 2 })
+  await run('preview ' + printRecipe.join(' '))
+  expect(runtime.caseProgress).toMatchObject({ completed: 2, nextIndex: 2 })
+  await run('preview CASE,STATE,LABEL egc:5 all uplus')
+  expect(runtime.caseProgress).toMatchObject({ completed: 0, nextIndex: 0 })
   await run('commit')
-  expect(runtime.caseProgress).toMatchObject({ completed: 1, nextIndex: 1 })
+  expect(runtime.caseProgress).toMatchObject({ completed: 0, nextIndex: 0 })
   expect(campaign.progress.completed).toBe(0)
 })

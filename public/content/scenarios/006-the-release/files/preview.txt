@@ -4,4 +4,10 @@ Café draft
 abc👩‍💻!
 تمت الموافقة 0001842
 
-The ASCII registration anchor following each field in the audit line is 0002917. It identifies the case under review. The number inside the last field is part of the original status note.
+Probe registration: 0002917
+accent · 41 UTF-8 bytes · Café draft
+zwj · 48 UTF-8 bytes · abc👩‍💻!
+rtl · 64 UTF-8 bytes · تمت الموافقة 0001842
+
+Each probe needs at least four complete original clusters. The fourth cluster of the accent field contains e and its combining mark. The fourth cluster of the emoji field contains the woman, joiner and laptop.
+The number inside the Arabic note stays part of its label. The separate probe registration field always identifies 0002917.

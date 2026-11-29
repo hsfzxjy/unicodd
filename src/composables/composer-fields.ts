@@ -25,9 +25,8 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
     originals: ['preserve', 'nfc'],
   },
   preview: {
-    units: ['utf16', 'scalar', 'grapheme'],
-    bidi: ['raw', 'isolate', 'isolate-first'],
-    controls: ['raw', 'escape', 'reject'],
+    isolation: ['all', 'rtl', 'none'],
+    notation: ['uplus', 'braced', 'raw'],
   },
   resolve: { profile: hostProfiles },
   dispatch: { profile: hostProfiles },

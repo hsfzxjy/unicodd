@@ -1,3 +1,4 @@
+import { alternatePrintRecipe, printRecipe } from '../release-fixture'
 import { queueFixture } from '../queue-fixture'
 import { noticeFixture } from '../notice-fixture'
 import { campaignSave } from '../campaign-save'
@@ -26,11 +27,12 @@ async function openCampaign(page: Page, path = '/') {
 
 async function run(page: Page, text: string) {
   const tag = page.getByRole('button', { name: /^Change command:/ })
+  const input = page.getByRole('textbox', { name: 'Terminal command' })
+  await expect(tag.or(input)).toBeVisible()
   if (await tag.count()) {
     await tag.click()
     await page.getByRole('menuitem', { name: 'Edit command name…' }).click()
   }
-  const input = page.getByRole('textbox', { name: 'Terminal command' })
   await expect(input).toBeEditable()
   await input.fill(text)
   await input.press('Enter')
@@ -437,8 +439,7 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await page.reload()
   await run(page, 'local scenario 006-the-release')
   await run(page, 'cat /tools/recovery.txt')
-  await expect(transcript(page)).toContainText('The UTF-8 budget covers the whole line.')
-  await run(page, 'prepare registration preserve')
+  await expect(transcript(page)).toContainText('Count all UTF-8 bytes')
   await run(page, 'verify')
   await expect(transcript(page).locator('.terminal-entry').last()).toContainText(
     'No passing audit preview for the current plan.',
@@ -448,16 +449,30 @@ test('completes and replays the recovery and archive arcs across reloads', async
     'No passing audit preview for the current plan.',
   )
   await expect(goalButton(page, 'In progress')).toBeVisible()
-  await run(page, 'preview grapheme 4 isolate escape')
+  await run(page, 'preview ' + printRecipe.join(' '))
   await run(page, 'verify')
+  await run(page, 'preview CASE,STATE,LABEL egc:5 all uplus')
+  await expect(transcript(page)).toContainText('55/48 UTF-8 bytes')
+  await page.reload()
+  await run(page, 'commit')
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText(
+    'Run a passing dry run',
+  )
+  await run(page, 'preview ' + alternatePrintRecipe.join(' '))
+  await run(page, 'verify')
+  await page.reload()
   await run(page, 'commit')
   await expect(transcript(page)).toContainText('RECOVERY COMPLETE')
   await expect(page.getByRole('button', { name: 'Goal: Complete', exact: true })).toBeVisible()
   await expect(link(page, 'The Other Side')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Goal: Complete', exact: true })).toBeVisible()
+  await session(page).click()
+  await page.getByRole('button', { name: 'Restart session' }).click()
   await run(page, 'commit')
   await expect(transcript(page)).toContainText('Transaction already applied.')
+  await expect(transcript(page)).toContainText('LABEL=Mіra')
+  await expect(transcript(page)).toContainText('CASE=0002917')
   await run(page, 'local mail it-worked')
   await expect(transcript(page)).toContainText('Only mine.')
   await run(page, 'local scenario 007-the-other-side')
@@ -535,20 +550,20 @@ test('switches levels in a debug session and keeps the campaign save separate', 
   const levels = page.getByRole('combobox', { name: 'Debug level' })
   await expect(levels).toHaveValue('006-the-release')
   await expect(levels.getByRole('option')).toHaveCount(12)
-  await run(page, 'prepare registration preserve')
-  await expect(transcript(page)).toContainText('Identity mapping staged.')
-  await page.getByRole('textbox', { name: 'Terminal command' }).fill('preview grapheme')
+  await run(page, 'cat /plans/8c2f.txt')
+  await expect(transcript(page)).toContainText('Rollback snapshot')
+  await page.getByRole('textbox', { name: 'Terminal command' }).fill('preview CASE,TXT,ST')
   await page.screenshot({ path: info.outputPath('debug-level-desktop.png') })
 
   await levels.selectOption('009-the-boundary')
   await expect(levels).toHaveValue('009-the-boundary')
-  await expect(transcript(page)).not.toContainText('Identity mapping staged.')
+  await expect(transcript(page)).not.toContainText('Rollback snapshot')
   await page.setViewportSize({ width: 390, height: 435 })
   await page.screenshot({ path: info.outputPath('debug-level-compact.png') })
   await levels.selectOption('006-the-release')
-  await expect(transcript(page)).toContainText('Identity mapping staged.')
+  await expect(transcript(page)).toContainText('Rollback snapshot')
   await expect(page.getByRole('textbox', { name: 'Terminal command' })).toHaveValue(
-    'preview grapheme',
+    'preview CASE,TXT,ST',
   )
   expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign.v1'))).toBe(saved)
 

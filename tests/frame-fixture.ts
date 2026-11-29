@@ -1,5 +1,5 @@
 import type { Handoff, RecoveryRequest } from '../src/lib/recovery'
-import { releaseHandoff } from './campaign-save'
+import { releaseHandoff, releaseFixture } from './release-fixture'
 import { engine, production } from './scenario-content'
 
 export async function frameFixture(prior?: Extract<Handoff, { kind: 'dispatch' }>) {
@@ -22,7 +22,7 @@ export async function frameFixture(prior?: Extract<Handoff, { kind: 'dispatch' }
         'https://strasse.trace.test/archive/GW-1842',
         'https://straße.trace.test/archive/GW-2917/Cafe\u0301',
       ],
-      prior: await releaseHandoff(gatewayData),
+      prior: await releaseHandoff((await releaseFixture()).dataset),
     })
     if (!delivered.ok || delivered.value.handoff?.kind !== 'dispatch')
       throw new Error('Could not produce the receiver fixture dispatch.')

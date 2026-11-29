@@ -1,3 +1,4 @@
+import { releaseFixture, releaseHandoff } from './release-fixture'
 import { noticeCase, noticeFixture } from './notice-fixture'
 import { campaignSave } from './campaign-save'
 import { createHash } from 'node:crypto'
@@ -78,15 +79,7 @@ const lineage = (async () => {
     [noticeCase]: proofs[0].handoff,
   }
   const approvals = recovery['005-the-handshake']
-  const plan = await evaluate('prepare', ['registration', 'preserve'], approvals)
-  const preview = await evaluate('preview', ['grapheme', '4', 'isolate', 'escape'], undefined, {
-    context: plan.context,
-  })
-  const verified = await evaluate('verify', [], approvals, { context: preview.context })
-  const release = extract(
-    (await evaluate('commit', [], approvals, { context: verified.context })).handoff,
-    'release',
-  )
+  const release = await releaseHandoff((await releaseFixture()).dataset, approvals)
   const dispatch = extract((await evaluate('dispatch', route, release)).handoff, 'dispatch')
   const { marks, reference, run } = await frameFixture(dispatch)
   let context: RecoveryContext | undefined
@@ -421,7 +414,9 @@ it('resumes completed release saves, restores read gates, and applies each hando
   )
   campaign = createCampaign(
     all.map((scenario) =>
-      scenario.id === releaseScenario.id ? { ...scenario, logicRevision: 2 } : scenario,
+      scenario.id === releaseScenario.id
+        ? { ...scenario, logicRevision: (scenario.logicRevision ?? 1) + 1 }
+        : scenario,
     ),
     disk,
   )

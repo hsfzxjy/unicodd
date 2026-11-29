@@ -22,7 +22,7 @@ it('loads the production scenario catalog in progression order', async () => {
   ])
   const scenarios = await production.campaign(entries)
   expect(scenarios.map(({ objective }) => (objective.progress?.steps.length ?? 0) + 1)).toEqual([
-    2, 2, 3, 3, 3, 4, 2, 2, 2, 3, 3, 3,
+    2, 2, 3, 3, 3, 3, 2, 2, 2, 3, 3, 3,
   ])
   expect(await readdir(productionRoot)).toEqual([
     'dossier',
@@ -502,6 +502,22 @@ it('requires the printer receipt and queue snapshot to match the playable eviden
       new TextEncoder().encode((await body(snapshot)).replace('Åtkomst', 'Atkomst')),
     ).scenario(backlog),
   ).rejects.toThrow(/queue snapshot or handoff differs/)
+})
+
+it('checks the Release spool evidence and approval guard against the audit fixture', async () => {
+  const release = (await production.manifest())[5]
+  const controls = release.scenario.replace('scenario.json', 'files/controls.txt')
+  const body = (await readProduction(controls))
+    .toString()
+    .replace('Required reference: 12', 'Required reference: 1')
+  await expect(
+    override(controls, new TextEncoder().encode(body)).scenario(release),
+  ).rejects.toThrow(/audit scope, print samples and rollback snapshot/)
+  const authored = JSON.parse((await readProduction(release.scenario)).toString())
+  delete authored.hosts[0].recovery[0].access.priorHandoff
+  await expect(override(release.scenario, authored).scenario(release)).rejects.toThrow(
+    /verified approvals/,
+  )
 })
 
 it('passes the dossier exercise separately from the sealed catalog', async () => {

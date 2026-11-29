@@ -39,6 +39,7 @@ pub struct Dataset {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 enum Exercise {
+    AuditLayout(audit::LayoutFixture),
     QueueResume(queue::ResumeFixture),
     BrokerClaims(broker::Fixture),
     FrameRecovery(archive::FrameExercise),
@@ -100,6 +101,8 @@ enum Evidence {
         identities: Vec<RestoredIdentity>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         outbox: Vec<archive::Source>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        print: Option<audit::PrintReceipt>,
     },
     Dispatch {
         evidence: archive::Dispatch,
@@ -136,6 +139,8 @@ pub struct Context {
     plan: Option<Plan>,
     preview: Option<audit::Options>,
     verified: bool,
+    #[serde(rename = "auditLayout", skip_serializing_if = "Option::is_none")]
+    audit_layout: Option<audit::LayoutWork>,
     #[serde(rename = "brokerClaims", skip_serializing_if = "Vec::is_empty")]
     broker_claims: Vec<broker::Claim>,
     #[serde(rename = "frameRecovery", skip_serializing_if = "Option::is_none")]
@@ -231,6 +236,8 @@ pub enum Operation {
     ReviewConsents,
     Prepare,
     Preview,
+    #[serde(rename = "review-layout")]
+    ReviewLayout,
     Verify,
     Commit,
     Resolve,
@@ -303,9 +310,17 @@ impl Operation {
                 "owner-match",
             ],
             Self::Prepare => PLAN.to_vec(),
-            Self::Preview => AUDIT.to_vec(),
+            Self::Preview | Self::ReviewLayout => {
+                [AUDIT, audit::LAYOUT_CHECKS, &["approvals"]].concat()
+            }
             Self::Verify | Self::Commit => {
-                let mut checks = [PLAN, AUDIT, &["preview-required", "rollback"]].concat();
+                let mut checks = [
+                    PLAN,
+                    AUDIT,
+                    audit::LAYOUT_CHECKS,
+                    &["preview-required", "rollback"],
+                ]
+                .concat();
                 if matches!(self, Self::Commit) {
                     checks.extend(["verified", "restored"]);
                 }
@@ -561,6 +576,7 @@ fn validate_dataset(data: &Dataset) -> Result<(), EngineError> {
         archive.validate(data)?;
     }
     match &data.exercise {
+        Some(Exercise::AuditLayout(fixture)) => fixture.validate(data)?,
         Some(Exercise::QueueResume(fixture)) => fixture.validate(data)?,
         Some(Exercise::BrokerClaims(fixture)) => fixture.validate(data)?,
         Some(Exercise::FrameRecovery(fixture)) => archive::validate_frame_exercise(data, fixture)?,
@@ -838,6 +854,15 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         }
         (Some(exercise), _) => {
             match exercise {
+                Exercise::AuditLayout(fixture) => run_audit_layout(
+                    &data,
+                    fixture,
+                    command,
+                    &args,
+                    prior,
+                    committed.as_ref(),
+                    &mut report,
+                )?,
                 Exercise::QueueResume(fixture) => fixture.run(
                     &data,
                     command,
@@ -976,8 +1001,9 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
         }
         (Operation::Verify | Operation::Commit, []) => {
             if matches!(command, Operation::Commit) {
-                if let Some(Evidence::Release { identities, outbox }) =
-                    data.prior_evidence(committed.as_ref())
+                if let Some(Evidence::Release {
+                    identities, outbox, ..
+                }) = data.prior_evidence(committed.as_ref())
                 {
                     report.check(
                         "restored",
@@ -1045,8 +1071,11 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
                             .map(|archive| archive.sources.clone())
                             .unwrap_or_default();
                         archive::queued_rows(&outbox, &mut report);
-                        report.handoff =
-                            Some(data.handoff(Evidence::Release { identities, outbox }));
+                        report.handoff = Some(data.handoff(Evidence::Release {
+                            identities,
+                            outbox,
+                            print: None,
+                        }));
                     }
                 }
             } else {
@@ -1094,6 +1123,183 @@ fn valid_release(data: &Dataset, identities: &[RestoredIdentity]) -> bool {
                 .iter()
                 .any(|source| source.id == r.approval.registration && source.name == r.name)
         })
+}
+
+fn approved_identities(data: &Dataset, prior: Option<&Evidence>) -> Option<Vec<RestoredIdentity>> {
+    let Some(Evidence::Approvals { approvals }) = prior else {
+        return None;
+    };
+    if !data.valid_approvals(approvals) {
+        return None;
+    }
+    data.registrations
+        .iter()
+        .map(|source| {
+            let approval = approvals
+                .iter()
+                .find(|approval| approval.registration == source.id)?;
+            Some(RestoredIdentity {
+                canonical: source.id.clone(),
+                name: source.name.clone(),
+                approval: approval.clone(),
+            })
+        })
+        .collect()
+}
+
+fn run_audit_layout(
+    data: &Dataset,
+    fixture: &audit::LayoutFixture,
+    command: Operation,
+    args: &[&str],
+    prior: Option<&Evidence>,
+    committed: Option<&Handoff>,
+    report: &mut Report,
+) -> Result<(), EngineError> {
+    report.transition = Some(Transition::Unchanged);
+    let preview = match (command, args) {
+        (Operation::Preview, [layout, cut, isolation, notation]) => {
+            Some(audit::Recipe::parse([layout, cut, isolation, notation])?)
+        }
+        (Operation::ReviewLayout | Operation::Verify | Operation::Commit, []) => None,
+        _ => {
+            return Err(invalid(
+                "This operation is unavailable for the audit layout exercise.",
+            ))
+        }
+    };
+    let archive = data.archive.as_ref().expect("validated layout archive");
+    if matches!(command, Operation::Commit) && committed.is_some() {
+        let Some(Evidence::Release {
+            identities,
+            outbox,
+            print: Some(print),
+        }) = data.prior_evidence(committed)
+        else {
+            report.check("restored", false);
+            return Ok(());
+        };
+        let canonical = valid_release(data, identities)
+            && identities
+                .iter()
+                .all(|identity| identity.canonical == identity.approval.registration)
+            && archive.sources == *outbox;
+        if !canonical {
+            report.check("restored", false);
+            return Ok(());
+        }
+        let checked = fixture.audit(
+            data,
+            print.recipe,
+            identities,
+            audit::Detail::Silent,
+            report,
+        );
+        report.check("restored", checked.as_ref() == Some(print));
+        if report.solved {
+            release_rows(data, identities, report);
+            print.rows(identities, report);
+            archive::queued_rows(outbox, report);
+        }
+        return Ok(());
+    }
+
+    let identities = approved_identities(data, prior);
+    report.check("approvals", identities.is_some());
+    if !report.solved {
+        if matches!(command, Operation::ReviewLayout) {
+            report.context = Context::default();
+        } else if matches!(command, Operation::Verify | Operation::Commit) {
+            if let Some(work) = &mut report.context.audit_layout {
+                work.dry_run = None;
+                report.transition = Some(Transition::ReplaceAndInvalidate);
+            }
+        }
+        return Ok(());
+    }
+    let identities = identities.expect("approved identities");
+    let previous = report.context.audit_layout.as_ref();
+    let Some(recipe) = preview.or_else(|| previous.map(|work| work.recipe)) else {
+        if matches!(command, Operation::ReviewLayout) {
+            report.check("layout", false);
+        } else {
+            report.check("preview-required", false);
+        }
+        return Ok(());
+    };
+    let detail = match command {
+        Operation::Preview => audit::Detail::Preview,
+        Operation::Verify => audit::Detail::Verify,
+        _ => audit::Detail::Silent,
+    };
+    let same_recipe = previous.is_some_and(|work| work.recipe == recipe);
+    let saved_seal = previous.and_then(|work| work.dry_run.clone());
+    if matches!(command, Operation::Preview | Operation::Verify) {
+        for identity in &identities {
+            let row = report.row(
+                &identity.canonical,
+                [
+                    &identity.name,
+                    &identity.approval.owner,
+                    &identity.approval.receipt,
+                ],
+            );
+            row.inspect.push(identity.name.clone());
+        }
+    }
+    let print = fixture.audit(data, recipe, &identities, detail, report);
+    let verified = data.rollback_ready
+        && print
+            .as_ref()
+            .is_some_and(|print| saved_seal.as_deref() == Some(print.seal()));
+    let mut work = audit::LayoutWork {
+        recipe,
+        dry_run: saved_seal.clone().filter(|_| verified),
+    };
+    match command {
+        Operation::Preview => {
+            if !same_recipe || (saved_seal.is_some() && !verified) {
+                if !same_recipe {
+                    work.dry_run = None;
+                }
+                report.transition = Some(Transition::ReplaceAndInvalidate);
+            }
+        }
+        Operation::ReviewLayout => {}
+        Operation::Verify => {
+            report.check("rollback", data.rollback_ready);
+            if report.solved {
+                work.dry_run = print.as_ref().map(|print| print.seal().to_owned());
+                report.transition = Some(Transition::ReplaceWorkspace);
+            } else {
+                report.transition = Some(Transition::ReplaceAndInvalidate);
+            }
+        }
+        Operation::Commit => {
+            report.check("rollback", data.rollback_ready);
+            report.check("verified", verified);
+            if report.solved {
+                let print = print.expect("verified printout");
+                release_rows(data, &identities, report);
+                print.rows(&identities, report);
+                archive::queued_rows(&archive.sources, report);
+                report.handoff = Some(data.handoff(Evidence::Release {
+                    identities,
+                    outbox: archive.sources.clone(),
+                    print: Some(print),
+                }));
+                report.transition = Some(Transition::ReplaceWorkspace);
+            } else if saved_seal.is_some() {
+                report.transition = Some(Transition::ReplaceAndInvalidate);
+            }
+        }
+        _ => unreachable!(),
+    }
+    report.context = Context {
+        audit_layout: recipe.valid().then_some(work),
+        ..Context::default()
+    };
+    Ok(())
 }
 
 fn release_rows(data: &Dataset, identities: &[RestoredIdentity], report: &mut Report) {

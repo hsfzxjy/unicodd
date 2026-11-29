@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "kind": "audit-layout",
+  "probeRegistration": "0002917",
+  "overrideReference": "12",
+  "liveCapacity": 48,
+  "rollbackRevision": "rollback-8c2f-r3"
+}

@@ -33,6 +33,7 @@ import {
   sameAppealHandoff,
   sameApprovalHandoff,
   sameNoticeHandoff,
+  validPrintReceipt,
   type Handoff,
   type RecoveryCommand,
   type RecoveryContext,
@@ -198,6 +199,8 @@ export function createRuntime(
   const noticeReplay = recoveryDataset?.kind === 'notice-replay' ? recoveryDataset : undefined
   const hasRecoveryExercise = recoveryDataset && !recoveryDataset.kind && recoveryDataset.exercise
   const queueExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'queue-resume'
+  const auditLayout = hasRecoveryExercise && hasRecoveryExercise.kind === 'audit-layout'
+  const auditFlags = ['preview_ready', 'plan_verified', 'released']
   const brokerExercise = hasRecoveryExercise && hasRecoveryExercise.kind === 'broker-claims'
   const frameExercise =
     hasRecoveryExercise && hasRecoveryExercise.kind === 'frame-recovery'
@@ -310,14 +313,15 @@ export function createRuntime(
                     scenario.flags.includes(flag) &&
                     flag !== dossierReportFlag &&
                     !(queueExercise && flag === 'replay_verified') &&
+                    !(auditLayout && auditFlags.includes(flag)) &&
                     !(recoveryReview && reportFlags.includes(flag)),
                 ),
-                ...(recoveryReview ? state.flags : []),
+                ...(recoveryReview || auditLayout ? state.flags : []),
               ]),
             ]
           : state.flags,
         completed:
-          scenario.dossier || noticeReplay || queueExercise
+          scenario.dossier || noticeReplay || queueExercise || auditLayout
             ? campaign.completed(scenario.id)
             : saved.completed,
         recovery,
@@ -416,6 +420,26 @@ export function createRuntime(
       return false
     if (incoming.kind === 'dispatch')
       return incoming.evidence.captureDigest === frameExercise?.captureDigest
+    if (incoming.kind === 'approvals') {
+      return (
+        incoming.approvals.length === recoveryDataset.registrations.length &&
+        recoveryDataset.registrations.every(({ id, owner }) =>
+          incoming.approvals.some(
+            (approval) =>
+              approval.registration === id &&
+              approval.owner === owner &&
+              recoveryDataset.receipts.some(
+                (receipt) =>
+                  receipt.id === approval.receipt &&
+                  receipt.registration === id &&
+                  receipt.owner === owner &&
+                  receipt.verified &&
+                  !receipt.diagnostic,
+              ),
+          ),
+        )
+      )
+    }
     const appeals = recoveryDataset.appeals.filter(({ diagnostic }) => !diagnostic)
     return (
       incoming.records.length === appeals.length &&
@@ -456,6 +480,28 @@ export function createRuntime(
   async function restoreWorkspace() {
     const before = state
     const host = before.host?.id
+    if (
+      auditLayout &&
+      host &&
+      before.recovery?.[host] &&
+      availableOperations().some(({ command }) => command === 'preview')
+    ) {
+      const checked = await engine.runRecovery({
+        version: 1,
+        dataset: recoveryDataset!,
+        command: 'review-layout',
+        args: [],
+        context: before.recovery[host].context,
+        prior: campaign.priorHandoff(scenario.id),
+      })
+      if (state !== before || (!checked.ok && isTransient(checked.error.code))) return
+      const flags = before.flags.filter((flag) => !auditFlags.includes(flag))
+      const context = checked.ok ? checked.value.context : {}
+      if (checked.ok && checked.value.solved && context.auditLayout) flags.push('preview_ready')
+      if (context.auditLayout?.dryRun) flags.push('plan_verified')
+      state = { ...before, flags, recovery: { ...before.recovery, [host]: { context } } }
+      return
+    }
     if (
       queueExercise &&
       host &&
@@ -738,7 +784,8 @@ export function createRuntime(
     const released = campaign.handoff(scenario.id)?.kind === 'release'
     return [...(state.host?.operations ?? []), ...(state.host?.recovery ?? [])].filter(
       ({ command, access }) =>
-        allows(access) && (!released || command === scenario.objective.action),
+        (!released || command === scenario.objective.action) &&
+        allows(released && auditLayout ? { ...access, priorHandoff: undefined } : access),
     )
   }
 
@@ -1064,7 +1111,7 @@ export function createRuntime(
           visitedHosts: campaign.visitedHosts,
           updatedLevels: campaign.updates,
         }
-        if (noticeReplay || queueExercise) await restoreWorkspace()
+        if (noticeReplay || queueExercise || auditLayout) await restoreWorkspace()
         return { output: [narrative(host.welcome)] }
       }
       case 'ls':
@@ -1229,7 +1276,10 @@ export function createRuntime(
                     !validHandoff(report.handoff) ||
                     report.handoff.kind !== requiredHandoff ||
                     report.handoff.incident !== recoveryDataset?.incident ||
-                    report.handoff.revision !== recoveryDataset.revision))
+                    report.handoff.revision !== recoveryDataset.revision ||
+                    (auditLayout &&
+                      report.handoff.kind === 'release' &&
+                      (!report.handoff.outbox || !validPrintReceipt(report.handoff.print)))))
               )
                 return error('The evaluator did not return valid evidence for this result.')
             }

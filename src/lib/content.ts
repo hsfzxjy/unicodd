@@ -438,6 +438,8 @@ export function createContentLoader(
         access?.roles?.length === 1 && access.roles[0] === 'support-auditor' && !access.priorHandoff
       const frameExercise =
         canonical?.exercise?.kind === 'frame-recovery' ? canonical.exercise : undefined
+      const auditLayout =
+        canonical?.exercise?.kind === 'audit-layout' ? canonical.exercise : undefined
 
       function identity(field: Field): Identity {
         const get = field.object('user', 'role')
@@ -447,8 +449,16 @@ export function createContentLoader(
       function guard(field: Field): Guard {
         const get = field.object('roles', 'flag', 'priorHandoff')
         const priorHandoff = get('priorHandoff').optional((item) => {
-          const predecessor = item.ref(['appeals', 'dispatch'] as const, 'prior handoff')
-          if (!recovery?.prior || (predecessor === 'appeals' ? !brokerExercise : !frameExercise))
+          const predecessor = item.ref(
+            ['appeals', 'approvals', 'dispatch'] as const,
+            'prior handoff',
+          )
+          if (
+            !recovery?.prior ||
+            !{ appeals: brokerExercise, approvals: auditLayout, dispatch: frameExercise }[
+              predecessor
+            ]
+          )
             item.fail('The prior handoff must match the case exercise and its predecessor.')
           return predecessor
         })
@@ -545,6 +555,17 @@ export function createContentLoader(
           'dataset command',
         )
         const access = get('access').optional(guard)
+        if (
+          auditLayout &&
+          (!['preview', 'verify', 'commit'].includes(command) ||
+            access?.roles?.length !== 1 ||
+            access.roles[0] !== 'recovery-operator' ||
+            access.priorHandoff !== 'approvals' ||
+            access.flag)
+        )
+          get('access').fail(
+            'Release commands require a recovery operator and the verified approvals.',
+          )
         const queueCommand = command === 'queue-view' || command === 'resume'
         if (queueExercise && !queueCommand && command !== 'collate' && command !== 'recover')
           get('command').fail('Only queue continuation commands use the printer fixture.')
@@ -591,6 +612,14 @@ export function createContentLoader(
         const arity = isDossierCommand(command) ? dossierArity[command] : recoveryArity[command]
         if (fields.length !== arity) get('fields').fail('Match the command argument count.')
         if (
+          auditLayout &&
+          command === 'preview' &&
+          (args.join('/') !== '//all/uplus' || fields.some(({ kind }) => kind !== 'text'))
+        )
+          get('fields').fail(
+            'Use blank layout and cut text, with all and uplus as the initial options.',
+          )
+        if (
           command === 'resume' &&
           (args.some(Boolean) ||
             fields[0].kind !== 'payload' ||
@@ -612,9 +641,11 @@ export function createContentLoader(
             ? ['header', 'lookup,hold,strip', 'all']
             : command === 'restore-notice'
               ? ['lookup,hold,strip', 'resolve,guard,size']
-              : command === 'resume'
-                ? ['Printer test', 'AP-TEST']
-                : args
+              : auditLayout && command === 'preview'
+                ? ['CASE,STATE,LABEL', 'egc:5', 'all', 'uplus']
+                : command === 'resume'
+                  ? ['Printer test', 'AP-TEST']
+                  : args
         const baseline = isDossierCommand(command)
           ? await engine.runDossier({
               version: 1,
@@ -923,7 +954,7 @@ export function createContentLoader(
           ['ingest', 'quarantine'],
           ['quarantine', 'frame-check'],
           ['frame-check', 'capture'],
-          ['preview', 'prepare'],
+          ...(auditLayout ? [] : ([['preview', 'prepare']] as const)),
           ['verify', 'preview'],
           ['commit', 'verify'],
         ] as const) {
@@ -1025,6 +1056,34 @@ export function createContentLoader(
       )
       if (Boolean(read) === Boolean(action))
         get('objective').fail('Specify one read or action completion trigger.')
+      if (auditLayout && canonical) {
+        const host = hosts.find(({ id }) => id === get('initialHost').value)
+        const text = (path: string) => {
+          const file = host?.resources.find((resource) => resource.path === path)
+          return file?.type === 'file' ? file.text.split(/\r?\n/u) : []
+        }
+        const samples = text('/samples/preview.txt')
+        const controls = text('/samples/controls.txt')
+        const scope = text('/plans/8c2f.txt')
+        if (
+          action !== 'commit' ||
+          !recovery?.prior ||
+          host?.guest.role !== 'recovery-operator' ||
+          !scope.includes(`Rollback snapshot: ${auditLayout.rollbackRevision}`) ||
+          !scope.includes(`Live line capacity: ${auditLayout.liveCapacity} UTF-8 bytes`) ||
+          !samples.includes(`Probe registration: ${auditLayout.probeRegistration}`) ||
+          !controls.includes(`Required reference: ${auditLayout.overrideReference}`) ||
+          !canonical.auditSamples.every(({ id, text, capacity }) => {
+            const shown = id === 'override' ? text.replaceAll('\u202E', '[U+202E]') : text
+            return (id === 'override' ? controls : samples).includes(
+              `${id} · ${capacity} UTF-8 bytes · ${shown}`,
+            )
+          })
+        )
+          get('objective').fail(
+            'The audit scope, print samples and rollback snapshot must match the release fixture.',
+          )
+      }
       if (stage) {
         const host = hosts.find(({ resources }) => resources.some(({ id }) => id === read))
         const gate = host?.resources.find(({ id }) => id === read)?.access?.flag

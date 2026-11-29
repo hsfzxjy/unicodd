@@ -24,7 +24,7 @@
     ]
   },
   "roles": ["recovery-operator"],
-  "flags": ["plan_prepared", "preview_ready", "plan_verified", "released"],
+  "flags": ["preview_ready", "plan_verified", "released"],
   "local": {
     "user": "recovery-operator",
     "role": "recovery-operator"
@@ -34,7 +34,8 @@
     "dataset": "recovery/8c2f.json",
     "source": "scenarios/003-the-index/files/8c2f-originals.json",
     "prior": "005-the-handshake",
-    "archive": "recovery/archive-8c2f.json"
+    "archive": "recovery/archive-8c2f.json",
+    "exercise": "exercise.json"
   },
   "hosts": [
     {
@@ -44,26 +45,18 @@
         "user": "recovery-operator",
         "role": "recovery-operator"
       },
-      "welcome": "Restricted release session. Two registrations in scope.",
+      "welcome": "Restricted release session. The split uses the original registrations and their filed owner approvals.",
       "status": [
         {
           "label": "Incident",
           "value": "8C2F"
         },
         {
-          "label": "Split plan",
-          "value": "No mapping staged",
-          "after": {
-            "flag": "plan_prepared",
-            "value": "Both mappings staged"
-          }
-        },
-        {
           "label": "Audit preview",
           "value": "Display and capacity checks pending",
           "after": {
             "flag": "preview_ready",
-            "value": "Display and capacity checks passed"
+            "value": "Printout fits"
           }
         },
         {
@@ -71,7 +64,7 @@
           "value": "Current plan not verified",
           "after": {
             "flag": "plan_verified",
-            "value": "Current plan verified"
+            "value": "Dry run verified"
           },
           "description": "Checks the plan, approvals, preview and rollback readiness without applying the split."
         },
@@ -80,7 +73,7 @@
           "value": "Changes not applied",
           "after": {
             "flag": "released",
-            "value": "Accounts separated"
+            "value": "Split applied"
           }
         }
       ],
@@ -89,7 +82,29 @@
           "id": "readme",
           "path": "/README",
           "type": "file",
-          "content": "files/README.txt"
+          "content": "files/README.txt",
+          "onRead": [
+            {
+              "type": "resourceLink",
+              "resource": "scope"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "audit-samples"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "control-samples"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "versions"
+            },
+            {
+              "type": "resourceLink",
+              "resource": "audit-help"
+            }
+          ]
         },
         {
           "id": "plans",
@@ -101,7 +116,8 @@
           "path": "/plans/8c2f.txt",
           "type": "file",
           "content": "files/scope.txt",
-          "inspectNotation": true
+          "inspectNotation": true,
+          "format": "evidence"
         },
         {
           "id": "samples",
@@ -113,14 +129,16 @@
           "path": "/samples/preview.txt",
           "type": "file",
           "content": "files/preview.txt",
-          "inspectLines": [3, 4, 5]
+          "inspectLines": [3, 4, 5],
+          "format": "evidence"
         },
         {
           "id": "control-samples",
           "path": "/samples/controls.txt",
           "type": "file",
           "content": "files/controls.txt",
-          "inspectNotation": true
+          "inspectNotation": true,
+          "format": "evidence"
         },
         {
           "id": "logs",
@@ -131,7 +149,8 @@
           "id": "versions",
           "path": "/logs/audit-history.log",
           "type": "file",
-          "content": "files/audit-history.log"
+          "content": "files/audit-history.log",
+          "format": "log"
         },
         {
           "id": "tools",
@@ -142,7 +161,17 @@
           "id": "audit-help",
           "path": "/tools/recovery.txt",
           "type": "file",
-          "content": "files/recovery.txt"
+          "content": "files/recovery.txt",
+          "onRead": [
+            {
+              "type": "operationLink",
+              "command": "preview"
+            },
+            {
+              "type": "operationLink",
+              "command": "verify"
+            }
+          ]
         },
         {
           "id": "archive",
@@ -176,100 +205,33 @@
       ],
       "recovery": [
         {
-          "command": "prepare",
-          "actionLabel": "Prepare split",
-          "submitLabel": "Run prepare",
-          "label": "Prepare split",
-          "fields": [
-            {
-              "input": "key",
-              "label": "Identity key",
-              "initial": "skeleton",
-              "kind": "text"
-            },
-            {
-              "input": "originals",
-              "label": "Original names",
-              "initial": "preserve",
-              "kind": "text"
-            }
-          ],
-          "success": [
-            {
-              "type": "flag",
-              "flag": "plan_prepared",
-              "milestone": {
-                "id": "repair-plan",
-                "title": "Repair plan staged",
-                "text": "The two originals and their owner associations are ready for audit."
-              }
-            },
-            {
-              "type": "clearFlag",
-              "flag": "preview_ready"
-            },
-            {
-              "type": "clearFlag",
-              "flag": "plan_verified"
-            },
-            {
-              "type": "message",
-              "text": "Identity mapping staged."
-            }
-          ],
-          "failure": "The host rejected this operation.",
-          "quick": true,
-          "rejected": [
-            {
-              "check": "originals",
-              "stage": "identity",
-              "message": "The proposed policy changes an original code-point sequence."
-            },
-            {
-              "check": "independent-owners",
-              "stage": "identity",
-              "message": "The source owner records are not independent."
-            },
-            {
-              "check": "identity-unique",
-              "stage": "identity",
-              "message": "The identity key collides across distinct registrations."
-            },
-            {
-              "check": "approvals",
-              "stage": "consent",
-              "message": "The authorization handoff is missing or does not match both owners."
-            }
-          ]
-        },
-        {
           "command": "preview",
           "actionLabel": "Audit preview",
           "submitLabel": "Run preview",
           "label": "Audit preview",
           "fields": [
             {
-              "input": "units",
-              "label": "Limit units",
-              "initial": "utf16",
+              "input": "layout",
+              "label": "Layout",
+              "initial": "",
               "kind": "text"
             },
             {
-              "input": "limit",
-              "label": "Field limit",
-              "initial": "4",
+              "input": "cut",
+              "label": "Cut",
+              "initial": "",
               "kind": "text"
             },
             {
-              "input": "bidi",
-              "label": "Bidi policy",
-              "initial": "raw",
+              "input": "isolation",
+              "label": "Isolation",
+              "initial": "all",
               "kind": "text"
             },
             {
-              "input": "controls",
-              "label": "Controls",
-              "initial": "raw",
+              "input": "notation",
+              "label": "Control notation",
+              "initial": "uplus",
               "kind": "text"
             }
           ],
@@ -280,22 +242,18 @@
               "milestone": {
                 "id": "audit-preview",
                 "title": "Audit preview passed",
-                "text": "The audit line preserves the field boundaries and fits the byte limit."
+                "text": "The printout fits every spool limit and preserves the required labels and reference."
               }
-            },
-            {
-              "type": "message",
-              "text": "The audit samples passed the display and capacity checks."
             }
           ],
-          "failure": "The host rejected this operation.",
+          "failure": "The scoped audit did not pass.",
           "quick": true,
           "invalidates": ["preview_ready", "plan_verified"],
           "rejected": [
             {
-              "check": "plan-required",
-              "stage": "plan",
-              "message": "Stage a valid identity mapping before accepting a preview."
+              "check": "approvals",
+              "stage": "authority",
+              "message": "Both exact owner approvals must match the original registrations."
             },
             {
               "check": "valid-encoding",
@@ -321,8 +279,22 @@
               "check": "formatting-controls",
               "stage": "controls",
               "message": "A formatting control needs a visible, safe representation."
+            },
+            {
+              "check": "layout",
+              "stage": "layout",
+              "message": "Use exactly one registration, label and state field."
+            },
+            {
+              "check": "reference-retained",
+              "stage": "reference",
+              "message": "The audit must retain the full reference and its source control."
             }
-          ]
+          ],
+          "access": {
+            "roles": ["recovery-operator"],
+            "priorHandoff": "approvals"
+          }
         },
         {
           "command": "verify",
@@ -342,15 +314,15 @@
             },
             {
               "type": "message",
-              "text": "Verified original records, owner approvals, identity uniqueness, audit preview and rollback readiness."
+              "text": "Both original registrations and rollback snapshot verified."
             }
           ],
-          "failure": "The host rejected this operation.",
+          "failure": "The scoped audit did not pass.",
           "rejected": [
             {
-              "check": "plan-required",
-              "stage": "plan",
-              "message": "Prepare a valid identity mapping first."
+              "check": "approvals",
+              "stage": "authority",
+              "message": "Both exact owner approvals must match the original registrations."
             },
             {
               "check": "preview-required",
@@ -386,9 +358,24 @@
               "check": "formatting-controls",
               "stage": "controls",
               "message": "A formatting control needs a visible, safe representation."
+            },
+            {
+              "check": "layout",
+              "stage": "layout",
+              "message": "Use exactly one registration, label and state field."
+            },
+            {
+              "check": "reference-retained",
+              "stage": "reference",
+              "message": "The audit must retain the full reference and its source control."
             }
           ],
-          "quick": true
+          "quick": true,
+          "access": {
+            "roles": ["recovery-operator"],
+            "priorHandoff": "approvals"
+          },
+          "invalidates": ["plan_verified"]
         },
         {
           "command": "commit",
@@ -398,10 +385,6 @@
           "quick": true,
           "fields": [],
           "success": [
-            {
-              "type": "flag",
-              "flag": "plan_prepared"
-            },
             {
               "type": "flag",
               "flag": "preview_ready"
@@ -419,12 +402,12 @@
               "text": "RECOVERY TRANSACTION 8C2F\n\nOriginal records............. OK\nOwner approvals.............. OK\nIdentity uniqueness.......... OK\nAudit preview................ OK\nRollback readiness........... OK\n\nApplying recovery...\n\nRegistration 0001842: ACTIVE\nRegistration 0002917: ACTIVE\nCross-account routing: REMOVED\nIndependent owner bindings: VERIFIED\n\nRECOVERY COMPLETE"
             }
           ],
-          "failure": "The host rejected this operation.",
+          "failure": "The scoped audit did not pass.",
           "rejected": [
             {
-              "check": "plan-required",
-              "message": "Prepare a valid recovery plan first.",
-              "stage": "plan"
+              "check": "approvals",
+              "stage": "authority",
+              "message": "Both exact owner approvals must match the original registrations."
             },
             {
               "check": "preview-required",
@@ -443,7 +426,7 @@
             },
             {
               "check": "restored",
-              "message": "The transaction could not verify both restored identities.",
+              "message": "The restored identities, outbox or recorded printout did not match the release.",
               "stage": "transaction"
             },
             {
@@ -470,8 +453,23 @@
               "check": "formatting-controls",
               "stage": "controls",
               "message": "A formatting control needs a visible, safe representation."
+            },
+            {
+              "check": "layout",
+              "stage": "layout",
+              "message": "Use exactly one registration, label and state field."
+            },
+            {
+              "check": "reference-retained",
+              "stage": "reference",
+              "message": "The audit must retain the full reference and its source control."
             }
-          ]
+          ],
+          "access": {
+            "roles": ["recovery-operator"],
+            "priorHandoff": "approvals"
+          },
+          "invalidates": ["plan_verified"]
         }
       ]
     }
@@ -481,13 +479,8 @@
       "steps": [
         {
           "host": "audit-06",
-          "status": "Split plan",
-          "label": "Stage the split plan"
-        },
-        {
-          "host": "audit-06",
           "status": "Audit preview",
-          "label": "Pass the audit preview"
+          "label": "Fit the audit printout"
         },
         {
           "host": "audit-06",
@@ -497,7 +490,7 @@
       ],
       "finish": "Apply the account split"
     },
-    "text": "Verify and apply the split while keeping both original registrations and approvals.",
+    "text": "Fit the audit printout, verify the rollback snapshot, and apply the approved split for both original registrations.",
     "action": "commit",
     "message": "Both accounts are back in service under their original registrations.",
     "onComplete": [
@@ -526,5 +519,6 @@
   "inbox": {
     "content": "mail/inbox.json",
     "initial": []
-  }
+  },
+  "logicRevision": 2
 }

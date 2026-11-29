@@ -7,7 +7,7 @@ use icu_collator::{
 };
 use icu_locale_core::{locale, Locale};
 use serde::{Deserialize, Serialize};
-use unicode_bidi::{BidiInfo, Level};
+use unicode_bidi::{bidi_class, BidiClass, BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub const COLLATION_PROFILE: &str = "icu4x-2.1.1-cldr-48.0-icu-78.1rc-v1";
@@ -118,6 +118,11 @@ pub fn isolate(text: &str) -> String {
     format!("\u{2068}{text}\u{2069}")
 }
 
+pub fn needs_bidi_isolation(text: &str) -> bool {
+    text.chars()
+        .any(|c| matches!(bidi_class(c), BidiClass::R | BidiClass::AL | BidiClass::AN))
+}
+
 // A single audit line has fixed LTR anchors on either side of one dynamic field.
 // Check resolved visual positions, excluding format controls that render no glyph.
 pub fn field_stays_between(prefix: &str, field: &str, suffix: &str) -> bool {
@@ -135,12 +140,15 @@ pub fn field_stays_between(prefix: &str, field: &str, suffix: &str) -> bool {
         if is_formatting_control(c) || c.is_whitespace() {
             continue;
         }
-        let part =
-            usize::from(byte >= prefix.len()) + usize::from(byte >= prefix.len() + field.len());
-        if part < last {
+        let position = if (prefix.len()..prefix.len() + field.len()).contains(&byte) {
+            prefix.len()
+        } else {
+            byte
+        };
+        if position < last {
             return false;
         }
-        last = part;
+        last = position;
     }
     true
 }

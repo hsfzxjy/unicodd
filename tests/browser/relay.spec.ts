@@ -3,6 +3,7 @@ import { readProduction } from '../scenario-content'
 import { commandControl } from './command-controls'
 import { routeFixtures } from './content-routes'
 import { skipOpening } from './opening'
+import { campaignKey } from '../../src/lib/campaign'
 
 const compatible = '\u{1D40C}AINT'
 const terminal = (page: Page) => page.getByRole('log', { name: 'Terminal transcript' })
@@ -470,7 +471,7 @@ test('invalidates only the updated level and remembers its sign until entry', as
   await expect(contextPanel(page)).toBeVisible()
   await expect(runButton).toBeInViewport({ ratio: 1 })
   const saved = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.campaign.v1')!).levels)
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).levels, campaignKey)
   expect(JSON.stringify(await saved())).not.toContain('MONONYM Message Services')
 
   await selector.selectOption('demo')

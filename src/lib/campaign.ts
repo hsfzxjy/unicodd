@@ -4,7 +4,7 @@ import type { Engine } from '../types.ts'
 import { dossierReview, sameReceipt, validDossierReceipt, type DossierReceipt } from './dossier.ts'
 import type { LevelSave } from './workspace.ts'
 
-export const campaignKey = 'unicodd.campaign.v1'
+export const campaignKey = 'unicodd.campaign.v2'
 
 export interface CampaignProgress {
   completed: number

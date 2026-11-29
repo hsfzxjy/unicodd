@@ -2,6 +2,7 @@ import { seedCampaign } from './campaign-save'
 import { expect, test, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 import { routeFixtures } from './content-routes'
+import { campaignKey } from '../../src/lib/campaign'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Terminal transcript' })
 const entries = (page: Page) => log(page).locator('.terminal-entry')
@@ -185,9 +186,8 @@ test('jumps to the original command output and returns without submitting or edi
   await alias.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 3))
   const snapshot = () =>
     page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem('unicodd.campaign.v1')!).levels['001-the-relay'].workspace
-          .journal,
+      (key) => JSON.parse(localStorage.getItem(key)!).levels['001-the-relay'].workspace.journal,
+      campaignKey,
     )
   const journal = await snapshot()
   const count = await entries(page).count()
@@ -263,9 +263,8 @@ test('retains only authorized read snapshots beyond scrollback and drops them on
   await expect(original).toHaveCount(0)
   const savedCommands = () =>
     page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem('unicodd.campaign.v1')!).levels.demo.workspace.journal
-          .commands,
+      (key) => JSON.parse(localStorage.getItem(key)!).levels.demo.workspace.journal.commands,
+      campaignKey,
     )
   const journal = await savedCommands()
   await reads.click()

@@ -4,6 +4,7 @@ import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 import { brokerFixture } from '../broker-fixture'
+import { campaignKey } from '../../src/lib/campaign'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Terminal transcript' })
 const last = (page: Page) => log(page).locator('.terminal-entry').last()
@@ -38,7 +39,7 @@ test('requires the filed approvals in the development entry', async ({ page }) =
   await input.fill('preview ' + printRecipe.join(' '))
   await input.press('Enter')
   await expect(last(page)).toContainText('preview is unavailable with the current access.')
-  expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign.v1'))).toBeNull()
+  expect(await page.evaluate((key) => localStorage.getItem(key), campaignKey)).toBeNull()
 })
 
 test('keeps the Release briefing visible in a short viewport', async ({ page }) => {
@@ -64,7 +65,10 @@ test('keeps the Release briefing visible in a short viewport', async ({ page }) 
   await expect(progress).toContainText('Checks the plan, approvals, preview and rollback readiness')
   await checks.click()
   await commandControl(page, 'ls', undefined, true)
+  await expect(link(page, 'README')).toBeInViewport({ ratio: 1 })
+  await link(page, 'mail/').scrollIntoViewIfNeeded()
   await expect(link(page, 'mail/')).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
   expect(errors).toEqual([])
 })
 

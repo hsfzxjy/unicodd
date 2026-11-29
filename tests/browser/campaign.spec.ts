@@ -7,6 +7,7 @@ import { frameFixture } from '../frame-fixture'
 import { maskEdits } from '../mask-fixture'
 import { parcelMoves } from '../parcel-fixture'
 import { production } from '../scenario-content'
+import { campaignKey } from '../../src/lib/campaign'
 import { seedCampaign } from './campaign-save'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
@@ -337,9 +338,12 @@ for (const [width, height] of [
   })
 }
 
-test('completes and replays the recovery and archive arcs across reloads', async ({ page }) => {
+test('completes and replays the redesigned campaign across reloads', async ({ page }) => {
   test.setTimeout(120_000)
-  await openCampaign(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Read Mira’s request' }).click()
+  await expect(transcript(page).getByRole('region', { name: 'Inbox message' })).toBeFocused()
+  await expect(page.getByRole('button', { name: /0 of 12 cases complete/ })).toBeVisible()
   await run(page, 'campaign')
   await expect(link(page, 'The Relay')).toBeVisible()
   await expect(link(page, 'The Index')).toHaveCount(0)
@@ -482,6 +486,11 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await expect(session(page)).toHaveAccessibleName(/@gateway-12/)
   await run(page, 'deliveries')
   await expect(transcript(page)).toContainText('Owner rejected')
+  await run(page, 'retry-delivery GW-2917 strasse.trace.test /archive/GW-2917/Cafe%CC%81')
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText('Owner rejected')
+  await page.reload()
+  await run(page, 'deliveries')
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText('Owner rejected')
   await run(page, 'retry-delivery GW-2917 xn--strae-oqa.trace.test /archive/GW-2917/Cafe%CC%81')
   await expect(transcript(page)).toContainText('Dispatch confirmed')
   await page.reload()
@@ -498,7 +507,10 @@ test('completes and replays the recovery and archive arcs across reloads', async
   ).toHaveCount(0)
   await run(page, 'local scenario 008-the-fragments')
   const { marks } = await frameFixture()
-  for (const interval of [...marks].reverse()) await run(page, 'quarantine ' + interval.join(' '))
+  for (const [index, interval] of [...marks].reverse().entries()) {
+    await run(page, 'quarantine ' + interval.join(' '))
+    if (index === 0) await page.reload()
+  }
   await run(page, 'ingest')
   await expect(transcript(page)).toContainText('49 of 49 original bytes · 2 verified ACKs')
   await page.reload()
@@ -525,6 +537,10 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await run(page, 'local scenario 010-the-needle')
   await run(page, 'tokens QC-10 body uax+02bc.vowel/nfc/fold')
   await expect(transcript(page)).toContainText('Expected client segments')
+  await run(page, 'search été uax+0027,2019,02bc.vowel/nfc/fold approved')
+  await page.reload()
+  await run(page, 'select')
+  await expect(transcript(page).locator('.terminal-entry').last()).toContainText('QC-10')
   await run(page, 'search été uax+0027,2019.vowel/nfc/fold approved')
   await run(page, 'select')
   await page.reload()
@@ -569,6 +585,8 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await page.reload()
   await run(page, 'cat /reports/delivery.txt')
   await expect(transcript(page)).toContainText('The Parcel · Complete')
+  await page.reload()
+  await expect(scenario).toHaveValue('012-the-parcel')
   await expect(page.getByRole('button', { name: /12 of 12 cases complete/ })).toBeVisible()
   await session(page).click()
   await page.getByRole('button', { name: 'Restart session' }).click()
@@ -600,6 +618,7 @@ test('completes and replays the recovery and archive arcs across reloads', async
   await link(page, 'Reset campaign…').click()
   await expect(page.getByRole('heading', { name: 'The Relay' })).toBeVisible()
   await expect(goalButton(page, 'In progress')).toBeVisible()
+  await expect(page.getByRole('button', { name: /0 of 12 cases complete/ })).toBeVisible()
   await run(page, 'mail')
   const inbox = transcript(page).locator('.terminal-list').last()
   await expect(inbox.getByRole('button', { name: 'We have the records' })).toHaveCount(0)
@@ -617,10 +636,12 @@ test('switches levels in a debug session and keeps the campaign save separate', 
     delivered: ['favor'],
     read: ['favor'],
   })
-  await page.addInitScript((value) => {
-    if (!localStorage.getItem('unicodd.campaign.v1'))
-      localStorage.setItem('unicodd.campaign.v1', value)
-  }, saved)
+  await page.addInitScript(
+    ({ key, value }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, value)
+    },
+    { key: campaignKey, value: saved },
+  )
   await openCampaign(page, '/?debug=1&scenario=006-the-release')
   const levels = page.getByRole('combobox', { name: 'Debug level' })
   await expect(levels).toHaveValue('006-the-release')
@@ -640,7 +661,7 @@ test('switches levels in a debug session and keeps the campaign save separate', 
   await expect(page.getByRole('textbox', { name: 'Terminal command' })).toHaveValue(
     'preview CASE,TXT,ST',
   )
-  expect(await page.evaluate(() => localStorage.getItem('unicodd.campaign.v1'))).toBe(saved)
+  expect(await page.evaluate((key) => localStorage.getItem(key), campaignKey)).toBe(saved)
 
   await openCampaign(page)
   await expect(levels).toHaveCount(0)
@@ -657,7 +678,10 @@ test('starts a tall briefing at its first line and follows the first command', a
     transcript(page).getByText('Two verified registrations share one account.', { exact: false }),
   ).toBeInViewport({ ratio: 1 })
   await commandControl(page, 'ls', undefined, true)
+  await expect(link(page, 'README')).toBeInViewport({ ratio: 1 })
+  await link(page, 'exports/').scrollIntoViewIfNeeded()
   await expect(link(page, 'exports/')).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
   await page.getByRole('button', { name: 'Goal: In progress' }).click()
   await expect(
     panel(page, 'Goal').getByText('Verify both original registrations', { exact: false }),
@@ -683,6 +707,9 @@ test('keeps internal puzzle matrix files off the game server', async ({ page }) 
     '/private/testing/recovery-regression-matrix.json',
     '/private/testing/aftermath-regression-matrix.json',
     '/private/plans/007-aftermath.md',
+    '/private/plans/018-campaign-wide-redesign.md',
+    '/private/gaming.md',
+    '/private/testing/parcel-layout.test.ts',
     '/tests/fixtures/puzzle-matrix.json',
     '/tests/fixtures/recovery-matrix.json',
     '/tests/fixtures/aftermath-matrix.json',

@@ -1,5 +1,8 @@
 import { noticeFixture } from '../notice-fixture'
+import { brokerHandoffs } from '../broker-fixture'
+import { releaseCase } from '../release-fixture'
 import { expect, test } from '@playwright/test'
+import { seedCampaign } from './campaign-save'
 import { skipOpening } from './opening'
 
 test.beforeEach(async ({ page }) => {
@@ -166,9 +169,18 @@ test('compact normalization keeps each form visible and represents only equal re
 test('keeps the focused text parameter inside its scrollport through live resizing', async ({
   page,
 }, info) => {
-  test.skip(Boolean(process.env.PLAYWRIGHT_TEST_PREVIEW), 'Requires Release direct entry')
+  const approvals = (await brokerHandoffs())['005-the-handshake']
+  await seedCampaign(page, {
+    version: 1,
+    current: releaseCase,
+    discovered: [releaseCase],
+    completed: [],
+    delivered: [],
+    read: [],
+    priorHandoffs: { [releaseCase]: approvals },
+  })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scenario=006-the-release')
+  await page.goto('/')
   const progress = page.getByRole('button', { name: /^Progress:/u })
   await progress.press('Enter')
   const panel = page.getByRole('region', { name: 'Progress', exact: true })
@@ -176,12 +188,14 @@ test('keeps the focused text parameter inside its scrollport through live resizi
   const free = page.getByRole('textbox', { name: 'Terminal command' })
   await free.fill('preview')
   await free.press('Space')
-  const units = page.getByRole('combobox', { name: 'Limit units', exact: true })
-  const field = page.getByRole('textbox', { name: 'Field limit', exact: true })
-  await expect(units).toBeFocused()
-  await expect(units).toHaveValue('utf16')
-  await units.selectOption('grapheme')
-  await units.press('Tab')
+  const layout = page.getByRole('textbox', { name: 'Layout', exact: true })
+  const isolation = page.getByRole('combobox', { name: 'Isolation', exact: true })
+  const field = page.getByRole('textbox', { name: 'Cut', exact: true })
+  await expect(layout).toBeFocused()
+  await expect(isolation).toHaveValue('all')
+  await isolation.selectOption('rtl')
+  await layout.fill('LABEL,ST,CASE')
+  await layout.press('Enter')
   await expect(field).toBeFocused()
   await field.fill('raw🧪')
   await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 5, 'backward'))
@@ -225,7 +239,7 @@ test('keeps the focused text parameter inside its scrollport through live resizi
       ]),
     ).toEqual([3, 5, 'backward'])
   }
-  await expect(units).toHaveValue('grapheme')
+  await expect(isolation).toHaveValue('rtl')
   await page.screenshot({ path: info.outputPath('preview-selects-390x844.png') })
 })
 

@@ -1,4 +1,7 @@
 import { noticeFixture } from '../notice-fixture'
+import { campaignSave } from '../campaign-save'
+import { production } from '../scenario-content'
+import { campaignKey } from '../../src/lib/campaign'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { commandControl } from './command-controls'
 
@@ -12,10 +15,13 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const relay = (page: Page) => page.getByRole('heading', { name: 'The Relay', exact: true })
 
 function preferences(page: Page) {
-  return page.evaluate(() => ({
-    campaign: localStorage.getItem('unicodd.campaign.v1'),
-    onboarding: localStorage.getItem('unicodd.onboarding.v1'),
-  }))
+  return page.evaluate(
+    (key) => ({
+      campaign: localStorage.getItem(key),
+      onboarding: localStorage.getItem('unicodd.onboarding.v1'),
+    }),
+    campaignKey,
+  )
 }
 
 async function run(page: Page, command: string) {
@@ -402,7 +408,7 @@ test('preserves the preference through cancelled and confirmed campaign reset', 
   await expect(button(page, 'Open local inbox, 1 unread')).toBeVisible()
   await expect(request(page)).toHaveCount(0)
   expect((await preferences(page)).onboarding).toBe('seen')
-  await page.evaluate(() => localStorage.removeItem('unicodd.campaign.v1'))
+  await page.evaluate((key) => localStorage.removeItem(key), campaignKey)
   await page.reload()
   await expect(button(page, 'Open local inbox, 1 unread')).toBeVisible()
   expect((await preferences(page)).onboarding).toBe('seen')
@@ -427,23 +433,47 @@ test('rechecks the save at activation and resumes progress from another tab', as
   await expect(request(page)).toHaveCount(1)
 })
 
-test('starts fresh when only the previous campaign format is present', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'unicodd.campaign',
-      JSON.stringify({
-        version: 1,
-        current: '001-the-relay',
-        completed: ['001-the-relay'],
-        delivered: ['favor'],
-        read: ['favor'],
-      }),
-    )
-  })
+test('opens a fresh v2 campaign and leaves the earlier saves intact', async ({ page }) => {
+  const legacy = {
+    version: 1 as const,
+    current: '003-the-index',
+    completed: ['001-the-relay', '002-dead-letter', '003-the-index'],
+    delivered: ['favor', 'missing-notice', 'missing-notice-reply', 'spoke-to-her'],
+    read: ['favor'],
+  }
+  const oldSave = await campaignSave(await production.manifest().then(production.campaign), legacy)
+  const earlier = {
+    'unicodd.campaign.v1': oldSave,
+    'unicodd.campaign': JSON.stringify(legacy),
+  }
+  await page.addInitScript((values) => {
+    for (const [key, value] of Object.entries(values)) {
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+    }
+  }, earlier)
   await page.goto('/')
   await expect(access(page)).toBeVisible()
   await primary(page).click()
+  await expect(request(page)).toContainText('A favor')
+  await expect(relay(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Session:.*guest/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /0 of 12 cases complete/ })).toBeVisible()
   await expect(button(page, 'Goal: In progress')).toBeVisible()
+  await run(page, 'connect relay-07')
+  await expect(page.getByRole('button', { name: /^Session:.*relay-07/ })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Session:.*relay-07/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /0 of 12 cases complete/ })).toBeVisible()
+  const values = await page.evaluate(
+    (oldKeys) => ({
+      earlier: Object.fromEntries(oldKeys.map((key) => [key, localStorage.getItem(key)])),
+      current: JSON.parse(localStorage.getItem('unicodd.campaign.v2')!),
+    }),
+    Object.keys(earlier),
+  )
+  expect(values.earlier).toEqual(earlier)
+  expect(values.current.current).toBe('001-the-relay')
+  expect(values.current.mailOrder).toEqual(['favor'])
 })
 
 test('development direct entry leaves both onboarding and campaign storage alone', async ({

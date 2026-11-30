@@ -13,6 +13,7 @@ import {
 } from './dossier.ts'
 import {
   handoffStages,
+  deskArity,
   recoveryArity,
   recoveryExerciseKinds,
   type HandoffStage,
@@ -247,9 +248,10 @@ export function createContentLoader(
     exercisePath?: string,
   ): Promise<RecoveryDataset> {
     const data = await json(path)
-    const standalone = (data.value as { kind?: unknown } | null)?.kind === 'notice-replay'
+    const kind = (data.value as { kind?: unknown } | null)?.kind
+    const standalone = kind === 'notice-replay' || kind === 'desk-incident'
     if (standalone && (archive || exercisePath))
-      data.fail('A standalone notice dataset cannot have an archive or exercise asset.')
+      data.fail('A standalone dataset cannot have an archive or exercise asset.')
     const value =
       archive || exercisePath
         ? {
@@ -348,9 +350,9 @@ export function createContentLoader(
           )
         }
         const dataset = await datasets.get(key)!
-        if (dataset.kind === 'notice-replay') {
+        if (dataset.kind === 'notice-replay' || dataset.kind === 'desk-incident') {
           if (data('source').value !== undefined || data('prior').value !== undefined)
-            field.fail('A standalone notice dataset cannot have an original export or predecessor.')
+            field.fail('A standalone dataset cannot have an original export or predecessor.')
           return { path, dataset }
         }
         const source = data('source').asset(true)
@@ -449,6 +451,7 @@ export function createContentLoader(
       const milestoneIds: Field[] = []
       const canonical = recovery?.dataset.kind === undefined ? recovery?.dataset : undefined
       const notice = recovery?.dataset.kind === 'notice-replay' ? recovery.dataset : undefined
+      const desk = recovery?.dataset.kind === 'desk-incident'
       const reviewRole = (access?: Guard) =>
         access?.roles?.length === 1 &&
         access.roles[0] === 'incident-reviewer' &&
@@ -596,6 +599,11 @@ export function createContentLoader(
         )
         const command = get('command').ref(datasetCommands, 'dataset command')
         const access = get('access').optional(guard)
+        const deskCommand = Object.hasOwn(deskArity, command)
+        if (deskCommand !== desk)
+          get('command').fail('Desk commands require a standalone desk incident.')
+        if (deskCommand && (access?.roles?.length !== 1 || access.priorHandoff))
+          get('access').fail('Desk commands require a scoped role.')
         if (
           (maskExercise || command === 'patch') &&
           (!maskExercise ||
@@ -775,15 +783,19 @@ export function createContentLoader(
         )
           get('fields').fail('Use text fields with blank orders and the documented trial defaults.')
         const validationArgs =
-          command === 'route-trial'
-            ? ['header', 'lookup,hold,strip', 'all']
-            : command === 'restore-notice'
-              ? ['lookup,hold,strip', 'resolve,guard,size']
-              : auditLayout && command === 'preview'
-                ? ['CASE,STATE,LABEL', 'egc:5', 'all', 'uplus']
-                : command === 'resume'
-                  ? ['Printer test', 'AP-TEST']
-                  : args
+          command === 'file-scope'
+            ? [args[0] || 'exact']
+            : command === 'move-claim'
+              ? [args[0], args[1] || 'shared']
+              : command === 'route-trial'
+                ? ['header', 'lookup,hold,strip', 'all']
+                : command === 'restore-notice'
+                  ? ['lookup,hold,strip', 'resolve,guard,size']
+                  : auditLayout && command === 'preview'
+                    ? ['CASE,STATE,LABEL', 'egc:5', 'all', 'uplus']
+                    : command === 'resume'
+                      ? ['Printer test', 'AP-TEST']
+                      : args
         const baseline = isDossierCommand(command)
           ? await engine.runDossier({
               version: 1,
@@ -804,6 +816,8 @@ export function createContentLoader(
         const success = effects(get('success'))
         const invalidates =
           get('invalidates').optional((item) => item.list((flag) => flag.ref(flags, 'flag'))) ?? []
+        if (deskCommand && (invalidates.length || (command !== 'file-scope' && success.length)))
+          field.fail('Only filing the scope can apply desk effects.')
         if (command === 'route-trial' && (success.length || invalidates.length))
           field.fail('Router trials cannot change the review workspace.')
         if (command === 'queue-view' && (success.length || invalidates.length))
@@ -953,6 +967,7 @@ export function createContentLoader(
         const get = field.object(
           'id',
           'name',
+          'actionLabel',
           'guest',
           'welcome',
           'discover',
@@ -1095,6 +1110,26 @@ export function createContentLoader(
         if (new Set(recovery.map(({ command }) => command)).size !== recovery.length)
           get('recovery').fail('Duplicate recovery command.')
         const recoveryCommands = new Set(recovery.map(({ command }) => command))
+        if (desk) {
+          const role = identity(get('guest')).role
+          const filing = recovery.find(({ command }) => command === 'file-scope')
+          const flag = filing?.success.find((effect) => effect.type === 'flag')?.flag
+          if (
+            !flag ||
+            !Object.keys(deskArity).every((command) =>
+              recoveryCommands.has(command as RecoveryCommand),
+            ) ||
+            recovery.some(
+              ({ command, access }) =>
+                access?.roles?.[0] !== role ||
+                access?.flag !==
+                  (command === 'test-name' || command === 'file-scope' ? undefined : flag),
+            )
+          )
+            get('recovery').fail(
+              'The desk role must file the scope before directory work is available.',
+            )
+        }
         for (const [command, dependency] of [
           ['recover', queueExercise ? 'resume' : 'replay'],
           ['resume', 'queue-view'],
@@ -1144,6 +1179,7 @@ export function createContentLoader(
         return {
           id,
           name: get('name').text(),
+          actionLabel: get('actionLabel').optional((item) => item.text()),
           guest: identity(get('guest')),
           welcome: get('welcome').text(),
           discover: get('discover').optional((item) => item.ref(flags, 'flag')),
@@ -1202,12 +1238,17 @@ export function createContentLoader(
         item.ref(
           hosts
             .flatMap((host) => host.recovery?.map(({ command }) => command) ?? [])
-            .filter((command) => command === 'commit'),
+            .filter(
+              (command): command is 'file-directory' | 'commit' =>
+                command === (desk ? 'file-directory' : 'commit'),
+            ),
           'recovery completion action',
         ),
       )
       if (Boolean(read) === Boolean(action))
         get('objective').fail('Specify one read or action completion trigger.')
+      if (desk && action !== 'file-directory')
+        objective('action').fail('File the directory to complete the desk incident.')
       if (auditLayout && canonical) {
         const host = hosts.find(({ id }) => id === get('initialHost').value)
         const text = (path: string) => {

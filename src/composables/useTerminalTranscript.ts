@@ -174,7 +174,7 @@ export function useTerminalTranscript({
       const remaining = box.scrollHeight - box.scrollTop - box.clientHeight
       const reserved = Number.parseFloat(box.style.getPropertyValue(scrollSpace)) || 0
       if (!reserved) holdScrollSpace = false
-      awayFromEnd.value = remaining - reserved > 1
+      awayFromEnd.value = remaining - reserved > 10
       following.value = !reading.value && !holdScrollSpace && remaining < (atOpening() ? 1 : 28)
     }
     for (const [id, from] of unseenOutput) {

@@ -208,6 +208,15 @@ function listingIcon(action: Action) {
 .transcript-list[data-tree] {
   grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
 }
+[data-tree] > .transcript-list-row > .listing-link {
+  display: inline-grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  align-content: center;
+}
+[data-tree] > .transcript-list-row > .listing-link > .listing-icon {
+  align-self: center;
+}
 [data-tree] > .transcript-list-row > .listing-status {
   grid-column: 3;
 }

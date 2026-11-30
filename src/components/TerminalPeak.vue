@@ -30,7 +30,7 @@ const emit = defineEmits<{
   >
     <ChevronDown v-if="entry && !collapsed.has(entry.id)" aria-hidden="true" />
     <ChevronRight v-else aria-hidden="true" />
-    Peak
+    <span>Peak</span>
   </button>
   <div v-show="entry && !collapsed.has(entry.id)" :id="panelId" class="peak-panel">
     <slot v-if="entry" :entry="entry" />
@@ -40,15 +40,20 @@ const emit = defineEmits<{
 <style scoped>
 .peak-toggle {
   --icon-size: 13px;
-  display: inline-flex;
+  display: inline-grid;
   grid-column: 4;
-  align-items: center;
+  grid-auto-flow: column;
+  align-items: baseline;
+  align-content: center;
   gap: 2px;
   margin-inline-start: 0;
   color: var(--accent);
   font-size: var(--transcript-meta-size, 12px);
   text-decoration: none;
   white-space: nowrap;
+}
+.peak-toggle svg {
+  align-self: center;
 }
 .peak-toggle[aria-expanded='true'] {
   background: var(--raised);

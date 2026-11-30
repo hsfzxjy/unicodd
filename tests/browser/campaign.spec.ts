@@ -171,6 +171,58 @@ test('continues from the Dead Letter completion by keyboard at 390 × 430', asyn
   await page.screenshot({ path: info.outputPath('dead-letter-completion.png') })
 })
 
+test('keeps a retried Dead Letter Peak in the file row after reload', async ({ page }, info) => {
+  await seedCampaign(page, {
+    version: 1,
+    current: '002-dead-letter',
+    completed: ['001-the-relay'],
+    delivered: ['missing-notice'],
+    read: [],
+  })
+  await openCampaign(page)
+  await run(page, 'ls /delivered')
+  const log = transcript(page)
+  const listing = log.getByRole('list', { name: '/delivered', exact: true })
+  const peak = listing.getByRole('button', { name: 'Peak /delivered/2917.msg', exact: true })
+  const mail = listing.getByRole('region', { name: 'Mail /delivered/2917.msg', exact: true })
+  const hold = log.getByText(/Notice 2917 is under delivery hold/u)
+  const echoes = log.locator('.command-line bdi')
+  await peak.click()
+  await expect(listing).toContainText('under delivery hold')
+  await expect(echoes).toHaveText(['ls /delivered'])
+  await peak.click()
+  await expect(peak).toHaveAttribute('aria-expanded', 'false')
+
+  const { proofs } = await noticeFixture()
+  const restore = 'restore-notice ' + proofs[1].args.join(' ')
+  await run(page, restore)
+  await expect(log).toContainText('Escrow copy 2917 ready for this incident.')
+  await peak.click()
+  await expect(mail).toContainText('I think we have the same account')
+  await expect(listing.getByRole('heading', { name: 'Dead Letter · Complete' })).toBeVisible()
+  await expect(hold).toHaveCount(0)
+  await expect(echoes).toHaveText(['ls /delivered', restore])
+
+  await page.reload()
+  await expect(mail).toBeVisible()
+  await expect(peak).toHaveAccessibleDescription('Read')
+  await expect(echoes).toHaveText(['ls /delivered', restore])
+  await peak.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('dead-letter-peak-desktop.png') })
+  await page.setViewportSize({ width: 390, height: 430 })
+  await peak.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('dead-letter-peak-compact.png') })
+  await page.getByRole('button', { name: 'Earlier reads', exact: true }).click()
+  const menu = page.locator('.reads-menu')
+  await expect(
+    menu.getByRole('button', { name: '/delivered/2917.msg @postbox-03', exact: true }),
+  ).toBeVisible()
+  await menu.getByRole('button', { name: 'Command output', exact: true }).click()
+  const outputs = menu.getByRole('list', { name: 'Command output, newest first' })
+  await expect(outputs.getByRole('button', { name: /^restore-notice/u })).toBeVisible()
+  await expect(outputs.getByRole('button', { name: /cat \/delivered\/2917\.msg/u })).toHaveCount(0)
+})
+
 async function openIndexGraphically(page: Page, act: Activate) {
   await openCampaign(page)
   await expect(page.getByRole('heading', { name: 'The Relay' })).toBeVisible()

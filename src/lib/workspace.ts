@@ -185,19 +185,23 @@ export async function replayJournal(
             },
           ] as Output[])
         : ((await runtime.dispatch(action)).output ?? []))
-    entries.push({
-      id: record.id,
-      echo: record.echo ?? (action.type === 'clipboard' ? undefined : actionCommand(action)),
-      ...entryContext(action, before.runtime.host),
-      output,
-      ...(action.type === 'cat' &&
+    const peak =
+      action.type === 'cat' &&
       action.host &&
       record.peakListing !== undefined &&
       Number.isSafeInteger(record.peakListing) &&
       record.peakListing > 0 &&
       record.peakListing < record.id
-        ? { peak: { listing: record.peakListing, path: action.path } }
-        : {}),
+        ? { listing: record.peakListing, path: action.path }
+        : undefined
+    entries.push({
+      id: record.id,
+      echo: peak
+        ? undefined
+        : (record.echo ?? (action.type === 'clipboard' ? undefined : actionCommand(action))),
+      ...entryContext(action, before.runtime.host),
+      output,
+      peak,
     })
     frames.push({ record, before })
   }

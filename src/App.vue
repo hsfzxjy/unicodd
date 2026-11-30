@@ -394,7 +394,8 @@ async function dispatch(action: Action, command?: string, peakListing?: number) 
       terminal.value?.applyText(response.transfer.mode, response.transfer.text)
     }
     if (!isCurrent()) return
-    const echo = response.compose ? undefined : (command ?? actionCommand(action))
+    const echo =
+      response.compose || peakListing !== undefined ? undefined : (command ?? actionCommand(action))
     if (response.clear) {
       frames = []
       includeWelcome = Boolean(response.output)

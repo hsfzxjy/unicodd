@@ -75,11 +75,12 @@ const opening = computed(() => {
 const peakPanels = computed(() => {
   const entries = new Map(props.transcript.map((entry) => [entry.id, entry]))
   const panels = new Map<number, Map<string, TerminalEntryView>>()
+  const parents = new Map<number, number>()
   for (const entry of props.transcript) {
     if (!entry.peak) continue
     const { listing, path } = entry.peak
     const parent = entries.get(listing)
-    // A read remains in history if its listing leaves scrollback or a failed attempt is retried.
+    // A read can stay in the transcript after its listing leaves scrollback.
     if (
       !parent ||
       parent.peak ||
@@ -90,11 +91,10 @@ const peakPanels = computed(() => {
       continue
     let byPath = panels.get(listing)
     if (!byPath) panels.set(listing, (byPath = new Map()))
+    // A retry replaces the panel. Earlier attempts still belong to that listing.
     byPath.set(path, entry)
+    parents.set(entry.id, listing)
   }
-  const parents = new Map<number, number>()
-  for (const [listing, byPath] of panels)
-    for (const entry of byPath.values()) parents.set(entry.id, listing)
   return { panels, parents }
 })
 const topLevel = computed(() =>

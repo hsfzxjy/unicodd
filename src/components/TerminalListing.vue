@@ -35,7 +35,11 @@ const listId = useId()
       :connected="connected"
       :busy="busy"
       @action="emit('action', $event)"
-    />
+    >
+      <template #peak="binding">
+        <slot name="peak" v-bind="binding" />
+      </template>
+    </TerminalListingItems>
   </div>
 </template>
 

@@ -14,6 +14,13 @@ const props = defineProps<{
   connected: boolean
   busy: boolean
 }>()
+defineSlots<{
+  peak(props: {
+    action: Extract<Action, { type: 'cat' }>
+    panelId: string
+    description?: string
+  }): unknown
+}>()
 const emit = defineEmits<{ action: [Action] }>()
 const listId = useId()
 const links = computed(() =>
@@ -102,6 +109,13 @@ function listingIcon(action: Action) {
         :class="{ 'update-sign': link.status === 'Update' }"
         >{{ link.status }}</span
       >
+      <slot
+        v-if="tree && link.action.type === 'cat'"
+        name="peak"
+        :action="link.action"
+        :panel-id="listId + '-' + index + '-peak'"
+        :description="link.status ? listId + '-' + index + '-status' : undefined"
+      />
       <TerminalListingItems
         v-if="link.children?.length"
         v-bind="props"
@@ -109,7 +123,11 @@ function listingIcon(action: Action) {
         :labelled-by="listId + '-' + index"
         branch
         @action="emit('action', $event)"
-      />
+      >
+        <template #peak="binding">
+          <slot name="peak" v-bind="binding" />
+        </template>
+      </TerminalListingItems>
     </li>
   </ul>
 </template>
@@ -188,7 +206,7 @@ function listingIcon(action: Action) {
   flex: 1 1 24ch;
 }
 .transcript-list[data-tree] {
-  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
 }
 [data-tree] > .transcript-list-row > .listing-status {
   grid-column: 3;

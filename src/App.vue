@@ -352,7 +352,7 @@ function connectionWelcome(output: TerminalEntryView['output']) {
   return output.length === 1 && output[0].kind === 'message' && output[0].narrative
 }
 
-async function dispatch(action: Action, command?: string) {
+async function dispatch(action: Action, command?: string, peakListing?: number) {
   const active = runtime
   if (!active || busy.value) return
   if (
@@ -417,6 +417,9 @@ async function dispatch(action: Action, command?: string) {
             ? arrival(active.state.host?.id, active.state.identity.role)
             : undefined,
         freshProgress: output.some((row) => 'progress' in row && Boolean(row.progress)),
+        ...(peakListing !== undefined && action.type === 'cat'
+          ? { peak: { listing: peakListing, path: action.path } }
+          : {}),
       }
       frames = [
         ...frames.slice(1 - scrollbackLimit),
@@ -426,6 +429,7 @@ async function dispatch(action: Action, command?: string) {
             id: entry.id,
             action: clipboard === undefined ? action : { type: 'clipboard', ok: clipboard },
             echo: echo === actionCommand(action) ? undefined : echo,
+            peakListing,
             checkpoint: checkpointNext ? beforeCommand : undefined,
             transientOutput: response.transient ? output : undefined,
           },
@@ -491,6 +495,7 @@ async function dispatch(action: Action, command?: string) {
     await nextTick()
     if (isCurrent()) terminal.value?.revealOutput('list', Boolean(action.host))
   }
+  if (peakListing !== undefined) return response
   const readable = response.output?.find(
     (row) =>
       row.kind === 'inspection' ||

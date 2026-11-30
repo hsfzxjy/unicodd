@@ -28,6 +28,7 @@ export function sameResult(a: TranscriptResult | undefined, b: TranscriptResult)
 
 export function useTerminalTranscript({
   entries,
+  peakParent,
   live,
   fontSize,
   scroll,
@@ -36,6 +37,7 @@ export function useTerminalTranscript({
   change,
 }: {
   entries: () => Entry[]
+  peakParent: (id: number) => number | undefined
   live: () => boolean
   fontSize: () => number
   scroll: Ref<HTMLDivElement | undefined>
@@ -81,13 +83,19 @@ export function useTerminalTranscript({
     entries,
     scroll,
     following,
-    expand: (id) => collapsed.delete(id),
+    expand: expandOutput,
     move: moveTranscript,
     followLatest: scrollToEnd,
     revealResult,
     focusTranscript,
     change,
   })
+
+  function expandOutput(id: number) {
+    collapsed.delete(id)
+    const parent = peakParent(id)
+    if (parent !== undefined) collapsed.delete(parent)
+  }
 
   async function toggleOutput(id: number) {
     const box = scroll.value
@@ -147,9 +155,11 @@ export function useTerminalTranscript({
     if (!box || !entry) return false
     const anchor = collapsed.has(id)
       ? entry
-      : Array.from(entry.querySelectorAll<HTMLElement>('.entry-output > [data-output-index]')).find(
-          (row) => Number(row.dataset.outputIndex) >= from,
-        )
+      : Array.from(
+          entry.querySelectorAll<HTMLElement>(
+            ':scope > .entry-body > .entry-output > [data-output-index]',
+          ),
+        ).find((row) => Number(row.dataset.outputIndex) >= from)
     return Boolean(
       anchor && anchor.getBoundingClientRect().top >= box.getBoundingClientRect().bottom,
     )
@@ -270,12 +280,13 @@ export function useTerminalTranscript({
         collapsedAnnouncement.value = ''
       }
       const firstCommand = prior?.id === 0 && last && last.id !== 0 && scroll.value?.scrollTop === 0
-      if (following.value || firstCommand) scrollToEnd()
+      const inlinePeak = last && peakParent(last.id) !== undefined
+      if (!inlinePeak && (following.value || firstCommand)) scrollToEnd()
       else {
         for (const id of unseenOutput.keys()) {
           if (!entries.some((entry) => entry.id === id)) unseenOutput.delete(id)
         }
-        if (live() && last && last.id > 0 && (!prior || last.id >= prior.id)) {
+        if (!inlinePeak && live() && last && last.id > 0 && (!prior || last.id >= prior.id)) {
           const from = last.id === prior?.id ? prior.output.length : 0
           if (
             last.output.length > from &&
@@ -321,7 +332,13 @@ export function useTerminalTranscript({
   function progressVisible(target: TranscriptResult, anchor: HTMLElement) {
     const box = scroll.value
     const band = anchor.closest('.progress-band')
-    if (!box?.contains(anchor) || !band || collapsed.has(target.id)) return false
+    if (
+      !box?.contains(anchor) ||
+      !band ||
+      collapsed.has(target.id) ||
+      !anchor.getClientRects().length
+    )
+      return false
     const handoff = band.nextElementSibling?.querySelector('button')
     const viewport = box.getBoundingClientRect()
     return (
@@ -377,7 +394,7 @@ export function useTerminalTranscript({
   async function showProgress(keyboard: boolean) {
     const target = offscreenProgress.value
     if (!target) return
-    collapsed.delete(target.id)
+    expandOutput(target.id)
     await nextTick()
     revealResult(target, keyboard)
   }
@@ -418,6 +435,20 @@ export function useTerminalTranscript({
     }
   }
 
+  function revealPeak(trigger: HTMLButtonElement) {
+    const box = scroll.value
+    if (!box?.contains(trigger) || trigger.getAttribute('aria-expanded') !== 'true') return
+    const viewport = box.getBoundingClientRect()
+    const row = trigger.getBoundingClientRect()
+    const panel = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+    if (!panel || row.bottom <= viewport.top || row.top >= viewport.bottom) return
+    const start = panel.getBoundingClientRect()
+    const firstLines = Math.min(start.height, 72)
+    if (start.top + firstLines > viewport.bottom)
+      moveTranscript(box.scrollTop + row.top - viewport.top - 6, true)
+    trackScroll()
+  }
+
   function focusTranscript() {
     scroll.value?.focus({ preventScroll: true })
   }
@@ -450,6 +481,7 @@ export function useTerminalTranscript({
     saveView,
     restoreView,
     revealOutput,
+    revealPeak,
     focusTranscript,
   }
 }

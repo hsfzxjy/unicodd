@@ -19,6 +19,7 @@ const props = defineProps<{
   omitRow?: Output
   outputId: string
   collapsed: boolean
+  inline?: boolean
   activity: Pick<
     Session,
     'updatedLevels' | 'visitedHosts' | 'deliveredMail' | 'readMail' | 'readResources'
@@ -108,10 +109,13 @@ function helpCommand(name: CommandName, referenceConnected: boolean) {
     :data-entry-id="entry.id"
     class="terminal-entry"
     tabindex="-1"
-    :class="{ 'has-command': entry.echo !== undefined, 'remote-entry': entry.connected }"
+    :class="{
+      'has-command': !inline && entry.echo !== undefined,
+      'remote-entry': !inline && entry.connected,
+    }"
   >
     <div
-      v-if="entry.echo !== undefined"
+      v-if="!inline && entry.echo !== undefined"
       class="command-echo"
       :class="{ remote: entry.connected }"
       @click="emit('toggle')"
@@ -177,7 +181,11 @@ function helpCommand(name: CommandName, referenceConnected: boolean) {
             :connected="connected"
             :busy="busy"
             @action="emit('action', $event)"
-          />
+          >
+            <template #peak="binding">
+              <slot name="peak" v-bind="binding" />
+            </template>
+          </TerminalListing>
           <TerminalResource
             v-else-if="row.kind === 'file' || row.kind === 'mail'"
             :data-output-index="outputIndex"
@@ -371,14 +379,14 @@ function helpCommand(name: CommandName, referenceConnected: boolean) {
   background: var(--completion-fill);
   color: var(--completion-ink);
 }
-.has-command .entry-body {
+.has-command > .entry-body {
   padding: var(--space-1) var(--space-2) 6px;
   background: var(--surface);
 }
-.has-command .entry-body:has(> .entry-output:only-child > .terminal-mail:only-child) {
+.has-command > .entry-body:has(> .entry-output:only-child > .terminal-mail:only-child) {
   background: transparent;
 }
-.has-command .entry-body:has(> .opening-read) {
+.has-command > .entry-body:has(> .opening-read) {
   background: transparent;
 }
 .opening-read {

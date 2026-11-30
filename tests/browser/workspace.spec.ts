@@ -233,7 +233,7 @@ test('prefills inspect from quick actions and inspects a native resource selecti
   const log = page.getByRole('log')
   await expect(log.getByRole('region', { name: 'Unicode U+200B' })).toContainText('Format')
   await quick.getByRole('button', { name: 'ls', exact: true }).click()
-  await log.getByRole('button', { name: 'README' }).click()
+  await log.getByRole('button', { name: 'README', exact: true }).click()
   const resource = log.getByRole('region', { name: 'File /README' })
   await resource.locator('pre').evaluate((element) => {
     const range = document.createRange()

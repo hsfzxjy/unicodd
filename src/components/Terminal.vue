@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowUp, Flag } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import CommandComposer from './CommandComposer.vue'
 import TerminalEntry from './TerminalEntry.vue'
+import TerminalPeak from './TerminalPeak.vue'
 import TerminalReads from './TerminalReads.vue'
 import TerminalReport from './TerminalReport.vue'
 import TerminalResource from './TerminalResource.vue'
@@ -33,7 +34,7 @@ const props = defineProps<{
     'updatedLevels' | 'visitedHosts' | 'deliveredMail' | 'readMail' | 'readResources'
   >
   initialComposer?: ComposerSave
-  execute: (action: Action, echo?: string) => Promise<Response | undefined>
+  execute: (action: Action, echo?: string, peakListing?: number) => Promise<Response | undefined>
 }>()
 const emit = defineEmits<{ action: [Action, string?]; change: []; dismissPanel: [] }>()
 const outputPrefix = useId() + '-output-'
@@ -70,6 +71,43 @@ const opening = computed(() => {
   if (directories.length === 1 && directory.links.length === 1 && link.tracking?.kind === 'host')
     return { directory, read: read.id }
 })
+
+const peakPanels = computed(() => {
+  const entries = new Map(props.transcript.map((entry) => [entry.id, entry]))
+  const panels = new Map<number, Map<string, TerminalEntryView>>()
+  for (const entry of props.transcript) {
+    if (!entry.peak) continue
+    const { listing, path } = entry.peak
+    const parent = entries.get(listing)
+    // A read remains in history if its listing leaves scrollback or a failed attempt is retried.
+    if (
+      !parent ||
+      parent.peak ||
+      !parent.output.some(
+        (row) => row.kind === 'listing' && row.path !== undefined && listsFile(row.links, path),
+      )
+    )
+      continue
+    let byPath = panels.get(listing)
+    if (!byPath) panels.set(listing, (byPath = new Map()))
+    byPath.set(path, entry)
+  }
+  const parents = new Map<number, number>()
+  for (const [listing, byPath] of panels)
+    for (const entry of byPath.values()) parents.set(entry.id, listing)
+  return { panels, parents }
+})
+const topLevel = computed(() =>
+  props.transcript.filter(({ id }) => !peakPanels.value.parents.has(id)),
+)
+
+function listsFile(links: Link[], path: string): boolean {
+  return links.some(
+    ({ action, children }) =>
+      (action.type === 'cat' && action.path === path) || (children && listsFile(children, path)),
+  )
+}
+
 const {
   awayFromEnd,
   unreadCount,
@@ -98,9 +136,11 @@ const {
   saveView,
   restoreView,
   revealOutput,
+  revealPeak,
   focusTranscript,
 } = useTerminalTranscript({
   entries: () => props.transcript,
+  peakParent: (id) => peakPanels.value.parents.get(id),
   live: () => props.live,
   fontSize: () => fontSize.value,
   scroll,
@@ -271,6 +311,41 @@ function keepEditing(event: MouseEvent) {
     event.preventDefault()
 }
 
+async function togglePeak(
+  event: MouseEvent,
+  action: Extract<Action, { type: 'cat' }>,
+  listing: number,
+  entry?: TerminalEntryView,
+) {
+  if (props.busy) return
+  const trigger = event.currentTarget as HTMLButtonElement
+  if (entry && (!collapsed.has(entry.id) || !entry.output.some(({ kind }) => kind === 'error')))
+    await toggleOutput(entry.id)
+  else await props.execute(action, undefined, listing)
+  await nextTick()
+  revealPeak(trigger)
+}
+
+function entryView(entry: TerminalEntryView) {
+  return {
+    entry,
+    progressCue:
+      presentation.value?.target === 'band' && presentation.value.result.id === entry.id
+        ? presentation.value.result.kind
+        : undefined,
+    outputId: outputPrefix + entry.id,
+    collapsed: collapsed.has(entry.id),
+    activity: props.activity,
+    prompt: props.prompt,
+    connected: props.connected,
+    busy: props.busy,
+    canReuse: Boolean(composer.value?.canReuse),
+    canInsert: Boolean(composer.value?.canInsert),
+    canInsertCommand: Boolean(composer.value?.canInsertCommand),
+    canReplace: Boolean(composer.value?.canReplace),
+  }
+}
+
 function viewOutcome(event: MouseEvent) {
   if (outcome.value) consumeProgress(outcome.value)
   const keyboard = event.detail === 0
@@ -343,32 +418,39 @@ defineExpose({
         />
       </section>
       <TerminalEntry
-        v-for="entry in transcript"
+        v-for="entry in topLevel"
         :key="entry.id"
-        :entry="entry"
-        :progress-cue="
-          presentation?.target === 'band' && presentation.result.id === entry.id
-            ? presentation.result.kind
-            : undefined
-        "
+        v-bind="entryView(entry)"
         :opening-directory="entry.id === opening?.read ? opening?.directory : undefined"
         :omit-row="entry.id === 0 ? opening?.directory : undefined"
-        :output-id="outputPrefix + entry.id"
-        :collapsed="collapsed.has(entry.id)"
-        :activity="activity"
-        :prompt="prompt"
-        :connected="connected"
-        :busy="busy"
-        :can-reuse="Boolean(composer?.canReuse)"
-        :can-insert="Boolean(composer?.canInsert)"
-        :can-insert-command="Boolean(composer?.canInsertCommand)"
-        :can-replace="Boolean(composer?.canReplace)"
         @action="emit('action', $event)"
         @compose="selectCommand"
         @toggle="toggleOutput(entry.id)"
         @mail="openTitleList('mail')"
         @reuse="composer?.reuseCommand($event)"
-      />
+      >
+        <template #peak="{ action, panelId, description }">
+          <TerminalPeak
+            :entry="peakPanels.panels.get(entry.id)?.get(action.path)"
+            :path="action.path"
+            :panel-id="panelId"
+            :description="description"
+            :collapsed="collapsed"
+            :busy="busy"
+            @mousedown="keepEditing"
+            @toggle="(event, peak) => togglePeak(event, action, entry.id, peak)"
+          >
+            <template #default="{ entry: peak }">
+              <TerminalEntry
+                v-bind="entryView(peak)"
+                inline
+                @action="emit('action', $event)"
+                @mail="openTitleList('mail')"
+              />
+            </template>
+          </TerminalPeak>
+        </template>
+      </TerminalEntry>
     </div>
     <div ref="dock" class="terminal-controls">
       <div

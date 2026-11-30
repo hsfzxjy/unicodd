@@ -72,7 +72,7 @@ test('plays the entire Relay through graphical actions and restores the session 
   await expect(terminal(page)).toContainText('correspondence archive')
   await link(page, 'mail/').click()
   const archives = terminal(page).getByRole('list', { name: '/mail', exact: true })
-  await expect(archives.getByRole('button')).toHaveText([
+  await expect(archives.locator('.listing-link')).toHaveText([
     '01-old-consoles',
     '02-login-compatibility',
     '03-maintenance-policy',
@@ -735,10 +735,152 @@ test('shows a clickable directory tree and restores it after reload', async ({ p
 
   await root.getByRole('button', { name: 'reading room/', exact: true }).click()
   const subtree = log.getByRole('list', { name: '/reading room', exact: true })
-  await expect(subtree.getByRole('list', { name: 'shelf/' }).getByRole('button')).toHaveText(
+  await expect(subtree.getByRole('list', { name: 'shelf/' }).locator('.listing-link')).toHaveText(
     'reference card',
   )
   await expect(subtree.getByRole('button', { name: 'index', exact: true })).toHaveCount(0)
+})
+
+test('reads nested files in place and restores each disclosure and its read state', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await routeFixtures(page)
+  await page.goto('/')
+  const log = terminal(page)
+  await run(page, 'ls')
+  const firstTree = log.getByRole('list', { name: '/', exact: true }).first()
+  const indexPeak = firstTree.getByRole('button', { name: 'Peak /index', exact: true })
+  await indexPeak.press('Enter')
+  const index = firstTree.getByRole('region', { name: 'File /index', exact: true })
+  await expect(index).toBeVisible()
+  await expect(indexPeak).toBeFocused()
+  await expect(firstTree).toContainText('The annex is available.')
+  await expect(
+    firstTree.getByRole('button', { name: 'index', exact: true }),
+  ).toHaveAccessibleDescription('Read')
+  await expect(log.getByRole('region', { name: 'File /index', exact: true })).toHaveCount(1)
+  await indexPeak.press('Enter')
+  await expect(indexPeak).toHaveAttribute('aria-expanded', 'false')
+  await expect(index).toBeHidden()
+
+  await run(page, 'ls')
+  const lastTree = log.getByRole('list', { name: '/', exact: true }).last()
+  const path = '/reading room/shelf/reference card'
+  const shelf = lastTree.getByRole('list', { name: 'shelf/', exact: true })
+  const peak = shelf.getByRole('button', { name: 'Peak ' + path, exact: true })
+  const file = shelf.getByRole('region', { name: 'File ' + path, exact: true })
+  await expect(peak).toHaveAccessibleDescription('Unread')
+  await expect(shelf.getByRole('button', { name: 'reference card', exact: true })).toBeVisible()
+  await expect(
+    lastTree.getByRole('button', { name: 'Peak /reading room', exact: true }),
+  ).toHaveCount(0)
+
+  const draft = 'inspect 🧪e\u0301'
+  await cmd(page).fill(draft)
+  await cmd(page).evaluate((input: HTMLInputElement) => input.setSelectionRange(8, 10))
+  await peak.click()
+  await expect(peak).toHaveAccessibleDescription('Read')
+  await expect(peak).toHaveAttribute('aria-expanded', 'true')
+  await expect(file).toContainText('Sample card')
+  await expect(cmd(page)).toBeFocused()
+  await expect(cmd(page)).toHaveValue(draft)
+  expect(
+    await cmd(page).evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+  ).toEqual([8, 10])
+  await page.screenshot({ path: info.outputPath('peak-desktop.png') })
+
+  await page.reload()
+  await expect(indexPeak).toHaveAttribute('aria-expanded', 'false')
+  await expect(file).toBeVisible()
+  await expect(peak).toHaveAccessibleDescription('Read')
+  await expect(cmd(page)).toHaveValue(draft)
+  const listing = log
+    .locator('.terminal-entry')
+    .filter({ has: page.getByRole('list', { name: 'shelf/', exact: true }) })
+  const listingToggle = listing.getByRole('button', { name: 'Toggle command output' })
+  await listingToggle.click()
+  await expect(file).toBeHidden()
+  await page.getByRole('button', { name: 'Earlier reads', exact: true }).press('Enter')
+  await page
+    .locator('.reads-menu')
+    .getByRole('button', { name: new RegExp(path) })
+    .press('Enter')
+  await expect(file).toBeFocused()
+  await expect(listingToggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(peak).toHaveAttribute('aria-expanded', 'true')
+})
+
+test.describe('Inline reads on touch screens', () => {
+  test.use({
+    viewport: { width: 390, height: 430 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+
+  test('checks permissions, keeps inspection interactive, and completes an authorized read', async ({
+    page,
+  }, info) => {
+    await openRelay(page)
+    await run(page, 'connect relay-07')
+    await run(page, 'ls')
+    const log = terminal(page)
+    const tree = log.getByRole('list', { name: '/', exact: true })
+    const archivedMail = '/mail/01-old-consoles'
+    const samples = '/notes/print-samples.txt'
+    const peak = (path: string) => tree.getByRole('button', { name: 'Peak ' + path, exact: true })
+    const panel = (path: string) =>
+      tree
+        .locator('li')
+        .filter({ has: page.getByRole('button', { name: 'Peak ' + path, exact: true }) })
+        .last()
+    await peak('/queue/8c2f.msg').tap()
+    await expect(panel('/queue/8c2f.msg')).toContainText('Permission denied')
+    await expect(incident(page)).toHaveCount(0)
+    await peak('/queue/8c2f.msg').tap()
+    await expect(peak('/queue/8c2f.msg')).toHaveAttribute('aria-expanded', 'false')
+
+    await peak(archivedMail).tap()
+    await expect(panel(archivedMail)).toContainText('different code points')
+    await expect(peak(archivedMail)).toHaveAccessibleDescription('Read')
+    await peak(samples).tap()
+    await expect(peak(samples)).toHaveAttribute('aria-expanded', 'true')
+    await panel(samples)
+      .getByRole('button', { name: /Inspect U\+1D40C/u })
+      .tap()
+    await expect(inspection(page, 'U+1D40C')).toContainText('Uppercase letter')
+    await expect(peak(archivedMail)).toHaveAttribute('aria-expanded', 'true')
+    await peak(archivedMail).tap()
+    await peak(samples).tap()
+    await peak(samples).tap()
+    await expect(panel(samples).getByRole('button', { name: /Inspect U\+1D40C/u })).toBeVisible()
+    expect(await log.evaluate((el) => el.scrollWidth)).toBe(
+      await log.evaluate((el) => el.clientWidth),
+    )
+    await page.screenshot({ path: info.outputPath('peak-390x430.png') })
+    await page.setViewportSize({ width: 320, height: 360 })
+    await peak(samples).scrollIntoViewIfNeeded()
+    expect(await log.evaluate((el) => el.scrollWidth)).toBe(
+      await log.evaluate((el) => el.clientWidth),
+    )
+    await page.screenshot({ path: info.outputPath('peak-320x360.png') })
+    await page.setViewportSize({ width: 390, height: 430 })
+
+    await run(page, 'login ' + compatible)
+    await peak('/queue/8c2f.msg').tap()
+    await expect(
+      panel('/queue/8c2f.msg').getByRole('region', { name: 'File /queue/8c2f.msg' }),
+    ).toBeVisible()
+    await expect(
+      panel('/queue/8c2f.msg').getByRole('heading', { name: 'The Relay · Complete' }),
+    ).toBeVisible()
+    await expect(goalButton(page, 'Complete')).toBeVisible()
+    await expect(peak('/queue/8c2f.msg')).toHaveAccessibleDescription('Read')
+  })
 })
 
 test('keeps manual scrollback and safely renders raw command echoes', async ({ page }) => {

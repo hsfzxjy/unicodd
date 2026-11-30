@@ -95,6 +95,7 @@ export interface CommandRecord {
   id: number
   action: Action | { type: 'clipboard'; ok: boolean }
   echo?: string
+  peakListing?: number
   checkpoint?: Checkpoint
   transientOutput?: Output[]
 }
@@ -125,6 +126,7 @@ export interface Entry {
   output: Output[]
   waiting?: boolean
   freshProgress?: boolean
+  peak?: { listing: number; path: string }
 }
 
 export function entryContext(action: CommandRecord['action'], host?: string) {
@@ -188,6 +190,14 @@ export async function replayJournal(
       echo: record.echo ?? (action.type === 'clipboard' ? undefined : actionCommand(action)),
       ...entryContext(action, before.runtime.host),
       output,
+      ...(action.type === 'cat' &&
+      action.host &&
+      record.peakListing !== undefined &&
+      Number.isSafeInteger(record.peakListing) &&
+      record.peakListing > 0 &&
+      record.peakListing < record.id
+        ? { peak: { listing: record.peakListing, path: action.path } }
+        : {}),
     })
     frames.push({ record, before })
   }

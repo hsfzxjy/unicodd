@@ -24,11 +24,7 @@ import {
 } from './lib/workspace'
 import type { Engine } from './types'
 
-const props = defineProps<{
-  content: ReturnType<typeof createContentLoader>
-  engine: Engine
-  sessionOnly?: boolean
-}>()
+const props = defineProps<{ content: ReturnType<typeof createContentLoader>; engine: Engine }>()
 const devQuery = import.meta.env.DEV ? new URLSearchParams(location.search) : undefined
 const debugSelector =
   import.meta.env.DEV && devQuery?.get('debug') === '1'
@@ -254,7 +250,7 @@ async function loadCatalog() {
     catalog.value = await props.content.manifest()
     scenarios.value = await props.content.campaign(catalog.value)
     try {
-      if (direct === undefined && !props.sessionOnly) storage = window.localStorage
+      if (direct === undefined) storage = window.localStorage
     } catch {
       // Continue without persistence if the browser blocks storage.
     }
@@ -539,13 +535,7 @@ async function dispatch(action: Action, command?: string, peakListing?: number) 
       <Terminal
         ref="terminal"
         :transcript="transcript"
-        :opening-request="
-          sessionOnly
-            ? scenario.inbox?.initial[0]
-            : direct === undefined && scenario.id === relayId
-              ? requestId
-              : undefined
-        "
+        :opening-request="direct === undefined && scenario.id === relayId ? requestId : undefined"
         :live="transcriptLive"
         :prompt="prompt"
         :connected="Boolean(session.host)"

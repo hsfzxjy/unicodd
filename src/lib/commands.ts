@@ -231,27 +231,6 @@ const baseCommands = [
   ),
   recoveryCommand('index-verify', 'Verify the two indexes and the original archive bindings.'),
   recoveryCommand(
-    'test-name',
-    'Compare a retained witness against registered names.',
-    'profile',
-    'witness',
-  ),
-  recoveryCommand(
-    'file-scope',
-    'File the stamped incident scope and keep delivery held.',
-    'profile',
-  ),
-  recoveryCommand('refs', 'Show the directory slots and the links saved by both desks.'),
-  recoveryCommand('trace-ref', 'Try a fresh request or follow a saved link.', 'desk', 'entry'),
-  recoveryCommand(
-    'move-claim',
-    'Move a signed claim between shared and scoped slots.',
-    'desk',
-    'location',
-  ),
-  recoveryCommand('refresh-link', 'Save the slot returned by an authorized fresh request.', 'desk'),
-  recoveryCommand('file-directory', 'File the directory draft after checking both desks.'),
-  recoveryCommand(
     'mirror',
     'Verify archive references across both readers.',
     'label-storage',

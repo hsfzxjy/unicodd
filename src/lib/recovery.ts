@@ -1,17 +1,6 @@
 import type { WorkspaceTransition } from './engine.ts'
 
-export const deskArity = {
-  'test-name': 2,
-  'file-scope': 1,
-  refs: 0,
-  'trace-ref': 2,
-  'move-claim': 2,
-  'refresh-link': 1,
-  'file-directory': 0,
-} as const
-
 export const recoveryArity = {
-  ...deskArity,
   'route-trial': 3,
   'restore-notice': 2,
   collate: 4,
@@ -242,53 +231,11 @@ interface RestoredNoticeCopy {
   fixtureRevision: string
 }
 
-type DeskHolder = { registration: string; owner: string }
-type DeskIntake = { notice: string; body: string; holder: DeskHolder }
-type DeskProfile = 'exact' | 'nfc' | 'nfd' | 'visual'
-type ClaimLocation = 'shared' | 'scoped'
-
-export interface DeskDataset {
-  kind: 'desk-incident'
-  version: 1
-  incident: string
-  revision: string
-  cut: string
-  dispatchHeld: boolean
-  registrations: { id: string; owner: string; name: string; verified: boolean }[]
-  witnesses: { id: 'A' | 'B' | 'C'; input: string; registration: string }[]
-  notices: { id: string; body: string; intake?: DeskIntake }[]
-  claims: {
-    issue: string
-    desk: 'east' | 'west'
-    bookmark: string
-    holder: DeskHolder
-    approval: string
-    saved: string
-  }[]
-  approvals: Approval[]
-  control: { bookmark: string; holder: DeskHolder; saved: string }
-}
-
-export type RecoveryDataset = CanonicalRecoveryDataset | NoticeDataset | DeskDataset
+export type RecoveryDataset = CanonicalRecoveryDataset | NoticeDataset
 
 export type RecoveryContext = Readonly<
   Record<string, unknown> & {
     notice?: RestoredNoticeCopy
-    deskIncident?: {
-      scope: {
-        incident: string
-        revision: string
-        cut: string
-        profile: DeskProfile
-        admitted: [DeskIntake, DeskIntake]
-        unresolved: string
-      }
-      directory: {
-        locations: [ClaimLocation, ClaimLocation]
-        links: [string, string]
-        filed: boolean
-      }
-    }
     queueResume?: QueueResumeProof
     auditLayout?: { recipe: PrintRecipe; dryRun?: string | null }
     deliveryLedger?: { releaseDigest: string; attempts: DeliveryAttempt[] }

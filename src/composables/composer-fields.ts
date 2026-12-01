@@ -7,8 +7,6 @@ const casingProfiles = ['und', 'tr', 'az', 'lt', 'fold']
 const hostProfiles = ['transitional', 'nontransitional']
 const unicodeVersions = ['15.1', '18.0']
 const extractionTargets = ['posix-cs', 'apfs-ci', 'win32-compat']
-const comparisonProfiles = ['exact', 'nfc', 'nfd', 'visual']
-const desks = ['east', 'west']
 
 // These are closed evaluator options. Values with their own syntax, such as cursors,
 // search profiles and explicit mappings, keep their text editors.
@@ -34,11 +32,6 @@ const choicesByCommand: Partial<Record<CommandName, Record<string, readonly stri
   dispatch: { profile: hostProfiles },
   identifier: { version: unicodeVersions },
   'index-view': { reader: ['legacy', 'modern'] },
-  'test-name': { profile: comparisonProfiles, witness: ['A', 'B', 'C', 'all'] },
-  'file-scope': { profile: comparisonProfiles },
-  'trace-ref': { desk: desks, entry: ['fresh', 'saved'] },
-  'move-claim': { desk: desks, location: ['shared', 'scoped'] },
-  'refresh-link': { desk: desks },
   search: { scope: ['approved', 'title', 'body', 'all'] },
   mirror: {
     'label-storage': ['opaque', 'nfc', 'ascii', 'identifier', 'authorization'],

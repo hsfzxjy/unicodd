@@ -7,7 +7,6 @@ use crate::{case_fold, international::*, normalize, skeleton, EngineError, Error
 mod archive;
 mod audit;
 mod broker;
-mod desk;
 mod notice;
 mod queue;
 
@@ -17,7 +16,6 @@ pub const VERSION: u32 = 1;
 #[serde(untagged)]
 pub enum RecoveryData {
     Notice(notice::Fixture),
-    Desk(desk::Fixture),
     Canonical(Dataset),
 }
 
@@ -157,8 +155,6 @@ pub struct Context {
     index_migration: Option<archive::IndexWork>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<notice::RestoredCopy>,
-    #[serde(rename = "deskIncident", skip_serializing_if = "Option::is_none")]
-    desk_incident: Option<desk::Work>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -275,19 +271,6 @@ pub enum Operation {
     #[serde(rename = "review-index")]
     ReviewIndex,
     Mirror,
-    #[serde(rename = "test-name")]
-    TestName,
-    #[serde(rename = "file-scope")]
-    FileScope,
-    Refs,
-    #[serde(rename = "trace-ref")]
-    TraceRef,
-    #[serde(rename = "move-claim")]
-    MoveClaim,
-    #[serde(rename = "refresh-link")]
-    RefreshLink,
-    #[serde(rename = "file-directory")]
-    FileDirectory,
 }
 
 impl Operation {
@@ -307,20 +290,6 @@ impl Operation {
             "formatting-controls",
         ];
         match self {
-            Self::TestName => vec![],
-            Self::FileScope => vec!["comparison", "intake-hold"],
-            Self::Refs
-            | Self::TraceRef
-            | Self::MoveClaim
-            | Self::RefreshLink
-            | Self::FileDirectory => {
-                vec![
-                    "hold-scope",
-                    "directory-open",
-                    "unfiled-draft",
-                    "protected-records",
-                ]
-            }
             Self::RouteTrial => vec![],
             Self::RestoreNotice => vec!["observations", "escrow-scope"],
             Self::Collate | Self::Casing | Self::QueueView => vec![],
@@ -552,7 +521,6 @@ fn identifier(s: &str) -> bool {
 pub fn validate_data(data: &RecoveryData) -> Result<(), EngineError> {
     match data {
         RecoveryData::Notice(fixture) => fixture.validate(),
-        RecoveryData::Desk(fixture) => fixture.validate(),
         RecoveryData::Canonical(dataset) => validate_dataset(dataset),
     }
 }
@@ -904,11 +872,6 @@ pub fn run(request: Request) -> Result<Report, EngineError> {
             return Ok(report);
         }
         RecoveryData::Canonical(data) => data,
-        RecoveryData::Desk(fixture) => {
-            let mut report = Report::new(context, command);
-            fixture.run(command, &args, &mut report)?;
-            return Ok(report);
-        }
     };
     let prior = data.prior_evidence(prior.as_ref());
     let mut report = Report::new(context, command);

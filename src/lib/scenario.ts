@@ -121,7 +121,6 @@ export interface OutputPause {
 export interface Host {
   id: string
   name: string
-  actionLabel?: string
   guest: Identity
   welcome: string
   discover?: string
@@ -158,7 +157,7 @@ export interface Scenario {
         exercisePath?: string
       }
     | {
-        dataset: Extract<RecoveryDataset, { kind: 'notice-replay' | 'desk-incident' }>
+        dataset: Extract<RecoveryDataset, { kind: 'notice-replay' }>
         source?: never
         prior?: never
         archive?: never

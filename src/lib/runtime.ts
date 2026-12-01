@@ -811,7 +811,7 @@ export function createRuntime(
           id !== state.host?.id && (!discover || state.flags.includes(discover)),
       )
       .map((host) => ({
-        label: host.actionLabel ?? host.id,
+        label: host.id,
         detail: host.name,
         tracking: { kind: 'host', key: hostKey(host) },
         action: { type: 'connect', host: host.id, scope: 'local' },
@@ -1337,13 +1337,6 @@ export function createRuntime(
       case 'index-view':
       case 'index-put':
       case 'index-verify':
-      case 'test-name':
-      case 'file-scope':
-      case 'refs':
-      case 'trace-ref':
-      case 'move-claim':
-      case 'refresh-link':
-      case 'file-directory':
       case 'search':
       case 'tokens':
       case 'select':
@@ -1433,10 +1426,7 @@ export function createRuntime(
             const response = error(
               issue.code === 'invalid_input' && issue.offset !== undefined
                 ? (field?.label ?? 'Payload') +
-                    ' contains an unpaired surrogate. ' +
-                    (field?.kind === 'text' && !field.inspectors?.length
-                      ? 'Replace the invalid value and try again.'
-                      : 'Open Code points to find and remove it.')
+                    ' contains an unpaired surrogate. Open Code points to find and remove it.'
                 : `${field?.label ?? issue.code} · ${issue.message}`,
             )
             if (isTransient(issue.code)) response.transient = true
@@ -1456,7 +1446,7 @@ export function createRuntime(
                   effect.type === 'flag' && effect.flag === objectiveResource?.access?.flag,
               )
               const requiredHandoff =
-                scenario.objective.action === action.type && action.type === 'commit'
+                scenario.objective.action === action.type
                   ? 'release'
                   : opensReport
                     ? scenario.objective.handoff

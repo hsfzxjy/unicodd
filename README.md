@@ -1,6 +1,11 @@
 # unicodd
 
-unicodd is a browser-based Unicode puzzle game. Explore fictional hosts, read their files, and investigate how they interpret text. Use commands or clickable actions to navigate, and inspect Unicode characters and reuse them directly in the terminal.
+unicodd is a browser-based Unicode puzzle game with two independent adventures.
+
+- **[The Night Crossing](./crossing.html)** — Guide a ferry home by rearranging the strokes of its channel lights. Drag a piece along a route, or select its source and destination with taps or the keyboard. Use Voyage to revisit a crossing.
+- **[The terminal campaign](./index.html)** — Explore fictional hosts, read their files, and investigate how they interpret text. Use commands or clickable actions to inspect and reuse Unicode characters.
+
+Open either path on the running site. Each adventure saves its own progress in the browser.
 
 ## Build and run
 

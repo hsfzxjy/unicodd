@@ -3,6 +3,11 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [vue()],
+  build: {
+    rollupOptions: {
+      input: { index: 'index.html', crossing: 'crossing.html' },
+    },
+  },
   server: {
     fs: {
       deny: [

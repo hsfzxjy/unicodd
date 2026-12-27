@@ -1,0 +1,524 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+const props = defineProps<{ progress: number; lit: boolean; ending: boolean }>()
+const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
+const boatPosition = computed(() => 15 + crossing.value * 55)
+const home = computed(() => props.ending || (crossing.value === 1 && props.lit))
+
+// Each point is a torch. Leave a wider gap between the two words.
+const letters = [
+  ['0110', '1001', '1001', '1001', '0110'],
+  ['1001', '1001', '1001', '1001', '0110'],
+  ['1110', '1001', '1110', '1010', '1001'],
+  ['0111', '1000', '1011', '1001', '0111'],
+  ['111', '010', '010', '010', '111'],
+  ['1110', '1001', '1110', '1010', '1001'],
+  ['1000', '1000', '1000', '1000', '1111'],
+  ['0111', '1000', '0110', '0001', '1110'],
+]
+const torches = letters.flatMap((rows, letter) =>
+  rows.flatMap((row, y) =>
+    [...row].flatMap((point, x) =>
+      point === '1' ? [{ x: letter * 6 + (letter > 2 ? 3 : 0) + x, y }] : [],
+    ),
+  ),
+)
+
+// Keep the print texture fixed as the ferry crosses the water.
+function scatter(count: number, seed: number) {
+  let state = seed
+  function next() {
+    state = (state * 16807) % 2147483647
+    return state / 2147483647
+  }
+  return Array.from({ length: count }, () => ({
+    x: next(),
+    y: next(),
+    length: next(),
+    opacity: next(),
+  }))
+}
+
+const stars = scatter(104, 13)
+const waves = scatter(230, 29)
+const glints = scatter(92, 83)
+const pines = scatter(66, 77)
+const birds = [
+  [0, 0, 1],
+  [23, -10, 0.6],
+  [36, -4, 0.78],
+  [63, -19, 0.46],
+  [78, -14, 0.36],
+]
+</script>
+
+<template>
+  <div class="coast" :class="{ lit, ending }" aria-hidden="true">
+    <div class="panorama">
+      <div class="sky"></div>
+      <div class="dawn" :style="{ opacity: ending ? 1 : crossing * 0.8 }"></div>
+      <svg class="landscape" viewBox="0 0 1200 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="coast-sea" x2="0" y2="1">
+            <stop stop-color="#51909c" />
+            <stop offset=".18" stop-color="#226478" />
+            <stop offset=".5" stop-color="#124356" />
+            <stop offset="1" stop-color="#091f30" />
+          </linearGradient>
+        </defs>
+        <g :opacity="1 - crossing * 0.85" fill="#fff5c5">
+          <circle
+            v-for="(star, i) in stars"
+            :key="i"
+            :cx="star.x * 1200"
+            :cy="star.y * 148"
+            :r="0.35 + star.length * 1.15"
+            :opacity="0.35 + star.opacity * 0.62"
+          />
+          <path
+            d="M337 76l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM715 66l.8 4 4 .8-4 .8-.8 4-.8-4-4-.8 4-.8zM142 96l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"
+          />
+        </g>
+        <g fill="#e1a79a" opacity=".34">
+          <path
+            d="M0 104Q143 88 199 98L333 110 190 109 118 114 0 118zM557 127L637 117Q669 107 716 117L860 121 790 127 721 125 690 131zM649 97L811 90 971 93 1136 101 803 99z"
+          />
+          <path d="M55 140L328 137 420 146 245 144 168 150zM829 138L1086 123 1198 126 1165 139z" />
+        </g>
+      </svg>
+      <div class="moon"></div>
+      <svg class="landscape" viewBox="0 0 1200 300" preserveAspectRatio="none">
+        <g fill="#ffd7a3" opacity=".58">
+          <path
+            d="M182 153L391 147 457 149 515 146 595 151 706 151 482 154 367 152zM614 162L791 157 848 164 727 161zM348 165L465 159 514 161 556 159 614 164 425 163z"
+          />
+        </g>
+        <path
+          fill="#675e7f"
+          d="M0 139L93 131 107 144 137 143 164 153 197 155 243 166 293 169 339 181 385 185 405 195 460 199 487 207H0zM590 210L618 195 670 190 707 178 736 180 787 159 825 157 908 126 967 133 1023 105 1120 95 1200 78V210z"
+        />
+        <path
+          fill="#41486e"
+          d="M0 130L44 133 89 144 121 144 172 168 205 165 271 186 312 190 359 204 403 207H0zM744 205L799 190 849 186 916 162 986 161 1000 142 1067 122 1098 128 1152 93 1200 104V206z"
+        />
+        <path fill="url(#coast-sea)" d="M0 204H1200V300H0z" />
+        <path fill="#dfad98" d="M335 204h341l-57 2H363zM596 209h137l-52 2h-49zM458 219h88l-39 2z" />
+        <g fill="#f3bd81">
+          <path
+            v-for="(glint, i) in glints"
+            :key="i"
+            :transform="`translate(${504 + (glint.x - 0.5) * (92 + glint.y * 184)} ${205 + glint.y * 85})`"
+            :d="`M0 0l${7 + glint.length * 49} 0 -${10 + glint.length * 42} ${1 + glint.opacity * 2}z`"
+            :opacity="(1 - glint.y) * 0.78"
+          />
+        </g>
+        <g fill="#172c49">
+          <path
+            d="M0 98L25 106 54 112 74 129 103 130 127 150 179 158 188 171 215 174 224 189 257 191 278 205 302 210 309 219 254 222 208 216 181 227 131 220 107 226 76 211 0 221zM1200 114L1155 132 1128 139 1108 156 1070 158 1024 174 997 174 961 191 934 193 908 201 885 212 862 218 941 222 988 218 1039 227 1073 215 1122 224 1155 213 1200 231z"
+          />
+        </g>
+        <g fill="#0b253c">
+          <path
+            v-for="(tree, i) in pines"
+            :key="i"
+            :transform="`translate(${i < 34 ? tree.x * 203 : 1200 - tree.x * 129} ${i < 34 ? 124 + tree.x * 61 : 137 + tree.x * 35}) scale(${0.55 + tree.length * 0.95})`"
+            d="M0-29L-5-15 -2-16 -8-8 -4-9 -10-1 -1-3 -1 9H1V-3L9-1 4-9 7-8 2-16 5-15z"
+          />
+          <path
+            d="M0 116L108 161 124 157 155 182 181 182 219 207 245 208 254 221 238 230 195 225 149 234 95 225 69 242 0 249zM1200 123L1160 147 1123 172 1096 180 1078 203 1036 202 999 215 971 221 1004 233 1049 232 1064 247 1130 241 1152 255 1200 254z"
+          />
+        </g>
+        <g fill="#578298">
+          <path
+            d="M0 210L37 206 57 217 93 218 109 222 58 221 32 216zM147 225L207 216 224 223 249 228 179 224zM1091 218L1116 195 1143 189 1129 205 1188 201 1145 210 1133 216z"
+          />
+        </g>
+        <g fill="#c6d6c6" opacity=".7">
+          <path
+            d="M0 245L97 238 136 243 169 239 223 242 262 236 294 239 227 247 143 245 81 248zM1200 243L1109 246 1010 236 971 240 1026 243 1077 250 1167 251z"
+          />
+        </g>
+      </svg>
+      <svg v-if="!home" class="gulls" viewBox="0 -22 88 28">
+        <path
+          v-for="([x, y, s], i) in birds"
+          :key="i"
+          :transform="`translate(${x} ${y}) scale(${s})`"
+          d="M0 0Q5-3 10 1Q15-5 22-4Q16-2 10 4Q6 1 0 0"
+          fill="#15243f"
+        />
+      </svg>
+      <svg class="village" viewBox="0 0 193 74">
+        <path
+          fill="#102b42"
+          d="M0 48L19 49 34 31 51 35 65 21 86 31 102 28 113 37 159 35 178 53 193 55 171 66 66 64 18 58z"
+        />
+        <g
+          v-for="(house, i) in [
+            [12, 43, 1],
+            [39, 32, 0.8],
+            [61, 18, 1.3],
+            [88, 33, 1],
+            [113, 25, 0.75],
+            [137, 39, 1.1],
+            [162, 43, 0.62],
+          ]"
+          :key="i"
+          :transform="`translate(${house[0]} ${house[1]}) scale(${house[2]})`"
+        >
+          <path fill="#bb726c" d="M0 0H19V18H0z" />
+          <path fill="#e9b08a" d="M0 0L6-8 12 0V18H0z" />
+          <path fill="#182846" d="M-2 1L5-9 18-9 23 0H12L6-7 0 1zM3 9H8V18H3z" />
+          <path fill="#ffd383" d="M4 2h4v4H4zM14 4h3v6h-3z" />
+        </g>
+        <path
+          fill="#0b2439"
+          d="M0 58L39 49 79 45 97 52 151 55 193 55 173 64 153 62 136 67 116 64 95 69 0 69z"
+        />
+      </svg>
+      <div class="beam"></div>
+      <svg class="tower" viewBox="0 0 170 178">
+        <defs>
+          <radialGradient id="coast-glow">
+            <stop stop-color="#ffedac" stop-opacity=".94" />
+            <stop offset=".35" stop-color="#ffb569" stop-opacity=".35" />
+            <stop offset="1" stop-color="#ff9e59" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <path
+          fill="#122841"
+          d="M0 156L19 142 29 144 41 130 53 131 64 119 100 118 116 130 131 129 153 149 170 157 147 162 118 160 110 166 84 163 66 168 31 163z"
+        />
+        <path
+          fill="#497389"
+          d="M7 155L21 142 31 142 21 153zM27 150L42 129 63 126 56 135 38 139zM55 150L73 127 83 126 75 140zM106 133L130 129 137 138 119 136z"
+        />
+        <path fill="#cda592" d="M49 130V117L57 111 71 116V130zM99 130V115L120 115V130z" />
+        <path fill="#a84744" d="M45 118L55 108H74V117zM97 116L106 106 122 114V117z" />
+        <path fill="#ffe59e" d="M54 120h5v6h-5zM111 119h5v6h-5z" />
+        <path fill="#ffefc2" d="M69 51H101L110 128H60z" />
+        <path
+          fill="#e45d49"
+          d="M69 52H101L103 69H67zM65 87H105L107 105H63zM61 122H109L110 129H60z"
+        />
+        <path fill="#302d48" opacity=".35" d="M91 52H101L110 129H96z" />
+        <path
+          fill="#242b40"
+          d="M82 60h5v9h-5zM79 88h5v9h-5zM79 116q0-7 6-7t6 7v12H79zM63 47H107L104 54H66z"
+        />
+        <path
+          fill="none"
+          stroke="#1b3043"
+          stroke-width="2"
+          d="M62 47V39H108V47M68 40V48M76 40V48M94 40V48M102 40V48M68 28H102V47H68z"
+        />
+        <path fill="#ffce78" d="M69 29H101V46H69z" />
+        <circle class="glow" cx="85" cy="37" r="48" fill="url(#coast-glow)" />
+        <path
+          fill="#374253"
+          d="M69 29h3v18h-3zM82 29h3v18h-3zM98 29h3v18h-3zM63 29L82 17V11H88V17L107 29z"
+        />
+        <path fill="#f47154" d="M65 27L82 17H88L99 27z" />
+        <path
+          fill="none"
+          stroke="#ffd99d"
+          stroke-width="1.5"
+          d="M69 53L61 128M63 47H106M4 161l37 4m30 7 31-2m24-6 28-2"
+        />
+        <g fill="#0b2437">
+          <path
+            d="M135 130L141 108 137 108 143 98 140 98 147 78 152 98 149 98 156 109 152 109 160 130 149 127V145H145V127zM26 144L34 121 30 121 38 99 42 122 40 122 47 143 39 140V148H37V140z"
+          />
+        </g>
+      </svg>
+      <svg v-if="home" class="torches" viewBox="-1 -1 51 7">
+        <g v-for="({ x, y }, i) in torches" :key="i" :transform="`translate(${x} ${y})`">
+          <circle r=".52" fill="#ffc365" />
+          <circle r=".37" fill="#fffada" />
+        </g>
+      </svg>
+      <div v-if="crossing >= 0.45" class="trawlers" :style="{ left: boatPosition + '%' }">
+        <svg viewBox="0 0 64 34">
+          <path fill="#102b40" d="M5 22L17 23 22 17H34L37 22H47L58 18 52 27 42 29H11z" />
+          <path
+            stroke="#102b40"
+            fill="none"
+            stroke-width="1.5"
+            d="M27 17V3L9 22M27 7L42 22M16 13H31M42 22V14"
+          />
+          <path fill="#ffca75" d="M23 18H27V21H23zM29 18H33V21H29z" />
+          <path fill="#97c5c6" d="M1 29H52L44 31 16 30 9 32 0 31z" />
+          <circle cx="56" cy="18" r="2.1" fill="#fffde7" />
+        </svg>
+        <svg viewBox="0 0 64 34">
+          <path fill="#102b40" d="M3 19L23 22 27 15H39L42 22 60 19 54 28 12 28z" />
+          <path
+            stroke="#102b40"
+            fill="none"
+            stroke-width="1.5"
+            d="M36 15V4M36 7L18 22M9 19V8H20V21M6 9H22M43 22V14H54"
+          />
+          <path fill="#ffca75" d="M28 17H32V20H28zM34 17H38V20H34z" />
+          <path fill="#97c5c6" d="M4 28H50L39 30H18L23 32 3 31z" />
+          <circle cx="58" cy="19" r="2.1" fill="#fffde7" />
+        </svg>
+      </div>
+      <div class="ferry" :style="{ left: boatPosition + '%' }">
+        <svg viewBox="0 0 238 110">
+          <path fill="#192d43" d="M6 80H182L199 77 236 73 222 89Q183 94 88 92L19 91z" />
+          <path fill="#ffdb9c" d="M16 79H175L194 75 234 73 225 84 21 85z" />
+          <path fill="#ea573e" d="M21 85H223L218 91Q161 97 56 92H27z" />
+          <path
+            fill="#fbe8bf"
+            d="M41 57H183L196 79H41zM73 40H152L160 56H73zM141 31H175L187 52H141z"
+          />
+          <path fill="#fc6748" d="M33 53H189V58H33zM135 29H178L181 33H135zM49 35H70L68 53H53z" />
+          <path
+            fill="#1b3044"
+            d="M48 32H71V37H48zM45 61H180L186 74H45zM78 40H134V51H78zM145 35H174L180 47H145z"
+          />
+          <g fill="#ffcc72">
+            <path v-for="i in 11" :key="i" :d="`M${35 + i * 12} 63h8v9h-8z`" />
+            <path
+              d="M80 42h10v7H80zM93 42h10v7H93zM106 42h10v7H106zM119 42h12v7H119zM147 37h10v8h-10zM160 37h11l4 8h-15z"
+            />
+          </g>
+          <path fill="#e04b3d" d="M108 5L132 9 108 15z" />
+          <path
+            fill="none"
+            stroke="#f8dca0"
+            stroke-width="1.6"
+            d="M107 4V38M97 19H113M34 61H15L20 77M195 72H224L229 62H195M209 63V73M22 64V78M30 64V78M197 63V73M118 27L170 14 178 29M170 14V30"
+          />
+          <path
+            fill="#ffe9bf"
+            d="M0 93L65 95 104 94 163 97 233 93 231 97 188 100 150 99 83 101 65 98 20 99zM7 104L64 101 103 105 32 106zM170 104L214 101 235 105 207 107z"
+          />
+          <path
+            fill="#fbd279"
+            d="M39 101H67L84 103H53zM123 104H137L142 108H113zM83 96H91L107 100H75z"
+          />
+          <circle cx="206" cy="80" r="2" fill="#324350" />
+          <circle cx="212" cy="80" r="2" fill="#324350" />
+        </svg>
+      </div>
+    </div>
+    <svg class="water" viewBox="0 0 1200 600" preserveAspectRatio="none">
+      <g fill="#2c5d6e">
+        <path
+          v-for="(wave, i) in waves"
+          :key="i"
+          :transform="`translate(${wave.x * 1200} ${wave.y * 600})`"
+          :d="`M0 0h${9 + wave.length * 80}l-9 1.5z`"
+          :opacity="(0.38 - wave.y * 0.32) * wave.opacity"
+        />
+      </g>
+      <path
+        fill="#081725"
+        d="M0 30L23 50 12 88 33 104 37 128 11 158 20 253 40 267 15 317 0 394zM1200 47L1181 92 1167 106 1192 158 1182 198 1168 241 1187 268 1200 372z"
+      />
+    </svg>
+  </div>
+</template>
+
+<style scoped>
+.coast {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: #091f30;
+  --height: 32%;
+}
+.panorama {
+  position: absolute;
+  width: 100%;
+  height: var(--height);
+  --tower-height: 70%;
+  --tower-base: 16%;
+}
+.sky,
+.dawn,
+.landscape,
+.water {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sky {
+  background: linear-gradient(#111c38 3%, #272e52 28%, #704b72 49%, #ed8f7e 65%, #ffd698 72%);
+}
+.dawn {
+  background: linear-gradient(#1b3652 0%, #39778d 32%, #82c1c6 44%, #f8b989 63%, #ffe1a6 70%);
+  transition: opacity 1.3s;
+}
+.moon {
+  position: absolute;
+  left: 42%;
+  top: 44%;
+  height: 31%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: linear-gradient(#fff4c4 15%, #ffcf84);
+  box-shadow:
+    0 0 28px #ffae6680,
+    0 0 75px #ffaf524d;
+}
+.torches,
+.gulls,
+.tower,
+.village,
+.ferry {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.gulls {
+  height: 10%;
+  left: 58%;
+  top: 41%;
+}
+.torches {
+  left: 67%;
+  bottom: 49%;
+  width: min(29vw, 32vh, 310px);
+  filter: drop-shadow(0 1px 1px #18254c) drop-shadow(0 0 2px #552733) drop-shadow(0 0 5px #ffd486);
+  animation: kindle 1s ease-out both;
+}
+@keyframes kindle {
+  from {
+    opacity: 0;
+  }
+}
+.tower {
+  height: var(--tower-height);
+  left: 83%;
+  bottom: var(--tower-base);
+}
+.beam {
+  position: absolute;
+  left: 44%;
+  bottom: calc(var(--tower-base) + var(--tower-height) * 0.792);
+  width: 39%;
+  height: 28%;
+  transform: translateY(50%);
+  background: linear-gradient(90deg, transparent, #ffdb89e6);
+  clip-path: polygon(0 0, 100% 44%, 100% 56%, 0 100%);
+  opacity: 0.3;
+  transition: opacity 0.65s;
+}
+.lit .beam,
+.ending .beam {
+  opacity: 1;
+}
+.village {
+  height: 26%;
+  left: 10%;
+  top: 48%;
+}
+.glow {
+  opacity: 0.6;
+  transition: opacity 0.55s;
+}
+.lit .glow,
+.ending .glow {
+  opacity: 1;
+}
+.trawlers {
+  position: absolute;
+  bottom: 18%;
+  transition: left 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
+  animation: kindle 1s ease-out both;
+}
+.trawlers svg {
+  position: absolute;
+  right: min(17vw, 18vh);
+  bottom: 0;
+  width: min(8vw, 8vh);
+}
+.trawlers svg + svg {
+  right: min(12vw, 12vh);
+  bottom: 1.2vh;
+  width: min(5.5vw, 6vh);
+}
+.trawlers circle {
+  filter: drop-shadow(0 0 3px #fffada);
+}
+.ferry {
+  height: min(32%, 11vw);
+  bottom: 11%;
+  transition: left 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
+}
+.ferry svg {
+  height: 100%;
+  animation: float 6s ease-in-out infinite;
+}
+@keyframes float {
+  50% {
+    transform: translateY(2px) rotate(0.65deg);
+  }
+}
+.water {
+  top: var(--height);
+  height: calc(100% - var(--height));
+}
+@media (max-aspect-ratio: 4/5) {
+  .torches {
+    width: 31vw;
+    left: 61%;
+    bottom: 39%;
+  }
+  .panorama {
+    --tower-height: min(67%, 34vw);
+    --tower-base: 17%;
+  }
+  .ferry {
+    bottom: 13%;
+  }
+  .village {
+    height: min(23%, 12vw);
+    top: auto;
+    bottom: 26%;
+  }
+  .moon {
+    height: min(28%, 17vw);
+  }
+  .gulls {
+    height: 7%;
+  }
+}
+@media (max-height: 520px) {
+  .torches {
+    width: min(30vw, 26vh);
+    left: 61%;
+    bottom: 46%;
+  }
+  .coast {
+    --height: 34%;
+  }
+  .moon {
+    top: 48%;
+    height: 25%;
+  }
+  .panorama {
+    --tower-height: min(61%, 34vw);
+    --tower-base: 19%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dawn,
+  .beam,
+  .trawlers,
+  .ferry,
+  .glow {
+    transition: none;
+  }
+  .ferry svg,
+  .trawlers,
+  .torches {
+    animation: none;
+  }
+}
+</style>

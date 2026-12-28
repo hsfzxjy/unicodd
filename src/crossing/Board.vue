@@ -42,6 +42,22 @@ const outcomes = computed(() =>
     ? []
     : docks.value.map((_, i) => move(props.stage, props.board, selected.value!, i, props.norm)),
 )
+const samples = computed(() =>
+  (props.stage.dies ?? []).map((input) => ({
+    input,
+    ordered: props.norm(input, 'NFD'),
+    pressed: props.norm(input, 'NFC'),
+  })),
+)
+const showOrder = computed(() => samples.value.some((row) => row.ordered !== row.input))
+const preview = computed(() => {
+  for (const [i, result] of outcomes.value.entries()) {
+    const station = docks.value[i].kind
+    if (station && !('error' in result)) {
+      return { station, input: props.board[i] + piece.value, output: result.board[i] }
+    }
+  }
+})
 function point({ x, y }: { x: number; y: number }) {
   return { left: x + '%', top: y + '%' }
 }
@@ -82,6 +98,9 @@ function describe(s: string) {
       (c) => names[c] ?? (isMark(c) ? 'mark U+' + c.codePointAt(0)!.toString(16).toUpperCase() : c),
     )
     .join(' + ')
+}
+function parts(text: string) {
+  return [...text].map((s) => ({ face: glyph(s), name: describe(s), loose: isMark(s) }))
 }
 function label(i: number) {
   const dock = docks.value[i]
@@ -260,7 +279,10 @@ function release(e: PointerEvent) {
           ><span v-if="matched(board[i], dock.goal, norm)">✓</span></span
         >
         <span v-if="dock.kind" class="station">{{ dock.kind }}</span>
-        <span v-if="[...board[i]].length > 1" class="parts">
+        <span
+          v-if="[...board[i]].length > 1 || [...norm(board[i], 'NFD')].length > 1"
+          class="parts"
+        >
           <bdi v-for="(s, n) in [...board[i]]" :key="n">{{ glyph(s) }}</bdi>
         </span>
       </button>
@@ -274,8 +296,70 @@ function release(e: PointerEvent) {
       >{{ glyph(piece) }}</span
     >
   </div>
+  <div
+    v-if="samples.length"
+    class="plate"
+    :class="{ ordered: showOrder }"
+    aria-label="Press examples"
+  >
+    <span class="plate-title">Press</span>
+    <div class="examples">
+      <div
+        v-for="row in samples"
+        :key="row.input"
+        class="example"
+        :class="{ currentSample: preview?.input === row.input }"
+      >
+        <span class="pieces">
+          <bdi v-for="(token, i) of parts(row.input)" :key="i" :class="{ loose: token.loose }">{{
+            token.face
+          }}</bdi>
+        </span>
+        <span class="arrow" aria-hidden="true">→</span>
+        <template v-if="showOrder">
+          <span class="pieces">
+            <bdi
+              v-for="(token, i) of parts(row.ordered)"
+              :key="i"
+              :class="{ loose: token.loose }"
+              >{{ token.face }}</bdi
+            >
+          </span>
+          <span class="arrow" aria-hidden="true">→</span>
+        </template>
+        <span class="pieces result">
+          <bdi
+            v-for="(token, i) of parts(row.pressed)"
+            :key="i"
+            :class="{ loose: token.loose }"
+            :data-struck="struckBase([...row.pressed][i])"
+            >{{ token.face }}</bdi
+          >
+        </span>
+      </div>
+    </div>
+  </div>
   <div class="feedback" aria-live="polite">
-    <span v-if="error" class="error">{{ error }}</span>
+    <span v-if="lit" class="fact">{{ stage.fact }}</span>
+    <span v-else-if="error" class="error">{{ error }}</span>
+    <span v-else-if="preview" class="landing">
+      {{ preview.station === 'press' ? 'Press' : 'Split' }}
+      <span class="pieces"
+        ><bdi v-for="(token, i) of parts(preview.input)" :key="i" :class="{ loose: token.loose }">{{
+          token.face
+        }}</bdi></span
+      >
+      <span class="arrow">→</span>
+      <span class="pieces result"
+        ><bdi
+          v-for="(token, i) of parts(preview.output)"
+          :key="i"
+          :class="{ loose: token.loose }"
+          :data-struck="struckBase([...preview.output][i])"
+          >{{ token.face }}</bdi
+        ></span
+      >
+    </span>
     <span v-else-if="piece"
       >Carrying <bdi>{{ glyph(piece) }}</bdi
       >{{ isMark(piece) ? ' ' + describe(piece) : '' }} · Choose a connected dock.</span
@@ -297,6 +381,83 @@ function release(e: PointerEvent) {
 }
 .chart:has(.station) {
   padding-top: calc(var(--size) / 2 + 24px);
+}
+.plate {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid #477984;
+  border-bottom: 1px solid #477984;
+  padding: 6px 12px;
+  margin: 3px auto;
+  max-width: 100%;
+}
+.plate-title {
+  color: #82dbd0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+.examples {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.example,
+.pieces,
+.landing {
+  display: inline-flex;
+  justify-content: center;
+  gap: 5px;
+  align-items: center;
+}
+.pieces {
+  gap: 2px;
+}
+.pieces bdi {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid #3c6675;
+  border-radius: 4px;
+  min-width: 24px;
+  min-height: 27px;
+  background: #193e50;
+  color: #fff3d4;
+  font:
+    bold 18px/1.1 Georgia,
+    serif;
+  padding: 1px 3px;
+}
+.pieces bdi.loose {
+  color: #ffc97b;
+}
+.result bdi {
+  background: #f9dfae;
+  color: #112d3a;
+  border-color: #d5a467;
+}
+.result bdi.loose {
+  color: #86351d;
+}
+.pieces bdi[data-struck] {
+  width: auto;
+  height: auto;
+}
+.arrow {
+  color: #7dabb2;
+  font-size: 16px;
+}
+.currentSample .arrow {
+  color: #ffd58a;
+}
+.currentSample .result bdi {
+  box-shadow: 0 0 8px #f4c17588;
+}
+.landing {
+  text-transform: none;
+  color: #a4e4de;
 }
 .map {
   position: relative;
@@ -522,6 +683,20 @@ bdi[data-struck]::after {
     serif;
   margin-right: 4px;
 }
+.feedback .pieces bdi {
+  margin-right: 0;
+  font-size: 18px;
+  color: #fff3d4;
+}
+.feedback .result bdi {
+  color: #112d3a;
+}
+.feedback .pieces .loose {
+  color: #ffc97b;
+}
+.feedback .result .loose {
+  color: #86351d;
+}
 .error {
   color: #ffbda0;
 }
@@ -540,12 +715,26 @@ bdi[data-struck]::after {
   transform: translate(-50%, -65%);
 }
 @media (max-width: 500px) {
+  .plate {
+    gap: 8px;
+    padding: 5px;
+  }
+  .examples {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .example {
+    gap: 4px;
+  }
+  .ordered .pieces bdi {
+    min-width: 21px;
+  }
   .chart {
     padding-inline: 42px 48px;
     --size: 54px;
   }
   .map {
-    height: max(1px, calc(var(--rows) * clamp(110px, 14dvh, 133px)));
+    height: max(1px, calc(var(--rows) * clamp(104px, 14dvh, 133px)));
   }
   .flag {
     font-size: 21px;
@@ -555,6 +744,21 @@ bdi[data-struck]::after {
   .feedback {
     font-size: 14px;
     min-height: 3em;
+  }
+}
+@media (max-width: 500px) and (max-height: 780px) {
+  .chart {
+    --size: 50px;
+    padding-bottom: 48px;
+  }
+  .chart:has(.station) {
+    padding-top: 40px;
+  }
+  .map {
+    height: max(1px, calc(var(--rows) * 102px));
+  }
+  .parts {
+    top: calc(100% + 6px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

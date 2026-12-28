@@ -2,10 +2,10 @@
 
 unicodd is a browser-based Unicode puzzle game with two independent adventures.
 
-- **[The Night Crossing](./crossing.html)** — Guide a ferry home by rearranging the strokes of its channel lights. Drag a piece along a route, or select its source and destination with taps or the keyboard. Use Voyage to revisit a crossing.
+- **[The Night Crossing](./crossing.html)** — Take the lighthouse watch for your sister’s last trip. Repair channel lights, splice radio signals, rig flags, hang signs, print tickets and guide the fleet into harbour. Open **Voyage** to start any chapter or return to an earlier puzzle. Each chapter supports touch, mouse and keyboard.
 - **[The terminal campaign](./index.html)** — Explore fictional hosts, read their files, and investigate how they interpret text. Use commands or clickable actions to inspect and reuse Unicode characters.
 
-Open either path on the running site. Each adventure saves its own progress in the browser.
+Open either path on the running site in a modern browser with `Intl.Segmenter` and international collation support. Each adventure saves its own progress in the browser. The six-chapter crossing uses a separate save from the original thirteen puzzles.
 
 ## Build and run
 

@@ -16,19 +16,54 @@ import {
 import { sound, setSound } from './foley'
 import Coast from './Coast.vue'
 import Board from './Board.vue'
-import { stages } from './stages'
-import { solved, type Board as Position, type Normalize } from './rules'
-import { voyage, save } from './voyage'
+import Cable from './Cable.vue'
+import Fleet from './Fleet.vue'
+import Bunting from './Bunting.vue'
+import Mirror from './Mirror.vue'
+import Print from './Print.vue'
+import { buntingRules } from './bunting'
+import { mirrorRules, wrapRules } from './mirror'
+import { printRules } from './print'
+import { cableRules } from './cable'
+import { fleetRules } from './fleet'
+import { chapters, stages } from './stages'
+import { boardKind, solved, type Board as Position, type Normalize } from './rules'
+import { available, voyage, save } from './voyage'
 
 const props = defineProps<{ norm: Normalize }>()
 const state = reactive(voyage(stages, props.norm))
 const stage = computed(() => stages[state.current])
+const acts = computed(() =>
+  chapters.map((chapter) => {
+    const start = stages.indexOf(chapter.stops[0])
+    const stops = chapter.stops.filter((_, i) => available(stages, state.logs, start + i))
+    const completed = stops.filter((_, i) => state.logs[start + i].proof).length
+    return { ...chapter, start, available: stops, completed }
+  }),
+)
+const act = computed(
+  () => acts.value.filter((chapter) => chapter.start <= state.current).at(-1) ?? acts.value[0],
+)
+const boards = {
+  lights: Board,
+  cable: Cable,
+  bunting: Bunting,
+  mirror: Mirror,
+  print: Print,
+  fleet: Fleet,
+}
+const boardView = computed(() => boards[boardKind(stage.value)])
 const log = computed(() => state.logs[state.current])
 const position = computed(() => log.value.frames[log.value.cursor])
 const lit = computed(() => !!stage.value && solved(stage.value, position.value, props.norm))
 const ending = computed(() => state.current === stages.length)
 const progress = computed(() => Math.max(0, state.current + (lit.value ? 1 : 0)) / stages.length)
 const dialog = ref<HTMLDialogElement>()
+const expanded = ref('')
+function showVoyage() {
+  expanded.value = act.value.name
+  dialog.value?.showModal()
+}
 const keyDialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
 const revision = ref(0)
@@ -51,7 +86,12 @@ function toggleSound() {
   }
 }
 const legend = computed(() => {
-  const seen = stages.slice(0, state.unlocked + 1)
+  if (stage.value.cable) return cableRules
+  if (stage.value.bunting) return buntingRules
+  if (stage.value.mirror) return stage.value.mirror.kind === 'wrap' ? wrapRules : mirrorRules
+  if (stage.value.print) return printRules
+  if (stage.value.fleet) return fleetRules
+  const seen = act.value.available
   const items = [
     'Match every gold flag and leave the other docks empty.',
     'Drag a character along a route, or tap its dock and then its destination. Only the last piece lifts.',
@@ -65,7 +105,7 @@ const legend = computed(() => {
     items.push('Waves block loose marks.')
   if (seen.some((s) => s.routes.some((route) => route[2] === 'oneway')))
     items.push('Arrows allow travel in one direction.')
-  if (state.unlocked >= 7) items.push('A dock holds up to three parts, even when they fuse.')
+  if (seen.some((s) => s.dies)) items.push('A dock holds up to three parts, even when they fuse.')
   return items
 })
 function open(index: number) {
@@ -84,7 +124,8 @@ function sail(from: number, to: number, board: Position) {
   entry.steps.splice(entry.cursor, Infinity, [from, to])
   entry.frames.splice(entry.cursor + 1, Infinity, board)
   entry.cursor++
-  sound(lit.value ? 'lit' : (stage.value.docks[to].kind ?? 'drop'))
+  if (lit.value) entry.proof ??= entry.steps.slice(0, entry.cursor)
+  sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
   save(state, stages)
 }
 function rewind(cursor: number) {
@@ -93,10 +134,7 @@ function rewind(cursor: number) {
   save(state, stages)
 }
 function proceed() {
-  const next = state.current + 1
-  log.value.proof ??= log.value.steps.slice(0, log.value.cursor)
-  state.unlocked = Math.max(state.unlocked, next)
-  open(next)
+  open(state.current + 1)
 }
 function replay() {
   for (const entry of state.logs) {
@@ -109,8 +147,8 @@ function replay() {
 </script>
 
 <template>
-  <main class="sea">
-    <Coast :progress="progress" :lit="lit" :ending="ending" />
+  <main class="sea" :class="{ compact: stage?.dies }">
+    <Coast :progress="progress" :lit="lit" :ending="ending" :act="act.name" />
     <header>
       <div class="brand">
         <svg
@@ -143,9 +181,7 @@ function replay() {
         >
           <Volume2 v-if="audible" :size="19" /><VolumeX v-else :size="19" />
         </button>
-        <button v-if="state.current >= 0" class="voyage" @click="dialog?.showModal()">
-          <Map :size="18" /> Voyage
-        </button>
+        <button class="voyage" @click="showVoyage"><Map :size="18" /> Voyage</button>
       </div>
     </header>
     <section v-if="state.current < 0 || ending" class="cover">
@@ -154,7 +190,10 @@ function replay() {
         Two cups of tea sit on the bollard. For the first time in thirty years, neither of you has a
         shift to get back to.
       </p>
-      <p v-else>The channel lights are out. One ferry is still at sea.</p>
+      <p v-else>
+        The channel lights are out. Your sister’s ferry is still at sea. Keep the radio open and
+        bring the boats home.
+      </p>
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />
       </button>
@@ -164,14 +203,18 @@ function replay() {
     </section>
     <section v-else class="play">
       <div class="title">
-        <span>{{ state.current + 1 }} / {{ stages.length }}</span>
+        <span class="stop-count"
+          >{{ act.name }}
+          <span>{{ state.current - act.start + 1 }} / {{ act.stops.length }}</span></span
+        >
         <h1 ref="heading" tabindex="-1">{{ stage.name }}</h1>
       </div>
       <div class="radio" aria-live="polite">
         <span class="speaker"><Radio :size="17" /> Nell</span>
         <span>{{ lit ? stage.reply : stage.radio }}</span>
       </div>
-      <Board
+      <component
+        :is="boardView"
         :key="revision"
         :norm="norm"
         :stage="stage"
@@ -194,9 +237,9 @@ function replay() {
         </button>
       </footer>
     </section>
-    <dialog ref="keyDialog" aria-labelledby="rules-heading">
+    <dialog v-if="stage" ref="keyDialog" aria-labelledby="rules-heading">
       <div class="title">
-        <h2 id="rules-heading">Rules</h2>
+        <h2 id="rules-heading">{{ act.name }} · Rules</h2>
         <button aria-label="Close rules" @click="keyDialog?.close()"><X :size="21" /></button>
       </div>
       <p v-for="line in legend" :key="line">{{ line }}</p>
@@ -206,18 +249,32 @@ function replay() {
         <h2 id="voyage-heading">Voyage</h2>
         <button aria-label="Close voyage" @click="dialog?.close()"><X :size="21" /></button>
       </div>
-      <ol>
-        <li v-for="(stop, i) in stages.slice(0, state.unlocked + 1)" :key="i">
-          <button :aria-current="state.current === i ? 'step' : undefined" @click="open(i)">
-            <span>{{ i + 1 }}</span
-            >{{ stop.name
-            }}<Check v-if="state.logs[i].proof || (i === state.current && lit)" :size="18" />
-          </button>
-        </li>
-        <li v-if="state.unlocked === stages.length">
-          <button @click="open(stages.length)">Daybreak</button>
-        </li>
-      </ol>
+      <section v-for="chapter in acts" :key="chapter.name">
+        <button
+          class="chapter"
+          :aria-expanded="expanded === chapter.name"
+          @click="expanded = expanded === chapter.name ? '' : chapter.name"
+        >
+          {{ chapter.name }}
+          <span>{{ chapter.completed }} / {{ chapter.stops.length }}</span>
+          <ChevronRight :size="16" />
+        </button>
+        <ol v-if="expanded === chapter.name">
+          <li v-for="(stop, i) in chapter.available" :key="i">
+            <button
+              :aria-current="state.current === chapter.start + i ? 'step' : undefined"
+              @click="open(chapter.start + i)"
+            >
+              <span>{{ i + 1 }}</span
+              >{{ stop.name }}
+              <Check v-if="state.logs[chapter.start + i].proof" :size="18" />
+            </button>
+          </li>
+        </ol>
+      </section>
+      <button v-if="available(stages, state.logs, stages.length)" @click="open(stages.length)">
+        Daybreak
+      </button>
     </dialog>
   </main>
 </template>

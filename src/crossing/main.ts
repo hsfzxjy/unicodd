@@ -6,6 +6,7 @@ import './crossing.css'
 loadNormalizer().then(
   (norm) => createApp(Game, { norm }).mount('#app'),
   () => {
-    document.getElementById('app')!.textContent = 'The chart could not load. Reload to try again.'
+    document.querySelector('.loading')!.textContent =
+      'The chart could not load. Reload to try again.'
   },
 )

@@ -56,6 +56,31 @@ test('keyboard selection, cancellation and sound preference survive navigation',
   await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
 })
 
+test('chapter entry preserves skipped stages and independently restores a solved sign', async ({
+  page,
+}) => {
+  await page.goto('/crossing.html')
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await page.getByRole('button', { name: /Signs/ }).click()
+  await page.getByRole('button', { name: /The other way/ }).click()
+  await page.locator('[data-letter="1"]').click()
+  await page.locator('[data-letter="4"]').click()
+  await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
+  await page.getByRole('button', { name: 'Restart' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await expect(page.getByRole('button', { name: /Lights/ })).toContainText('0 / 8')
+  await expect(page.getByRole('button', { name: /Signs/ })).toContainText('1 / 6')
+  await page.getByRole('button', { name: /Seat twelve/ }).click()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Seat twelve' })).toBeVisible()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await page.getByRole('button', { name: /Fleet/ }).click()
+  await page.getByRole('button', { name: /Last in line/ }).click()
+  await page.reload()
+  await expect(page.locator('[data-fleet="0"]')).toBeVisible()
+})
+
 test.describe('touch play', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
   test('tap to move without shifting the chart and inspect the rules', async ({ page }) => {

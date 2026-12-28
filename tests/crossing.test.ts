@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { save, voyage } from '../src/crossing/voyage.ts'
 import initWasm from '../src/lib/wasm/pkg/unicodd_core.js'
 import { stages } from '../src/crossing/stages.ts'
 import {
@@ -40,6 +41,65 @@ const stage: Stage = {
 }
 
 describe('The Night Crossing', () => {
+  it('retains a verified chapter and its current position after another board changes', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key),
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    try {
+      const lights: Stage = {
+        ...stage,
+        docks: [
+          { x: 0, y: 0, start: 'X' },
+          { x: 1, y: 0, goal: 'X' },
+        ],
+        routes: [[0, 1]],
+      }
+      const sign: Stage = {
+        ...stage,
+        docks: [],
+        routes: [],
+        mirror: {
+          kind: 'wrap',
+          source: 'ON THE SEA',
+          widths: [7, 10],
+          goal: [['ON', 'THE SEA'], ['ON THE SEA']],
+        },
+      }
+      const original = [lights, sign]
+      const saved = voyage(original, norm)
+      saved.current = 1
+      saved.logs[0].proof = [[0, 1]]
+      saved.logs[1].steps = [[6, 0]]
+      saved.logs[1].cursor = 1
+      saved.logs[1].proof = [[6, 0]]
+      save(saved, original)
+      const changed = [
+        {
+          ...lights,
+          docks: [
+            { x: 0, y: 0, start: 'Z' },
+            { x: 1, y: 0, goal: 'Z' },
+          ],
+        },
+        sign,
+      ]
+      const restored = voyage(changed, norm)
+      expect(restored.current).toBe(1)
+      expect(restored.logs[0].proof).toBeUndefined()
+      expect(restored.logs[1].frames[1]).toEqual(['ON THE\u00a0SEA'])
+      expect(restored.logs[1].proof).toEqual([[6, 0]])
+      saved.logs[1].proof = [
+        [6, 0],
+        [999, 0],
+      ]
+      save(saved, original)
+      expect(voyage(changed, norm).logs[1].proof).toBeUndefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it.each(stages)('validates the starting and target inventory of $name', (stage) => {
     validateStage(stage, norm)
     expect(solved(stage, initial(stage), norm)).toBe(false)

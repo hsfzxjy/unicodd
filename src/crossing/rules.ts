@@ -1,5 +1,22 @@
 import { unpairedSurrogate } from '../lib/unicode.ts'
 import type { Result } from '../types.ts'
+import { cableInitial, cableMove, cableSolved, validateCable, type CableSpec } from './cable.ts'
+import { fleetInitial, fleetMove, fleetSolved, validateFleet, type FleetSpec } from './fleet.ts'
+import {
+  buntingInitial,
+  buntingMove,
+  buntingSolved,
+  validateBunting,
+  type BuntingSpec,
+} from './bunting.ts'
+import {
+  mirrorInitial,
+  mirrorMove,
+  mirrorSolved,
+  validateMirror,
+  type MirrorSpec,
+} from './mirror.ts'
+import { printInitial, printMove, printSolved, validatePrint, type PrintSpec } from './print.ts'
 
 export type Dock = {
   x: number
@@ -14,11 +31,78 @@ export type Stage = {
   radio: string
   reply: string
   instruction?: string
+  fact?: string
+  dies?: string[]
+  cable?: CableSpec
+  bunting?: BuntingSpec
+  mirror?: MirrorSpec
+  print?: PrintSpec
+  fleet?: FleetSpec
   docks: Dock[]
   routes: Route[]
 }
 export type Board = string[]
 export type Normalize = (text: string, form: 'NFC' | 'NFD') => string
+
+type MoveResult = { board: Board; piece: string } | { error: string }
+type Mechanic<T> = {
+  initial: (spec: T) => Board
+  solved: (spec: T, board: Board) => boolean
+  move: (spec: T, board: Board, from: number, to: number) => MoveResult
+  validate: (spec: T) => void
+}
+
+function bind<T>(spec: T, rules: Mechanic<T>) {
+  return {
+    initial: () => rules.initial(spec),
+    solved: (board: Board) => rules.solved(spec, board),
+    move: (board: Board, from: number, to: number) => rules.move(spec, board, from, to),
+    validate: () => rules.validate(spec),
+  }
+}
+
+function mechanic(stage: Stage) {
+  if (stage.cable)
+    return bind(stage.cable, {
+      initial: cableInitial,
+      solved: cableSolved,
+      move: cableMove,
+      validate: validateCable,
+    })
+  if (stage.bunting)
+    return bind(stage.bunting, {
+      initial: buntingInitial,
+      solved: buntingSolved,
+      move: buntingMove,
+      validate: validateBunting,
+    })
+  if (stage.mirror)
+    return bind(stage.mirror, {
+      initial: mirrorInitial,
+      solved: mirrorSolved,
+      move: mirrorMove,
+      validate: validateMirror,
+    })
+  if (stage.print)
+    return bind(stage.print, {
+      initial: printInitial,
+      solved: printSolved,
+      move: printMove,
+      validate: validatePrint,
+    })
+  if (stage.fleet)
+    return bind(stage.fleet, {
+      initial: fleetInitial,
+      solved: fleetSolved,
+      move: fleetMove,
+      validate: validateFleet,
+    })
+}
+
+const kinds = ['cable', 'bunting', 'mirror', 'print', 'fleet'] as const
+export function boardKind(stage: Stage) {
+  return kinds.find((kind) => stage[kind]) ?? 'lights'
+}
 
 export async function loadNormalizer(): Promise<Normalize> {
   const wasm = await import('../lib/wasm/pkg/unicodd_core.js')
@@ -36,7 +120,7 @@ export async function loadNormalizer(): Promise<Normalize> {
 }
 
 export function initial(stage: Stage): Board {
-  return stage.docks.map((dock) => dock.start ?? '')
+  return mechanic(stage)?.initial() ?? stage.docks.map((dock) => dock.start ?? '')
 }
 
 export function cargo(text: string): string {
@@ -52,6 +136,8 @@ export function matched(text: string, goal: string, norm: Normalize): boolean {
 }
 
 export function solved(stage: Stage, board: Board, norm: Normalize): boolean {
+  const rules = mechanic(stage)
+  if (rules) return rules.solved(board)
   return (
     board.length === stage.docks.length &&
     stage.docks.every((dock, i) => matched(board[i], dock.goal ?? '', norm))
@@ -64,7 +150,9 @@ export function move(
   from: number,
   to: number,
   norm: Normalize,
-): { board: Board; piece: string } | { error: string } {
+): MoveResult {
+  const rules = mechanic(stage)
+  if (rules) return rules.move(board, from, to)
   const route = stage.routes.find(([a, b]) => (a === from && b === to) || (b === from && a === to))
   if (!route) return { error: 'No route between these docks.' }
   if (route[2] === 'oneway' && route[0] !== from)
@@ -87,6 +175,23 @@ export function move(
 }
 
 export function validateStage(stage: Stage, norm: Normalize): void {
+  const rules = mechanic(stage)
+  if (rules) {
+    if (
+      kinds.filter((kind) => stage[kind]).length !== 1 ||
+      stage.docks.length ||
+      stage.routes.length ||
+      stage.dies
+    ) {
+      throw new Error(`${stage.name}: Mixed board types.`)
+    }
+    return rules.validate()
+  }
+  for (const sample of stage.dies ?? []) {
+    if (!stage.docks.some((dock) => dock.kind === 'press') || [...norm(sample, 'NFD')].length > 3) {
+      throw new Error(`${stage.name}: Invalid press sample.`)
+    }
+  }
   const starts: string[] = []
   const goals: string[] = []
   const fail = (message: string): never => {

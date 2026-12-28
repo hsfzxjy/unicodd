@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{ progress: number; lit: boolean; ending: boolean }>()
+const props = defineProps<{ progress: number; lit: boolean; ending: boolean; act: string }>()
 const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const boatPosition = computed(() => 15 + crossing.value * 55)
 const home = computed(() => props.ending || (crossing.value === 1 && props.lit))
@@ -54,10 +54,11 @@ const birds = [
 </script>
 
 <template>
-  <div class="coast" :class="{ lit, ending }" aria-hidden="true">
+  <div class="coast" :class="[act, { lit, ending }]" aria-hidden="true">
     <div class="panorama">
       <div class="sky"></div>
       <div class="dawn" :style="{ opacity: ending ? 1 : crossing * 0.8 }"></div>
+      <div class="haze"></div>
       <svg class="landscape" viewBox="0 0 1200 300" preserveAspectRatio="none">
         <defs>
           <linearGradient id="coast-sea" x2="0" y2="1">
@@ -104,7 +105,7 @@ const birds = [
         />
         <path fill="url(#coast-sea)" d="M0 204H1200V300H0z" />
         <path fill="#dfad98" d="M335 204h341l-57 2H363zM596 209h137l-52 2h-49zM458 219h88l-39 2z" />
-        <g fill="#f3bd81">
+        <g fill="#f3bd81" class="glints">
           <path
             v-for="(glint, i) in glints"
             :key="i"
@@ -238,7 +239,7 @@ const birds = [
           <circle r=".37" fill="#fffada" />
         </g>
       </svg>
-      <div v-if="crossing >= 0.45" class="trawlers" :style="{ left: boatPosition + '%' }">
+      <div v-if="crossing >= 4 / 40" class="trawlers" :style="{ left: boatPosition + '%' }">
         <svg viewBox="0 0 64 34">
           <path fill="#102b40" d="M5 22L17 23 22 17H34L37 22H47L58 18 52 27 42 29H11z" />
           <path
@@ -340,6 +341,7 @@ const birds = [
 }
 .sky,
 .dawn,
+.haze,
 .landscape,
 .water {
   position: absolute;
@@ -353,6 +355,26 @@ const birds = [
 .dawn {
   background: linear-gradient(#1b3652 0%, #39778d 32%, #82c1c6 44%, #f8b989 63%, #ffe1a6 70%);
   transition: opacity 1.3s;
+}
+.haze {
+  background: linear-gradient(transparent 27%, #819ea6aa 57%, transparent 76%);
+  opacity: 0;
+  transition: opacity 1.5s;
+}
+.Radio .haze {
+  opacity: 0.55;
+}
+.Fleet .haze {
+  opacity: 0.2;
+}
+.glints {
+  animation: glimmer 5s ease-in-out infinite;
+}
+@keyframes glimmer {
+  50% {
+    opacity: 0.68;
+    transform: translateX(4px);
+  }
 }
 .moon {
   position: absolute;
@@ -408,6 +430,17 @@ const birds = [
   clip-path: polygon(0 0, 100% 44%, 100% 56%, 0 100%);
   opacity: 0.3;
   transition: opacity 0.65s;
+  transform-origin: 100% 50%;
+  animation: sweep 9s ease-in-out infinite;
+}
+@keyframes sweep {
+  0%,
+  100% {
+    transform: translateY(50%) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(50%) rotate(-7deg);
+  }
 }
 .lit .beam,
 .ending .beam {
@@ -509,6 +542,7 @@ const birds = [
 }
 @media (prefers-reduced-motion: reduce) {
   .dawn,
+  .haze,
   .beam,
   .trawlers,
   .ferry,
@@ -516,6 +550,8 @@ const birds = [
     transition: none;
   }
   .ferry svg,
+  .beam,
+  .glints,
   .trawlers,
   .torches {
     animation: none;

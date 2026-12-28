@@ -9,6 +9,20 @@ body {
     16px/1.45 system-ui,
     sans-serif;
 }
+.loading {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #ffda90;
+}
+.fact {
+  display: inline;
+  color: #abd6d5;
+  font-size: 14px;
+  max-width: 42em;
+  text-align: center;
+}
 button {
   display: inline-flex;
   justify-content: center;
@@ -62,6 +76,12 @@ button.primary:active {
 .sea > .coast {
   z-index: -1;
   --height: max(135px, 32dvh);
+}
+.sea.compact {
+  padding-top: max(130px, 20dvh);
+}
+.sea.compact > .coast {
+  --height: max(130px, 20dvh);
 }
 header {
   position: absolute;
@@ -150,6 +170,15 @@ h2 {
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
+.stop-count {
+  display: grid;
+  text-align: right;
+  line-height: 1.3;
+}
+.stop-count span {
+  font-size: 0.9em;
+  letter-spacing: 0.04em;
+}
 .radio {
   color: #d5e8e7;
   font-size: clamp(15px, 1.5vw, 17px);
@@ -213,9 +242,30 @@ dialog p {
   font-size: 15px;
 }
 dialog ol {
-  margin: 14px 0 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
+}
+dialog .chapter {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 5px;
+  border-top: 1px solid #365563;
+  border-radius: 0;
+  color: #ffcf84;
+  font-size: 16px;
+  font-weight: 600;
+}
+dialog .chapter span {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #b4d2d7;
+}
+dialog .chapter[aria-expanded='true'] svg {
+  transform: rotate(90deg);
 }
 dialog li {
   border-top: 1px solid #365563;
@@ -238,6 +288,13 @@ dialog [aria-current] {
   color: #ffca76;
 }
 @media (max-width: 500px) {
+  .compact .play {
+    padding-bottom: 10px;
+  }
+  .compact .radio {
+    min-height: 2.6em;
+    line-height: 1.3;
+  }
   header {
     padding-block: 5px;
   }
@@ -271,6 +328,20 @@ dialog [aria-current] {
   footer .primary {
     margin-left: 4px;
     padding: 0 10px;
+  }
+}
+@media (min-width: 350px) and (max-width: 500px) {
+  footer {
+    gap: 0;
+  }
+  footer button {
+    padding-inline: 5px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  footer .primary {
+    padding-inline: 8px;
+    margin-left: 3px;
   }
 }
 @media (max-height: 590px) {

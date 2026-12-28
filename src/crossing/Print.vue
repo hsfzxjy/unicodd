@@ -99,7 +99,7 @@ function apply(index: number) {
 <template>
   <div class="machine" @keydown.esc="reset">
     <div class="target" aria-label="Target ticket">
-      <Flag :size="18" />
+      <span class="goal-label"><Flag :size="14" />Goal</span>
       <span class="sample" v-for="(letter, i) in target" :key="i">
         <bdi>{{ symbol(letter) }}</bdi>
         <small v-if="tag(letter)">{{ tag(letter) }}</small>
@@ -200,15 +200,26 @@ function apply(index: number) {
   justify-content: center;
 }
 .target {
-  color: #ffda93;
+  color: #10283a;
+  background: #ffda92;
+  padding: 6px 12px;
+  max-width: 100%;
+  border-radius: 6px;
   gap: 5px;
   font:
     bold 27px/1.2 Georgia,
     serif;
   min-height: 46px;
 }
-.target svg {
-  margin-right: 5px;
+.goal-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+  font: 700 13px/1.2 system-ui;
+}
+.target .sample {
+  min-width: 0.83em;
 }
 .sample {
   display: grid;
@@ -393,6 +404,8 @@ small {
     --tile: min(12vw, 52px);
   }
   .target {
+    padding-inline: 8px;
+    gap: 3px;
     font-size: 23px;
   }
   .stamps {
@@ -426,6 +439,16 @@ small {
 @media (max-width: 370px) {
   .machine {
     --tile: 36px;
+  }
+  .target {
+    font-size: 20px;
+    gap: 2px;
+  }
+  .target small {
+    font-size: 9px;
+  }
+  .target .goal-label {
+    font-size: 12px;
   }
   .stamps {
     gap: 4px;

@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { save, voyage } from '../src/crossing/voyage.ts'
+import { available, save, voyage } from '../src/crossing/voyage.ts'
 import initWasm from '../src/lib/wasm/pkg/unicodd_core.js'
-import { stages } from '../src/crossing/stages.ts'
+import { chapters, stages } from '../src/crossing/stages.ts'
 import {
   cargo,
   initial,
@@ -28,10 +28,10 @@ const stage: Stage = {
   radio: '',
   reply: '',
   docks: [
-    { x: 0, y: 0, start: 'a\u0301' },
-    { x: 1, y: 0, kind: 'press', start: 'e' },
-    { x: 2, y: 0, kind: 'split', goal: 'é' },
-    { x: 2, y: 1, goal: 'a' },
+    { x: 0, y: 0, start: 'A\u0301' },
+    { x: 1, y: 0, kind: 'press', start: 'E' },
+    { x: 2, y: 0, kind: 'split', goal: 'E\u0301' },
+    { x: 2, y: 1, goal: 'A' },
   ],
   routes: [
     [0, 1],
@@ -51,8 +51,8 @@ describe('The Night Crossing', () => {
       const lights: Stage = {
         ...stage,
         docks: [
-          { x: 0, y: 0, start: 'X' },
-          { x: 1, y: 0, goal: 'X' },
+          { x: 0, y: 0, start: 'A' },
+          { x: 1, y: 0, goal: 'A' },
         ],
         routes: [[0, 1]],
       }
@@ -75,17 +75,23 @@ describe('The Night Crossing', () => {
       saved.logs[1].cursor = 1
       saved.logs[1].proof = [[6, 0]]
       save(saved, original)
+      expect(storage.has('unicodd.crossing.v3')).toBe(true)
+      storage.set('unicodd.crossing.v2', storage.get('unicodd.crossing.v3')!)
+      storage.delete('unicodd.crossing.v3')
       const changed = [
         {
           ...lights,
           docks: [
-            { x: 0, y: 0, start: 'Z' },
-            { x: 1, y: 0, goal: 'Z' },
+            { x: 0, y: 0, start: 'E' },
+            { x: 1, y: 0, goal: 'E' },
           ],
         },
         sign,
       ]
       const restored = voyage(changed, norm)
+      const shifted = voyage([changed[0], lights, sign], norm)
+      expect(shifted.current).toBe(2)
+      expect(shifted.logs[2].proof).toEqual([[6, 0]])
       expect(restored.current).toBe(1)
       expect(restored.logs[0].proof).toBeUndefined()
       expect(restored.logs[1].frames[1]).toEqual(['ON THE\u00a0SEA'])
@@ -100,6 +106,33 @@ describe('The Night Crossing', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('uses chapter boundaries and counts only the required passages for bonus ports', () => {
+    const { logs } = voyage(stages, norm, chapters)
+    const port = (name: string) => chapters.find((item) => item.name === name)!
+    const open = (name: string, index = 0) =>
+      available(stages, logs, stages.indexOf(port(name).stops[index]), chapters)
+    const earn = (name: string, count: number) => {
+      for (const stop of port(name).stops.slice(0, count)) logs[stages.indexOf(stop)].proof = []
+    }
+    expect(open('Narrows')).toBe(false)
+    expect(open('Registry')).toBe(false)
+    earn('Lights', 3)
+    earn('Radio', 3)
+    earn('Bunting', 1)
+    expect(open('Narrows')).toBe(false)
+    earn('Bunting', 2)
+    expect(open('Narrows')).toBe(true)
+    expect(open('Narrows', 1)).toBe(false)
+    earn('Narrows', 1)
+    expect(open('Narrows', 1)).toBe(true)
+    earn('Print', 2)
+    earn('Fleet', 3)
+    expect(open('Registry')).toBe(true)
+    expect(available(stages, logs, stages.length, chapters)).toBe(false)
+    earn('Fleet', port('Fleet').stops.length)
+    expect(available(stages, logs, stages.length, chapters)).toBe(true)
+  })
+
   it.each(stages)('validates the starting and target inventory of $name', (stage) => {
     validateStage(stage, norm)
     expect(solved(stage, initial(stage), norm)).toBe(false)
@@ -126,20 +159,20 @@ describe('The Night Crossing', () => {
 
   it('presses on arrival, crosses whole, then splits without changing the prior board', () => {
     const board = initial(stage)
-    expect(board).toEqual(['a\u0301', 'e', '', ''])
+    expect(board).toEqual(['A\u0301', 'E', '', ''])
     const pressed = move(stage, board, 0, 1, norm)
-    expect(pressed).toEqual({ board: ['a', 'é', '', ''], piece: '\u0301' })
+    expect(pressed).toEqual({ board: ['A', 'É', '', ''], piece: '\u0301' })
     expect(board).toEqual(initial(stage))
-    const split = move(stage, ['a', 'é', '', ''], 1, 2, norm)
-    expect(split).toEqual({ board: ['a', '', 'e\u0301', ''], piece: 'é' })
-    expect(move(stage, ['a', '', 'e\u0301', ''], 2, 3, norm)).toEqual({
-      board: ['a', '', 'e', '\u0301'],
+    const split = move(stage, ['A', 'É', '', ''], 1, 2, norm)
+    expect(split).toEqual({ board: ['A', '', 'E\u0301', ''], piece: 'É' })
+    expect(move(stage, ['A', '', 'E\u0301', ''], 2, 3, norm)).toEqual({
+      board: ['A', '', 'E', '\u0301'],
       piece: '\u0301',
     })
   })
 
   it('rejects blocked departures and landings without changing cargo', () => {
-    const board = ['a', '\u0301', '', 'b']
+    const board = ['A', '\u0301', '', 'b']
     const before = board.slice()
     for (const [from, to] of [
       [0, 2],
@@ -153,38 +186,50 @@ describe('The Night Crossing', () => {
     }
     expect(board).toEqual(before)
     expect(move(stage, ['\u0301', 'ấ', '', ''], 0, 1, norm)).toHaveProperty('error')
-    expect(move(stage, ['\u0301', '\u0323', '', ''], 0, 1, norm)).toEqual({
-      board: ['', '\u0323\u0301', '', ''],
-      piece: '\u0301',
-    })
+    expect(move(stage, ['\u0301', '\u0323', '', ''], 0, 1, norm)).toHaveProperty('error')
   })
 
-  it('preserves order on plain docks and respects partial composition on the press', () => {
-    const board = ['a\u0301', '\u0323', '', '']
-    expect(move(stage, board, 1, 0, norm)).toEqual({
-      board: ['a\u0301\u0323', '', '', ''],
-      piece: '\u0323',
-    })
-    expect(move(stage, ['\u0323', 'á', '', ''], 0, 1, norm)).toEqual({
-      board: ['', 'ạ\u0301', '', ''],
-      piece: '\u0323',
-    })
-    expect(move(stage, ['\u0301', 'a\u0308', '', ''], 0, 1, norm)).toEqual({
-      board: ['', 'ä\u0301', '', ''],
-      piece: '\u0301',
-    })
+  it('keeps the physical order on plain docks while Press and Split agree on both orders', () => {
+    for (const base of ['A', 'E', 'O']) {
+      const top = '\u0302'
+      const bottom = '\u0323'
+      const combined = norm(base + bottom + top, 'NFC')
+      expect([...combined]).toHaveLength(1)
+      for (const [first, second] of [
+        [top, bottom],
+        [bottom, top],
+      ]) {
+        const input = [second, norm(base + first, 'NFC'), '', '']
+        expect(move(stage, input, 0, 1, norm)).toMatchObject({ board: ['', combined, '', ''] })
+        expect(move(stage, ['', combined, '', ''], 1, 2, norm)).toMatchObject({
+          board: ['', '', base + bottom + top, ''],
+        })
+        expect(move(stage, [base + first, second, '', ''], 1, 0, norm)).toMatchObject({
+          board: [base + first + second, '', '', ''],
+        })
+      }
+    }
   })
 
-  it('can lift a freed accent after a press reorders and recomposes the base', () => {
-    const pressed = move(stage, ['\u0323', 'é', '', ''], 0, 1, norm)
-    if ('error' in pressed) throw new Error(pressed.error)
-    expect(pressed.board[1]).toBe('ẹ\u0301')
-    expect(move(stage, pressed.board, 1, 0, norm)).toEqual({
-      board: ['\u0301', 'ẹ', '', ''],
-      piece: '\u0301',
-    })
+  it.each(chapters[0].stops.slice(1))('requires planning beyond two moves in $name', (level) => {
+    let positions = [initial(level)]
+    for (let depth = 1; depth <= 2; depth++) {
+      const next = []
+      for (const board of positions)
+        for (const [a, b] of level.routes) {
+          for (const [from, to] of [
+            [a, b],
+            [b, a],
+          ]) {
+            const result = move(level, board, from, to, norm)
+            if ('error' in result) continue
+            expect(solved(level, result.board, norm)).toBe(false)
+            next.push(result.board)
+          }
+        }
+      positions = next
+    }
   })
-
   it('negates an arrow and distinguishes canonical equality from compatibility', () => {
     expect(move(stage, ['\u0338', '→', '', ''], 0, 1, norm)).toEqual({
       board: ['', '↛', '', ''],
@@ -193,7 +238,7 @@ describe('The Night Crossing', () => {
     expect(matched('→\u0338', '↛', norm)).toBe(true)
     expect(matched('Ａ', 'A', norm)).toBe(false)
     expect(matched('a\u0301\u0308', 'a\u0308\u0301', norm)).toBe(false)
-    expect(solved(stage, ['', '', 'e\u0301', 'a'], norm)).toBe(true)
+    expect(solved(stage, ['', '', 'E\u0301', 'A'], norm)).toBe(true)
     expect(solved(stage, ['x', '', 'é', 'a'], norm)).toBe(false)
     expect(solved(stage, ['', '', 'é'], norm)).toBe(false)
   })

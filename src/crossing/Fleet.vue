@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Check, Flag, MoveLeft } from '@lucide/vue'
 import type { Board, Normalize, Stage } from './rules'
-import { fleetMove, order, pierName, unpack } from './fleet'
+import { fleetMove, fleetStamps, order, pierName, stampAction, unpack } from './fleet'
+import { dieNames } from './print'
 
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
@@ -10,6 +11,47 @@ const fleet = computed(() => props.stage.fleet!)
 const numbered = computed(() => fleet.value.piers.some((pier) => pier.numeric))
 const root = ref<HTMLElement>()
 const selected = ref<number>()
+const selectedDie = ref<number>()
+const stamping = computed(() => selectedDie.value !== undefined)
+const stamps = computed(() =>
+  fleetStamps(fleet.value).map((die, index) => {
+    for (const [pier, row] of props.board.entries()) {
+      for (const [slot, boat] of unpack(row).entries()) {
+        const action = stampAction(fleet.value, index, pier)
+        const result = fleetMove(fleet.value, props.board, action, slot)
+        if ('board' in result)
+          return {
+            name: dieNames[die],
+            target: { action, pier, slot, boat, result, after: unpack(result.board[pier]) },
+          }
+      }
+    }
+    return { name: dieNames[die], target: undefined }
+  }),
+)
+const stampBoat = computed(() =>
+  selectedDie.value === undefined ? undefined : stamps.value[selectedDie.value].target,
+)
+function selectStamp(index: number) {
+  const active = selectedDie.value !== index
+  reset()
+  if (active) {
+    selectedDie.value = index
+    emit('lift')
+  }
+}
+function applyStamp(pier: number, boat?: string) {
+  const target = stampBoat.value
+  if (!target || target.pier !== pier || target.boat !== boat) {
+    error.value = 'Choose a name that changes under the stamp.'
+    return
+  }
+  const before = positions()
+  before.set(target.result.piece, before.get(target.boat)!)
+  emit('sail', target.action, target.slot, target.result.board)
+  reset()
+  nextTick(() => settle(before))
+}
 const error = ref('')
 const drag = ref<{ id: number; source: number; x: number; y: number; active: boolean }>()
 const carrying = computed(() =>
@@ -24,11 +66,13 @@ const rows = computed(() =>
         : fleetMove(fleet.value, props.board, selected.value, i)
     const preview = result && 'board' in result ? unpack(result.board[i]) : undefined
     const name = pierName(pier)
-    const ranks = pier.locale === 'arrival' ? [] : order(fleet.value, pier)
+    const ranks = pier.locale === 'arrival' ? [] : order(fleet.value, pier, props.board)
+    const stamp = stamping.value && stampBoat.value?.pier === i ? stampBoat.value : undefined
     return {
       name,
       boats,
       ranks,
+      stamp,
       preview,
       pier,
       matched: boats.length === pier.goal.length && boats.every((boat, j) => boat === pier.goal[j]),
@@ -38,7 +82,8 @@ const rows = computed(() =>
         'capacity ' + pier.capacity,
         'goal ' + (pier.goal.join(', ') || 'empty'),
         preview && 'after arrival ' + preview.join(', '),
-        selected.value === undefined && boats.length && 'move ' + boats[0],
+        stamp && 'stamp ' + stamp.boat + '. New order ' + stamp.after.join(', '),
+        !stamping.value && selected.value === undefined && boats.length && 'move ' + boats[0],
       ]
         .filter(Boolean)
         .join('. '),
@@ -47,6 +92,7 @@ const rows = computed(() =>
 )
 
 function reset() {
+  selectedDie.value = undefined
   selected.value = undefined
   drag.value = undefined
   error.value = ''
@@ -78,6 +124,7 @@ function settle(previous: Map<string, DOMRect>) {
 }
 function choose(index: number) {
   if (props.lit) return
+  if (stamping.value) return applyStamp(index, rows.value[index].stamp?.boat)
   error.value = ''
   if (selected.value === index) return reset()
   if (selected.value === undefined) {
@@ -104,6 +151,12 @@ function choose(index: number) {
 function start(event: PointerEvent, index: number) {
   if (props.lit || !event.isPrimary || event.button !== 0) return
   const boat = (event.target as HTMLElement).closest('[data-boat]')
+  if (stamping.value) {
+    const name = boat
+      ? (boat.getAttribute('data-boat') ?? undefined)
+      : rows.value[index].stamp?.boat
+    return applyStamp(index, name)
+  }
   if (selected.value === undefined && (event.target as HTMLElement).closest('.berth') && !boat) {
     error.value = 'This berth is empty. Choose a boat on the left.'
     return
@@ -156,6 +209,21 @@ function release(event: PointerEvent) {
     @pointerup="release"
     @pointercancel="reset"
   >
+    <div v-if="stamps.length" class="stamps">
+      <button
+        v-for="(die, index) in stamps"
+        :key="die.name"
+        class="stamp"
+        :data-stamp="index"
+        :aria-pressed="selectedDie === index"
+        :disabled="lit || !die.target"
+        @click="selectStamp(index)"
+      >
+        <span>{{ die.name }}</span>
+        <bdi v-if="die.target">{{ die.target.boat }} → {{ die.target.result.piece }}</bdi>
+        <Check v-else :size="16" />
+      </button>
+    </div>
     <button
       v-for="(row, i) in rows"
       :key="i"
@@ -165,13 +233,18 @@ function release(event: PointerEvent) {
       :aria-label="row.label"
       :disabled="lit"
       :aria-pressed="selected === i"
-      :class="{ active: selected === i, available: row.preview, matched: row.matched }"
+      :class="{
+        active: selected === i,
+        available: row.preview,
+        matched: row.matched,
+        stamping: row.stamp,
+      }"
       @pointerdown="start($event, i)"
       @click="$event.detail === 0 && choose(i)"
     >
       <span class="name">{{ row.name }}</span>
       <span class="goal">
-        <Flag :size="15" />
+        <span class="goal-label"><Flag :size="13" />Goal</span>
         <bdi v-for="boat in row.pier.goal" :key="boat">{{ boat }}</bdi>
         <span v-if="!row.pier.goal.length">—</span>
         <Check v-if="row.matched" :size="15" :stroke-width="3" />
@@ -184,7 +257,7 @@ function release(event: PointerEvent) {
           <span
             v-else-if="(row.preview ?? row.boats)[slot - 1]"
             class="boat"
-            :class="{ head: slot === 1 && !row.preview }"
+            :class="{ head: slot === 1 && !row.preview, stampable: row.stamp?.slot === slot - 1 }"
             :data-boat="(row.preview ?? row.boats)[slot - 1]"
           >
             <span class="sail"
@@ -196,7 +269,16 @@ function release(event: PointerEvent) {
         </span>
         <MoveLeft v-if="row.boats.length && !row.preview" class="exit" :size="18" />
       </span>
-      <span v-if="row.ranks.length" class="ranks">
+      <span v-if="row.stamp" class="ranks after">
+        <span>Apply →</span>
+        <bdi
+          v-for="boat in row.stamp.after"
+          :key="boat"
+          :class="{ moved: boat === row.stamp.result.piece }"
+          >{{ boat }}</bdi
+        >
+      </span>
+      <span v-else-if="row.ranks.length" class="ranks">
         <span v-for="r in row.ranks" :key="r.boat">
           <span v-if="r.sign" class="sign" :class="{ equal: r.sign === '=' }">{{ r.sign }}</span>
           <bdi :class="{ current: carrying === r.boat }">{{ r.boat }}</bdi>
@@ -215,6 +297,7 @@ function release(event: PointerEvent) {
   <div class="feedback" aria-live="polite">
     <span v-if="lit" class="fact">{{ stage.fact }}</span>
     <span v-else-if="error" class="error">{{ error }}</span>
+    <span v-else-if="stamping">Tap the outlined boat or its preview to stamp it.</span>
     <span v-else-if="carrying"
       >Moving <bdi>{{ carrying }}</bdi> · Choose a pier.</span
     >
@@ -265,7 +348,10 @@ function release(event: PointerEvent) {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #ffda96;
+  padding: 3px 8px;
+  background: #ffda92;
+  color: #10283a;
+  border-radius: 5px;
   font:
     bold 20px/1.2 Georgia,
     serif;
@@ -275,8 +361,57 @@ function release(event: PointerEvent) {
   min-width: 12px;
   text-align: center;
 }
-.matched .goal {
-  color: #ffcc72;
+.goal-label {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  font: 700 12px/1.2 system-ui;
+}
+.stamps {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.stamp {
+  align-self: center;
+  border: 2px solid #ca9865;
+  background: linear-gradient(160deg, #93582d, #4a2d20);
+  box-shadow: 0 3px #371d16;
+  color: #fff3d4;
+  font-weight: 700;
+}
+.stamp[aria-pressed='true'],
+.stampable .sail {
+  outline: 3px solid #76e4cf;
+  outline-offset: 3px;
+}
+.stamp bdi {
+  font-size: 18px;
+}
+.after {
+  color: #86ead4;
+  display: flex;
+  gap: 8px;
+  padding: 3px 8px;
+  border: 1px solid #6bcebb;
+  border-radius: 6px;
+  background: #123d48;
+  cursor: pointer;
+}
+.stamping .name {
+  color: #86ead4;
+}
+.after > span {
+  font: 650 13px/1.5 system-ui;
+}
+.after bdi {
+  font-size: 19px;
+}
+.after .moved {
+  color: #10283a;
+  background: #8debd9;
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 .waterline {
   position: relative;
@@ -394,6 +529,11 @@ function release(event: PointerEvent) {
   font-variant-numeric: lining-nums tabular-nums;
   letter-spacing: -0.035em;
 }
+.numbered .sail bdi,
+.numbered .goal bdi,
+.numbered .ranks bdi {
+  font-family: Georgia, 'Segoe UI', serif;
+}
 .numbered .ranks {
   font-size: 15px;
 }
@@ -453,6 +593,7 @@ function release(event: PointerEvent) {
     font-size: 14px;
   }
   .goal {
+    padding-inline: 6px;
     font-size: 19px;
     gap: 6px;
   }
@@ -479,6 +620,11 @@ function release(event: PointerEvent) {
   }
 }
 @media (max-width: 370px) {
+  .stamp {
+    font-size: 12px;
+    padding-inline: 7px;
+    gap: 4px;
+  }
   .harbour {
     --berth: 49px;
   }

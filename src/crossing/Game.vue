@@ -3,17 +3,23 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import {
   Map,
   Radio,
+  Flag,
   Undo2,
   Redo2,
   RotateCcw,
   X,
-  Check,
+  Music,
+  Music2,
+  BookMarked,
   ChevronRight,
   Volume2,
   VolumeX,
   BookOpen,
 } from '@lucide/vue'
 import { sound, setSound } from './foley'
+import { setMusic } from './music'
+import Chart from './Chart.vue'
+import Logbook from './Logbook.vue'
 import Coast from './Coast.vue'
 import Board from './Board.vue'
 import Cable from './Cable.vue'
@@ -28,22 +34,16 @@ import { cableRules } from './cable'
 import { fleetRules } from './fleet'
 import { chapters, stages } from './stages'
 import { boardKind, solved, type Board as Position, type Normalize } from './rules'
-import { available, voyage, save } from './voyage'
+import { available, chart, voyage, save } from './voyage'
 
 const props = defineProps<{ norm: Normalize }>()
-const state = reactive(voyage(stages, props.norm))
+const state = reactive(voyage(stages, props.norm, chapters))
 const stage = computed(() => stages[state.current])
-const acts = computed(() =>
-  chapters.map((chapter) => {
-    const start = stages.indexOf(chapter.stops[0])
-    const stops = chapter.stops.filter((_, i) => available(stages, state.logs, start + i))
-    const completed = stops.filter((_, i) => state.logs[start + i].proof).length
-    return { ...chapter, start, available: stops, completed }
-  }),
-)
-const act = computed(
-  () => acts.value.filter((chapter) => chapter.start <= state.current).at(-1) ?? acts.value[0],
-)
+const acts = computed(() => chart(stages, state.logs, chapters))
+const act = computed(() => {
+  if (state.current === stages.length) return acts.value.find((port) => port.name === 'Fleet')!
+  return acts.value.find((port) => port.stops.includes(stage.value)) ?? acts.value[0]
+})
 const boards = {
   lights: Board,
   cable: Cable,
@@ -57,24 +57,56 @@ const log = computed(() => state.logs[state.current])
 const position = computed(() => log.value.frames[log.value.cursor])
 const lit = computed(() => !!stage.value && solved(stage.value, position.value, props.norm))
 const ending = computed(() => state.current === stages.length)
-const progress = computed(() => Math.max(0, state.current + (lit.value ? 1 : 0)) / stages.length)
+const home = chapters.find((port) => port.name === 'Fleet')!.stops.at(-1)!
+const regularStops = stages.indexOf(home) + 1
+const progress = computed(() => {
+  if (act.value.requires && !ending.value) {
+    const start = act.value.name === 'Narrows' ? 0.42 : 0.75
+    return start + (state.current - act.value.start + (lit.value ? 1 : 0)) * 0.02
+  }
+  return Math.max(0, Math.min(regularStops, state.current + (lit.value ? 1 : 0))) / regularStops
+})
 const dialog = ref<HTMLDialogElement>()
-const expanded = ref('')
+const book = ref<HTMLDialogElement>()
+const cardIndex = ref(-1)
+const bookRevision = ref(0)
+const chartRevision = ref(0)
+const announcement = ref('')
+const freshCard = ref(false)
+const earned = computed(() => acts.value.reduce((sum, port) => sum + port.completed, 0))
 function showVoyage() {
-  expanded.value = act.value.name
-  dialog.value?.showModal()
+  chartRevision.value++
+  nextTick(() => dialog.value?.showModal())
+}
+function showBook(index = -1) {
+  cardIndex.value = index
+  bookRevision.value++
+  nextTick(() => book.value?.showModal())
 }
 const keyDialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
 const revision = ref(0)
 const audible = ref(true)
+const music = ref(true)
+const musicKey = 'unicodd.crossing.music'
 const soundKey = 'unicodd.crossing.sound'
 try {
   audible.value = localStorage.getItem(soundKey) !== 'off'
+  music.value = localStorage.getItem(musicKey) !== 'off'
 } catch {
   // Use the default when browser storage is disabled.
 }
 setSound(audible.value)
+setMusic(music.value)
+function toggleMusic() {
+  music.value = !music.value
+  setMusic(music.value)
+  try {
+    localStorage.setItem(musicKey, music.value ? 'on' : 'off')
+  } catch {
+    // The preference still applies to the current session.
+  }
+}
 function toggleSound() {
   audible.value = !audible.value
   setSound(audible.value)
@@ -95,23 +127,27 @@ const legend = computed(() => {
   const items = [
     'Match every gold flag and leave the other docks empty.',
     'Drag a character along a route, or tap its dock and then its destination. Only the last piece lifts.',
-    'A loose mark can land on another piece. A base needs an empty dock.',
+    'A mark can land on a letter. A base needs an empty dock.',
   ]
   if (seen.some((s) => s.docks.some((dock) => dock.kind === 'press')))
-    items.push('Press joins pieces into one character where possible.')
+    items.push('Press joins the letter and its marks into one piece.')
   if (seen.some((s) => s.docks.some((dock) => dock.kind === 'split')))
     items.push('Split separates a character into its parts.')
   if (seen.some((s) => s.routes.some((route) => route[2] === 'swell')))
     items.push('Waves block loose marks.')
   if (seen.some((s) => s.routes.some((route) => route[2] === 'oneway')))
     items.push('Arrows allow travel in one direction.')
-  if (seen.some((s) => s.dies)) items.push('A dock holds up to three parts, even when they fuse.')
+  items.push(
+    'Each lamp has one top slot and one bottom slot. A loose mark can wait on an empty dock.',
+  )
   return items
 })
 function open(index: number) {
   if (index !== state.current) sound('sail')
   dialog.value?.close()
   state.current = index
+  announcement.value = ''
+  freshCard.value = false
   revision.value++
   save(state, stages)
   nextTick(() => {
@@ -124,7 +160,15 @@ function sail(from: number, to: number, board: Position) {
   entry.steps.splice(entry.cursor, Infinity, [from, to])
   entry.frames.splice(entry.cursor + 1, Infinity, board)
   entry.cursor++
-  if (lit.value) entry.proof ??= entry.steps.slice(0, entry.cursor)
+  if (lit.value && !entry.proof) {
+    const locked = acts.value.filter((port) => !port.unlocked)
+    entry.proof = entry.steps.slice(0, entry.cursor)
+    freshCard.value = true
+    announcement.value = locked
+      .filter((port) => acts.value.find((p) => p.name === port.name)?.unlocked)
+      .map((port) => port.name)
+      .join(' · ')
+  }
   sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
   save(state, stages)
 }
@@ -133,8 +177,10 @@ function rewind(cursor: number) {
   revision.value++
   save(state, stages)
 }
+const finalBonus = computed(() => !!act.value.requires && stage.value === act.value.stops.at(-1))
 function proceed() {
-  open(state.current + 1)
+  if (finalBonus.value) showVoyage()
+  else open(stage.value === home ? stages.length : state.current + 1)
 }
 function replay() {
   for (const entry of state.logs) {
@@ -147,7 +193,7 @@ function replay() {
 </script>
 
 <template>
-  <main class="sea" :class="{ compact: stage?.dies }">
+  <main class="sea" :class="{ compact: stage?.docks.length && stage.docks.length > 3 }">
     <Coast :progress="progress" :lit="lit" :ending="ending" :act="act.name" />
     <header>
       <div class="brand">
@@ -174,12 +220,28 @@ function replay() {
       </div>
       <div class="tools">
         <button
+          aria-label="Music"
+          :aria-pressed="music"
+          :title="music ? 'Mute music' : 'Play music'"
+          @click="toggleMusic"
+        >
+          <Music v-if="music" :size="18" /><Music2 v-else :size="18" class="silenced" />
+        </button>
+        <button
           aria-label="Sound"
           :aria-pressed="audible"
           :title="audible ? 'Mute sound' : 'Enable sound'"
           @click="toggleSound"
         >
           <Volume2 v-if="audible" :size="19" /><VolumeX v-else :size="19" />
+        </button>
+        <button
+          class="logbook"
+          aria-label="Logbook"
+          :title="'Logbook · ' + earned + ' cards'"
+          @click="showBook()"
+        >
+          <BookMarked :size="18" /><span>Logbook</span>
         </button>
         <button class="voyage" @click="showVoyage"><Map :size="18" /> Voyage</button>
       </div>
@@ -213,6 +275,10 @@ function replay() {
         <span class="speaker"><Radio :size="17" /> Nell</span>
         <span>{{ lit ? stage.reply : stage.radio }}</span>
       </div>
+      <div v-if="stage.docks.length" class="lamp-key">
+        <span class="goal-tag"><Flag :size="14" /> Goal</span><span>∅ Empty</span
+        ><span v-if="!lit">↓ Arrival</span>
+      </div>
       <component
         :is="boardView"
         :key="revision"
@@ -223,6 +289,14 @@ function replay() {
         @sail="sail"
         @lift="sound('lift')"
       />
+      <div v-if="lit" class="rewards" aria-live="polite">
+        <button class="earned" @click="showBook(state.current)">
+          <BookMarked :size="17" /> {{ freshCard ? 'New card' : 'Read card' }}
+        </button>
+        <button v-if="announcement" class="unlocked" @click="showVoyage">
+          {{ announcement }} unlocked <ChevronRight :size="16" />
+        </button>
+      </div>
       <footer>
         <button @click="keyDialog?.showModal()"><BookOpen :size="17" /> Rules</button>
         <button :disabled="!log.cursor" @click="rewind(log.cursor - 1)">
@@ -233,7 +307,8 @@ function replay() {
         </button>
         <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
         <button v-if="lit" class="primary" @click="proceed">
-          {{ state.current === stages.length - 1 ? 'Dock' : 'Sail on' }} <ChevronRight :size="18" />
+          {{ finalBonus ? 'Chart' : stage === home ? 'Dock' : 'Sail on' }}
+          <ChevronRight :size="18" />
         </button>
       </footer>
     </section>
@@ -244,37 +319,18 @@ function replay() {
       </div>
       <p v-for="line in legend" :key="line">{{ line }}</p>
     </dialog>
-    <dialog ref="dialog" aria-labelledby="voyage-heading">
-      <div class="title">
-        <h2 id="voyage-heading">Voyage</h2>
-        <button aria-label="Close voyage" @click="dialog?.close()"><X :size="21" /></button>
-      </div>
-      <section v-for="chapter in acts" :key="chapter.name">
-        <button
-          class="chapter"
-          :aria-expanded="expanded === chapter.name"
-          @click="expanded = expanded === chapter.name ? '' : chapter.name"
-        >
-          {{ chapter.name }}
-          <span>{{ chapter.completed }} / {{ chapter.stops.length }}</span>
-          <ChevronRight :size="16" />
-        </button>
-        <ol v-if="expanded === chapter.name">
-          <li v-for="(stop, i) in chapter.available" :key="i">
-            <button
-              :aria-current="state.current === chapter.start + i ? 'step' : undefined"
-              @click="open(chapter.start + i)"
-            >
-              <span>{{ i + 1 }}</span
-              >{{ stop.name }}
-              <Check v-if="state.logs[chapter.start + i].proof" :size="18" />
-            </button>
-          </li>
-        </ol>
-      </section>
-      <button v-if="available(stages, state.logs, stages.length)" @click="open(stages.length)">
-        Daybreak
-      </button>
+    <dialog ref="dialog" class="voyage-dialog" aria-labelledby="voyage-heading">
+      <Chart
+        :key="chartRevision"
+        :ports="acts"
+        :current="state.current"
+        :ending="available(stages, state.logs, stages.length, chapters)"
+        @visit="open"
+        @close="dialog?.close()"
+      />
+    </dialog>
+    <dialog ref="book" class="book-dialog" aria-labelledby="logbook-heading">
+      <Logbook :key="bookRevision" :ports="acts" :initial="cardIndex" @close="book?.close()" />
     </dialog>
   </main>
 </template>

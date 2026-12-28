@@ -10,13 +10,15 @@ export type Lookout = {
 export type BuntingSpec = {
   start: string
   fixed?: number[]
+  flagsOnly?: boolean
   views: Lookout[]
 }
 
 export const buntingRules = [
-  'Lift one piece from the rope and place it in a gap. A locked piece stays in its original slot.',
-  'Each lookout groups the visible pieces into flags. Match the count and every gold flag. A dash accepts any flag.',
-  'A lookout may miss the first few pieces. The remaining pieces form new groups.',
+  'Lift a flag and place it between flags on the same line. A new position can change the groups on both lines.',
+  'When the rope is open, you can also lift individual pieces. A tied piece stays in its original slot.',
+  'Match the count and every gold flag. A dash accepts any one flag.',
+  'The bow misses the first piece. The camera counts stitches instead. A double stitch takes two units.',
 ]
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
 
@@ -47,36 +49,59 @@ export function buntingSolved(spec: BuntingSpec, board: Board) {
   return spec.views.every((view) => observe(board, view).matched)
 }
 
+// Zero identifies the loose pieces. Each lookout has its own set of seams.
+// Store the physical slot below each flag so a move always refers to the same rope.
+export function bands(spec: BuntingSpec, board: Board) {
+  const rows = spec.views.map((view, index) => {
+    const sight = observe(board, view)
+    let start = sight.start ?? 0
+    const pieces = (sight.flags ?? []).map((text) => {
+      const offset = start
+      start += [...text].length
+      return { text, start: offset, end: start, id: (index + 1) * 100 + offset }
+    })
+    return { view, sight, pieces }
+  })
+  const rope = spec.flagsOnly
+    ? []
+    : board.map((text, start) => ({ text, start, end: start + 1, id: start }))
+  return { rows, rope }
+}
+
 export function buntingMove(
   spec: BuntingSpec,
   board: Board,
   from: number,
   to: number,
 ): { board: Board; piece: string } | { error: string } {
-  if (
-    !Number.isInteger(from) ||
-    !Number.isInteger(to) ||
-    !board[from] ||
-    to < 0 ||
-    to > board.length
-  ) {
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to < 0) {
     return { error: 'Choose a piece and a gap.' }
   }
-  if (spec.fixed?.includes(from)) return { error: 'This piece is tied down.' }
-  const landing = to > from ? to - 1 : to
-  if (
-    spec.fixed?.some(
-      (index) => index >= Math.min(from, landing) && index <= Math.max(from, landing),
-    )
-  ) {
+  const row = Math.floor(from / 100)
+  const start = from % 100
+  let end = start + 1
+  if (row === 0) {
+    if (spec.flagsOnly || !board[start] || to > board.length)
+      return { error: 'Lift a flag instead.' }
+  } else {
+    const pieces = bands(spec, board).rows[row - 1]?.pieces
+    const flag = pieces?.find((piece) => piece.start === start)
+    if (!flag || !pieces || (to !== board.length && !pieces.some((piece) => piece.start === to))) {
+      return { error: 'Choose a gap on this line.' }
+    }
+    end = flag.end
+  }
+  if (to >= start && to <= end) return { error: 'The rope would stay the same.' }
+  const landing = to > start ? to - (end - start) : to
+  if (spec.fixed?.some((index) => index >= Math.min(start, landing) && index < Math.max(end, to))) {
     return { error: 'A tied piece must stay in its slot.' }
   }
   const next = board.slice()
-  const [piece] = next.splice(from, 1)
-  next.splice(landing, 0, piece)
+  const pieces = next.splice(start, end - start)
+  next.splice(landing, 0, ...pieces)
   if (next.every((value, i) => value === board[i]))
     return { error: 'The rope would stay the same.' }
-  return { board: next, piece }
+  return { board: next, piece: pieces.join('') }
 }
 
 export function validateBunting(spec: BuntingSpec) {
@@ -135,7 +160,7 @@ export const buntingStages: Stage[] = [
     reply: 'She’s saved him a plate. He’s been on duty since noon.',
     instruction: 'A skin tone travels with the picture just before it.',
     fact: 'A skin tone and a joiner can both sit inside one emoji.',
-    bunting: { start: '👩🍳🏽' + join + '👨🔧' + join, views: [full('👩🏽‍🍳', '👨‍🔧')] },
+    bunting: { start: '👨🍳🏽' + join + '👩🔧' + join, views: [full('👩🏽‍🍳', '👨‍🔧')] },
     docks: [],
     routes: [],
   },
@@ -143,9 +168,13 @@ export const buntingStages: Stage[] = [
     name: 'Loose ends',
     radio: 'I used to take those flags down every time a storm came through.',
     reply: 'Funny. I’d forgotten how bright they were.',
-    instruction: 'Every pair of letters makes a flag. Watch the pairs shift.',
+    instruction: 'Lift a whole flag from either line. Watch the other pairs shift.',
     fact: 'A country flag is made from two regional indicator letters.',
-    bunting: { start: '🇦🇺🇸🇲🇽🇨', views: [full('🇨🇦', '🇺🇸', '🇲🇽')] },
+    bunting: {
+      start: '🇲🇸🇨🇽🇺🇦',
+      flagsOnly: true,
+      views: [full('🇨🇦', '🇺🇸', '🇲🇽'), bow(null, null, null)],
+    },
     docks: [],
     routes: [],
   },
@@ -153,9 +182,13 @@ export const buntingStages: Stage[] = [
     name: 'From the bow',
     radio: 'I took a picture from the bow. That’s a different set of flags.',
     reply: 'The first one’s tucked behind the mast. I see it now.',
-    instruction: 'The bow misses the first piece. A dash accepts any flag.',
+    instruction: 'The bow misses the first piece. Match both lines. A dash accepts any flag.',
     fact: 'Remove the first regional letter and every pair can change.',
-    bunting: { start: '🇺🇨🇲🇦🇽🇸', views: [full('🇨🇦', null, '🇲🇽'), bow('🇦🇺', '🇸🇲', null)] },
+    bunting: {
+      start: '🇲🇸🇨🇷🇦🇽🇺🇧',
+      flagsOnly: true,
+      views: [full('🇨🇦', null, null, '🇧🇷'), bow(null, '🇸🇲', null, null)],
+    },
     docks: [],
     routes: [],
   },
@@ -182,7 +215,7 @@ export const buntingStages: Stage[] = [
     bunting: {
       start: '🇺🇨🔧🧑🇦🇸' + join + '🇲🇽',
       views: [
-        full('🧑‍🔧', null, '🇺🇸', '🇲🇽'),
+        full(null, null, '🇺🇸', '🇲🇽'),
         { name: 'Camera', cut: 3, unit: 'utf16', flags: ['🔧', '🇨🇦', null, '🇲🇽'] },
       ],
     },

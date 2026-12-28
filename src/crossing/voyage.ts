@@ -1,8 +1,10 @@
 import { boardKind, initial, move, solved, type Board, type Normalize, type Stage } from './rules'
 
+import type { Chapter } from './stages.ts'
+
 type Step = [number, number]
 type Log = { steps: Step[]; cursor: number; frames: Board[]; proof?: Step[] }
-const key = 'unicodd.crossing.v2'
+const key = 'unicodd.crossing.v3'
 
 function chartKey(stages: Stage[]) {
   return JSON.stringify(
@@ -13,28 +15,71 @@ function chartKey(stages: Stage[]) {
   )
 }
 
-export function available(stages: Stage[], logs: Log[], index: number) {
-  if (index === stages.length) return !!logs[index - 1]?.proof
+export function available(stages: Stage[], logs: Log[], index: number, chapters: Chapter[] = []) {
+  if (index === stages.length) {
+    const home = chapters.find((chapter) => chapter.name === 'Fleet')?.stops.at(-1) ?? stages.at(-1)
+    return !!home && !!logs[stages.indexOf(home)]?.proof
+  }
   const stage = stages[index]
   if (!stage) return false
   const previous = stages[index - 1]
-  return !previous || boardKind(previous) !== boardKind(stage) || !!logs[index - 1].proof
+  const chapter = chapters.find((chapter) => chapter.stops.includes(stage))
+  if (!chapter)
+    return !previous || boardKind(previous) !== boardKind(stage) || !!logs[index - 1].proof
+  if (chapter.stops[0] !== stage) return !!logs[index - 1].proof
+  return Object.entries(chapter.requires ?? {}).every(([name, count]) => {
+    const port = chapters.find((chapter) => chapter.name === name)
+    return port && port.stops.slice(0, count).every((stop) => logs[stages.indexOf(stop)]?.proof)
+  })
 }
 
-export function voyage(stages: Stage[], norm: Normalize) {
+export type Port = Chapter & {
+  start: number
+  completed: number
+  available: Stage[]
+  unlocked: boolean
+}
+
+export function chart(stages: Stage[], logs: Log[], chapters: Chapter[]): Port[] {
+  return chapters.map((chapter) => {
+    const start = chapter.stops.length ? stages.indexOf(chapter.stops[0]) : stages.length
+    const stops = chapter.stops.filter((_, i) => available(stages, logs, start + i, chapters))
+    return {
+      ...chapter,
+      start,
+      available: stops,
+      unlocked: stops.length > 0,
+      completed: chapter.stops.filter((_, i) => logs[start + i]?.proof).length,
+    }
+  })
+}
+
+export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = []) {
   const logs: Log[] = stages.map((stage) => ({ steps: [], cursor: 0, frames: [initial(stage)] }))
   const state = { current: -1, logs }
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const saved = JSON.parse(
+      localStorage.getItem(key) ?? localStorage.getItem('unicodd.crossing.v2') ?? 'null',
+    )
     if (typeof saved?.chart !== 'string' || !Array.isArray(saved.logs)) return state
     const previous = JSON.parse(saved.chart)
     if (!Array.isArray(previous)) return state
     const chart = JSON.parse(chartKey(stages))
+    const previousIndexes = new Map<string, number[]>()
+    for (const [i, spec] of previous.entries()) {
+      const signature = JSON.stringify(spec)
+      const indexes = previousIndexes.get(signature) ?? []
+      indexes.push(i)
+      previousIndexes.set(signature, indexes)
+    }
+    let current = saved.current === previous.length ? stages.length : -1
     for (const [i, log] of logs.entries()) {
-      const source = saved.logs[i]
+      const oldIndex = previousIndexes.get(JSON.stringify(chart[i]))?.shift()
+      if (oldIndex === undefined) continue
+      if (oldIndex === saved.current) current = i
+      const source = saved.logs[oldIndex]
       if (
-        !available(stages, logs, i) ||
-        JSON.stringify(previous[i]) !== JSON.stringify(chart[i]) ||
+        !available(stages, logs, i, chapters) ||
         !Array.isArray(source?.steps) ||
         source.steps.length > 10000
       )
@@ -66,8 +111,8 @@ export function voyage(stages: Stage[], norm: Normalize) {
       if (!valid || !solved(stages[i], board, norm)) continue
       log.proof = source.proof
     }
-    if (Number.isInteger(saved.current) && available(stages, logs, saved.current)) {
-      state.current = saved.current
+    if (available(stages, logs, current, chapters)) {
+      state.current = current
     }
   } catch {
     // Storage may be disabled or a previous save may be malformed.

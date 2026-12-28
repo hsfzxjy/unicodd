@@ -1,33 +1,29 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Link2, Unlink2 } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, Flag, Link2, Unlink2 } from '@lucide/vue'
 import type { Board, Normalize, Stage } from './rules'
-import { boxes, directions, mirrorMove, proof, wrap } from './mirror'
+import { hinges, mirrorMove, panels, wrap } from './mirror'
 
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
 const spec = computed(() => props.stage.mirror!)
-const selected = ref<number>()
-const direction = ref(0)
 const error = ref('')
-const spans = computed(() => boxes(props.board))
-const letters = computed(() =>
-  [...spec.value.source].map((glyph, index) => {
-    const box = spans.value.find((box) => box.start <= index && box.end >= index)
-    return { glyph, index, box }
-  }),
+const hover = ref<number>()
+const hoveredLetter = ref<number>()
+const source = computed(() => spec.value.source)
+const gaps = computed(() => hinges(source.value))
+const parts = computed(() =>
+  spec.value.kind === 'direction' ? panels(source.value, props.board) : [],
 )
+const visual = computed(() => parts.value.flatMap((panel) => panel.glyphs))
 const words = computed(() => {
   let index = 0
-  return spec.value.source.split(' ').map((word) => {
+  return source.value.split(' ').map((word) => {
     index += word.length
     const gap = index++
     return { word, gap, joined: props.board[0]?.[gap] === '\u00a0' }
   })
 })
-const drawing = computed(() =>
-  spec.value.kind === 'direction' ? proof(spec.value.source, props.board) : '',
-)
 const layouts = computed(() => {
   const sign = spec.value
   if (sign.kind !== 'wrap') return []
@@ -37,79 +33,149 @@ const layouts = computed(() => {
     current: wrap(props.board[0], width),
   }))
 })
-function clear() {
-  selected.value = undefined
+const changed = computed(() => {
+  if (hover.value === undefined || props.lit || spec.value.kind !== 'direction') return []
+  const result = mirrorMove(spec.value, props.board, hover.value, 0)
+  if ('error' in result) return []
+  const next = panels(source.value, result.board).flatMap((panel) => panel.glyphs)
+  return next
+    .filter(
+      (item, i) => item.index !== visual.value[i].index || item.glyph !== visual.value[i].glyph,
+    )
+    .map((item) => item.index)
+})
+function change(gap: number) {
+  const result = mirrorMove(spec.value, props.board, gap, 0)
+  hover.value = undefined
   error.value = ''
-}
-watch(() => props.board, clear)
-function change(from: number, to: number) {
-  const result = mirrorMove(spec.value, props.board, from, to)
-  clear()
   if ('error' in result) error.value = result.error
-  else emit('sail', from, to, result.board)
+  else emit('sail', gap, 0, result.board)
 }
-function choose(index: number) {
-  const box = letters.value[index].box
-  if (box) return change(box.start, -1)
-  if (selected.value === index) return clear()
-  if (selected.value === undefined) {
+watch(
+  () => props.board,
+  () => {
     error.value = ''
-    selected.value = index
-    emit('lift')
-  } else {
-    const start = Math.min(index, selected.value)
-    const end = Math.max(index, selected.value)
-    change(start, end * directions.length + direction.value)
-  }
+    hoveredLetter.value = undefined
+    hover.value = undefined
+  },
+)
+function ink(index: number) {
+  const glyph = source.value[index]
+  if (/\d/u.test(glyph)) return 'digits'
+  if (/[<>]/u.test(glyph)) return 'angle'
+  if (/[A-Z]/u.test(glyph)) return 'latin'
+  return 'hebrew'
+}
+function trace(index: number) {
+  return hoveredLetter.value === index || changed.value.includes(index)
 }
 </script>
 
 <template>
-  <div class="signs" @keydown.esc="clear">
+  <div class="signs">
     <template v-if="spec.kind === 'direction'">
-      <div class="pair">
-        <div class="display target" aria-label="Gold sign">
-          <bdi v-for="(glyph, index) in spec.goal" :key="index">{{ glyph }}</bdi>
+      <div class="track" :style="{ '--count': source.length }">
+        <div class="target sign" aria-label="Goal sign">
+          <div class="label"><Flag :size="15" /> Goal</div>
+          <div class="letters">
+            <bdi v-for="(glyph, index) in spec.goal" :key="index">{{ glyph }}</bdi>
+          </div>
         </div>
-        <div class="display live" aria-label="Current sign" aria-live="polite">
-          <bdi
-            v-for="(glyph, index) in drawing"
-            :key="index"
-            :class="{ match: spec.goal[index] === glyph }"
-            >{{ glyph }}</bdi
+        <div class="live sign" aria-label="Current sign">
+          <div class="label">Now</div>
+          <TransitionGroup tag="div" class="letters" aria-live="polite">
+            <bdi
+              v-for="(item, position) in visual"
+              :key="item.index"
+              :class="[
+                ink(item.index),
+                { match: spec.goal[position] === item.glyph, trace: trace(item.index) },
+              ]"
+              @pointerenter="hoveredLetter = item.index"
+              @pointerleave="hoveredLetter = undefined"
+            >
+              {{ item.glyph }}
+            </bdi>
+          </TransitionGroup>
+        </div>
+        <svg
+          class="threads"
+          :viewBox="'0 0 ' + source.length * 20 + ' 30'"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            v-for="(item, pos) in visual"
+            :key="item.index"
+            :class="[ink(item.index), { trace: trace(item.index) }]"
+            :d="
+              'M' +
+              (pos * 20 + 10) +
+              ' 0 C' +
+              (pos * 20 + 10) +
+              ' 15 ' +
+              (item.index * 20 + 10) +
+              ' 15 ' +
+              (item.index * 20 + 10) +
+              ' 30'
+            "
+          />
+        </svg>
+        <div class="rail" role="group" aria-label="Original character order">
+          <div
+            v-for="panel in parts"
+            :key="panel.start"
+            class="panel"
+            :class="panel.direction"
+            :style="{ flex: panel.end - panel.start }"
           >
+            <bdi
+              v-for="offset in panel.end - panel.start"
+              :key="offset"
+              :class="[
+                ink(panel.start + offset - 1),
+                {
+                  first: panel.start + offset - 1 === panel.first,
+                  trace: trace(panel.start + offset - 1),
+                },
+              ]"
+              @pointerenter="hoveredLetter = panel.start + offset - 1"
+              @pointerleave="hoveredLetter = undefined"
+            >
+              {{ source[panel.start + offset - 1] }}
+            </bdi>
+            <div
+              class="direction"
+              :aria-label="panel.direction === 'rtl' ? 'Right to left' : 'Left to right'"
+            >
+              <ArrowLeft v-if="panel.direction === 'rtl'" :size="17" />
+              <ArrowRight v-else :size="17" />
+            </div>
+          </div>
+          <button
+            v-for="gap in gaps"
+            :key="gap"
+            class="hinge"
+            :data-gap="gap"
+            :style="{ left: (100 * gap) / source.length + '%' }"
+            :disabled="lit"
+            :aria-pressed="board.includes(String(gap))"
+            :aria-label="
+              (board.includes(String(gap)) ? 'Join ' : 'Divide ') +
+              source[gap - 1] +
+              ' and ' +
+              source[gap]
+            "
+            @pointerenter="hover = gap"
+            @pointerleave="hover = undefined"
+            @focus="hover = gap"
+            @blur="hover = undefined"
+            @click="change(gap)"
+          >
+            <span class="lever"></span>
+          </button>
         </div>
-      </div>
-      <div class="rail" role="group" aria-label="Original character order">
-        <button
-          v-for="{ glyph, index, box } in letters"
-          :key="index"
-          :data-letter="index"
-          :disabled="lit"
-          :aria-pressed="selected === index"
-          :aria-label="
-            box
-              ? 'Remove ' + box.direction + ' box around ' + glyph
-              : 'Position ' + (index + 1) + ', ' + glyph
-          "
-          :class="[box?.direction, { start: box?.start === index, end: box?.end === index }]"
-          @click="choose(index)"
-        >
-          <bdi>{{ glyph }}</bdi>
-        </button>
-      </div>
-      <div class="directions" role="group" aria-label="Reading direction">
-        <button
-          v-for="(dir, i) in directions"
-          :key="dir"
-          :disabled="lit"
-          :aria-pressed="direction === i"
-          @click="direction = i"
-        >
-          <ArrowLeft v-if="dir === 'rtl'" :size="17" />
-          <ArrowRight v-if="dir === 'ltr'" :size="17" />
-          {{ ['Right to left', 'Left to right', 'Auto'][i] }}
-        </button>
+        <div class="rail-label">Original order</div>
       </div>
     </template>
     <template v-else>
@@ -121,10 +187,12 @@ function choose(index: number) {
           :style="{ '--columns': layout.width }"
         >
           <span class="width">{{ layout.width }} spaces</span>
-          <div class="paper target" aria-label="Gold sign">
+          <div class="paper target" aria-label="Goal sign">
+            <div class="label"><Flag :size="14" /> Goal</div>
             <span v-for="(row, i) in layout.target" :key="i">{{ row }}</span>
           </div>
           <div class="paper live" aria-label="Current sign" aria-live="polite">
+            <div class="label">Now</div>
             <span
               v-for="(row, i) in layout.current"
               :key="i"
@@ -143,9 +211,9 @@ function choose(index: number) {
             :disabled="lit"
             :aria-pressed="joined"
             :aria-label="(joined ? 'Separate ' : 'Join ') + word + ' and ' + words[i + 1].word"
-            @click="change(gap, 0)"
+            @click="change(gap)"
           >
-            <Link2 v-if="joined" :size="18" /><Unlink2 v-else :size="18" />
+            <Link2 v-if="joined" :size="17" /><Unlink2 v-else :size="17" />
           </button>
         </template>
       </div>
@@ -154,145 +222,223 @@ function choose(index: number) {
   <div class="feedback" aria-live="polite">
     <span v-if="lit" class="fact">{{ stage.fact }}</span>
     <span v-else-if="error" class="error">{{ error }}</span>
-    <span v-else-if="selected !== undefined">Choose the other end of the box.</span>
-    <span v-else-if="spec.kind === 'direction' && board.length"
-      >Tap a box to lift it off. The letters stay in place.</span
-    >
-    <span v-else-if="stage.instruction">{{ stage.instruction }}</span>
-    <span v-else-if="spec.kind === 'direction'"
-      >{{ spec.boxes - board.length }} of {{ spec.boxes }} boxes free.</span
-    >
+    <span v-else>{{ stage.instruction }}</span>
   </div>
 </template>
-
 <style scoped>
 .signs {
   flex: 1;
-  min-height: 260px;
-  width: min(100%, 600px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: clamp(15px, 3dvh, 30px);
-  padding-block: 10px;
-  --cell: clamp(22px, 7.2vw, 46px);
-}
-.pair {
+  width: min(100%, 560px);
   display: grid;
-  gap: 8px;
+  place-items: center;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  padding-block: 8px;
 }
-.display {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 10px;
+.track {
+  width: min(100%, calc(var(--count) * 47px));
   font:
-    600 clamp(21px, 6vw, 34px)/1.2 Georgia,
+    600 clamp(21px, 6vw, 32px)/1.2 Georgia,
     'Segoe UI',
     serif;
-  border-radius: 6px;
-  letter-spacing: 0.02em;
+  position: relative;
+  padding-bottom: 48px;
 }
-.display bdi {
-  width: min(7vw, 40px);
+.label {
+  font: 700 13px/1.1 system-ui;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding-block: 3px 4px;
+}
+.sign {
+  border-radius: 7px;
+  padding-block: 5px 8px;
+}
+.letters,
+.rail,
+.panel,
+.words {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.letters bdi,
+.panel bdi {
+  flex: 1 0 0;
+  min-width: 0;
   text-align: center;
 }
 .target {
-  border: 1px solid #e6b574;
-  background: #eabe6814;
-  color: #ffdb9c;
+  color: #10283a;
+  background: #ffda92;
+  box-shadow: 0 3px #a47645;
 }
 .live {
   color: #fff3d4;
-  background: #0e2d3e;
-  border: 1px solid #345b6c;
-}
-.match {
-  color: #88e5d7;
-}
-.rail,
-.directions,
-.words {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.rail button {
-  position: relative;
-  color: #f8eaca;
-  border-radius: 3px;
-  font:
-    bold clamp(18px, 5vw, 26px)/1 Georgia,
-    'Segoe UI',
-    serif;
-  width: var(--cell);
-  padding: 0;
-  min-width: 0;
-  border: 2px solid transparent;
+  margin-top: 12px;
+  background: #103448;
   box-shadow: inset 0 0 0 1px #365b69;
 }
-.rail button[aria-pressed='true'] {
-  background: #e8b96f;
-  color: #112d3a;
+.live .label {
+  color: #d3e5e9;
 }
-.rail .rtl,
-.rail .ltr,
-.rail .auto {
-  border-block-color: var(--ink);
+.live .match {
+  background: #66e4d31c;
+  box-shadow: inset 0 -2px #87dbcb;
+}
+.letters bdi {
+  border-radius: 3px;
+  padding-block: 1px;
+}
+.live .letters bdi {
   color: var(--ink);
-  background: #10394d;
-  border-radius: 0;
-  box-shadow: none;
 }
-.rail .rtl {
-  --ink: #86e3d1;
+.live .letters .trace {
+  color: #10283a;
 }
-.rail .ltr {
-  --ink: #f6b690;
-}
-.rail .auto {
-  --ink: #d3b3ef;
-}
-.rail button.start {
-  border-left-color: var(--ink);
-  border-radius: 6px 0 0 6px;
-}
-.rail button.end {
-  border-right-color: var(--ink);
-  border-radius: 0 6px 6px 0;
-}
-.rail button.start.end {
-  border-radius: 6px;
-}
-.rail button.rtl.start::before,
-.rail button.ltr.end::before,
-.rail button.auto.start::before {
-  content: '←';
-  color: var(--ink);
+.rail-label {
   position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -16px;
+  font: 600 12px/1.2 system-ui;
+  color: #b7d6da;
+}
+.v-move {
+  transition: transform 320ms ease;
+}
+.hebrew {
+  --ink: #83e9da;
+}
+.angle {
+  --ink: #ffc287;
+}
+.digits {
+  --ink: #d7bcf3;
+}
+.latin {
+  --ink: #fff4d9;
+}
+.letters .trace,
+.panel .trace {
+  color: #10283a;
+  background: var(--ink);
+  border-radius: 4px;
+}
+.threads {
+  width: 100%;
+  height: 32px;
+  display: block;
+  overflow: visible;
+}
+.threads path {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  opacity: 0.52;
+}
+.threads .trace {
+  stroke-width: 2.5;
+  opacity: 1;
+}
+.rail {
+  position: relative;
+  width: 100%;
+}
+.panel {
+  position: relative;
+  min-width: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #456d7d;
+  padding-block: 7px 8px;
+  background: #0c2b3c;
+}
+.panel bdi {
+  color: var(--ink);
+}
+.panel .first {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+}
+.direction {
+  position: absolute;
+  top: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  color: #a4d8d9;
+  padding-top: 5px;
+}
+.direction::before {
+  content: '';
+  height: 1px;
+  background: currentColor;
+  flex: 1;
+  margin-left: 4px;
+}
+.rtl .direction {
+  flex-direction: row-reverse;
+  color: #83e9da;
+}
+.rtl .direction::before {
+  margin-left: 0;
+  margin-right: 4px;
+}
+.hinge {
+  position: absolute;
+  top: 100%;
+  transform: translateX(-50%);
+  width: min(100% / var(--count), 44px);
+  height: 44px;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 1;
+}
+.lever {
+  position: relative;
+  width: 17px;
+  height: 15px;
+  margin-bottom: 1px;
+  background: #32596b;
+  border-radius: 6px 6px 3px 3px;
+  border: 1px solid #78a5b2;
+  box-shadow: 0 2px #061826;
+}
+.lever::before {
+  content: '';
+  position: absolute;
+  left: 50%;
   bottom: 100%;
-  font: 15px/1.1 system-ui;
+  height: 9px;
+  width: 3px;
+  transform: translateX(-50%);
+  background: #78a5b2;
+  border-radius: 2px;
+  transition: height 0.2s ease;
 }
-.rail button.ltr.end::before {
-  content: '→';
+.hinge[aria-pressed='true'] .lever,
+.hinge:hover .lever,
+.hinge:focus-visible .lever {
+  background: #7de1d6;
+  border-color: #b6f5ea;
 }
-.rail button.auto.start::before {
-  content: 'A';
+.hinge[aria-pressed='true'] .lever::before {
+  background: #7de1d6;
+  height: calc(clamp(21px, 6vw, 32px) * 1.2 + 44px);
 }
-.directions {
-  gap: 6px;
+.hinge:focus-visible {
+  outline-offset: 0;
 }
-.directions button {
-  color: #d5e8e7;
-  border: 1px solid #376372;
-  padding-inline: 8px;
-  font-size: 13px;
-}
-.directions button[aria-pressed='true'] {
-  background: #184356;
-  border-color: #83d9cd;
-  color: #a4f4e4;
+.hinge:not(:disabled):hover .lever::before,
+.hinge:focus-visible .lever::before {
+  background: #adeadb;
 }
 .posters {
   display: flex;
@@ -302,7 +448,7 @@ function choose(index: number) {
 .poster {
   display: grid;
   grid-template-rows: auto 1fr 1fr;
-  gap: 6px;
+  gap: 9px;
   font:
     bold clamp(14px, 4vw, 22px)/1.3 Consolas,
     monospace;
@@ -313,31 +459,31 @@ function choose(index: number) {
   align-content: start;
   text-align: left;
   border-radius: 6px;
-  padding: 8px;
-  min-height: 3.9em;
+  padding: 6px 10px 9px;
+  margin: 0;
 }
 .paper span {
   width: calc(var(--columns) * 1ch);
   white-space: pre;
 }
 .width {
-  color: #9dc5c8;
+  color: #b6dadd;
   font: 600 13px system-ui;
 }
 .words {
   font:
-    bold clamp(13px, 4vw, 22px)/1 Consolas,
+    bold clamp(11px, 3.7vw, 21px)/1 Consolas,
     monospace;
   white-space: nowrap;
 }
 .words button {
   padding: 0;
-  width: clamp(29px, 9.5vw, 45px);
-  color: #8db4bc;
+  width: clamp(25px, 8.1vw, 45px);
+  color: #9dc4cb;
 }
 .words button[aria-pressed='true'] {
-  color: #ffd288;
-  background: #63452899;
+  color: #96f2db;
+  background: #1b4b58;
 }
 .feedback {
   min-height: 3em;
@@ -348,23 +494,19 @@ function choose(index: number) {
   line-height: 1.3;
   text-wrap: balance;
 }
+.track {
+  margin-bottom: 16px;
+}
 .error {
   color: #ffbda0;
 }
 .signs button:disabled {
   opacity: 1;
 }
-@media (max-width: 370px) {
-  .directions button {
-    font-size: 12px;
-    padding-inline: 5px;
-    gap: 3px;
-  }
-  .signs {
-    --cell: 7.4vw;
-  }
-  .rail {
-    gap: 1px;
+@media (prefers-reduced-motion: reduce) {
+  .v-move,
+  .lever::before {
+    transition: none;
   }
 }
 </style>

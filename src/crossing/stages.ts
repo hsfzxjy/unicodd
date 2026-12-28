@@ -4,11 +4,11 @@ import { fleetStages } from './fleet.ts'
 import { buntingStages } from './bunting.ts'
 import { mirrorStages } from './mirror.ts'
 import { printStages } from './print.ts'
+import { narrowsStages } from './narrows.ts'
+import { registryStages } from './registry.ts'
 
 const acute = '\u0301'
 const grave = '\u0300'
-const ring = '\u030a'
-const slash = '\u0338'
 const circumflex = '\u0302'
 const dotBelow = '\u0323'
 
@@ -41,10 +41,10 @@ const lights: Stage[] = [
   },
   {
     name: 'Twins',
-    radio: 'Two identical lights. Dad used to call them us.',
+    radio: 'From out here those two look the same. Dad used to call them us.',
     reply: 'He always did get us mixed up in the fog.',
     fact: 'É fits in one code point or two. Both spellings look alike.',
-    instruction: 'A Split dock pulls a signal apart when it lands.',
+    instruction: 'Two lights, two spellings. Watch what lands on Split.',
     docks: [
       dock('00', 'É', 'E'),
       dock('20', 'E' + acute, 'E'),
@@ -61,81 +61,28 @@ const lights: Stage[] = [
     ],
   },
   {
-    name: 'False friend',
-    radio: 'Keep the arrow clear. The two boats behind me need it.',
-    reply: 'They’re following me in.',
-    instruction: 'Waves block loose marks. A Press joins pieces that fit.',
-    dies: ['O' + slash, '→' + slash],
-    fact: 'Ø is a letter in its own right. The slash on O stays separate. ↛ can split into → and a slash.',
+    name: 'Rough water',
+    radio: 'I can see the lights on this side. What about the far bank?',
+    reply: 'There. I can make out the steps now.',
+    instruction: 'Waves only let letters through.',
+    fact: 'The Press makes Â from A and a circumflex. Split gives the two pieces back.',
     docks: [
-      dock('00', 'O', 'O'),
-      dock('10', slash),
-      dock('02', '→', '→'),
-      dock('01', '', '', 'press'),
+      dock('00', circumflex),
+      dock('01', 'A', 'A', 'press'),
       dock('11', '', '', 'split'),
-      dock('21', '=', '≠'),
-    ],
-    routes: [
-      [0, 3],
-      [1, 3],
-      [2, 3],
-      [3, 4, 'swell'],
-      [4, 5, 'oneway'],
-    ],
-  },
-  {
-    name: 'Crown',
-    radio: 'There was a ring of lights on the old pier. Do you remember the top one?',
-    reply: 'I used to climb out and kick the post when it went dark.',
-    dies: ['A' + ring + acute, 'A' + acute + ring],
-    fact: 'The ring and acute share a rank. The Press keeps their order.',
-    instruction: 'A dock has room for three parts, even when they fuse.',
-    docks: [
-      dock('00', ring + acute),
-      dock('02', 'A'),
-      dock('01', '', '', 'press'),
-      dock('11'),
-      dock('21', '', 'Ǻ'),
-    ],
-    routes: [
-      [0, 2],
-      [1, 2],
-      [2, 3, 'swell'],
-      [3, 4, 'swell'],
-    ],
-  },
-  {
-    name: 'Customs',
-    radio: 'I’ve got one passenger tonight. Didn’t expect anyone on the very last run.',
-    reply: 'He brought a folding chair. Sitting right out on the car deck.',
-    dies: ['A' + ring + acute, 'A' + acute + ring],
-    fact: 'The same ring can turn A into Å and U into Ů.',
-    docks: [
-      dock('00', 'Ǻ', 'A'),
-      dock('01', '', '', 'split'),
-      dock('02', '', 'É'),
-      dock('11', '', '', 'press'),
-      dock('21', '', '', 'split'),
-      dock('20', 'U', 'Ů'),
-      dock('12', 'E'),
+      dock('21', 'O', 'Ô'),
     ],
     routes: [
       [0, 1],
-      [1, 2],
-      [1, 3],
-      [3, 4, 'swell'],
-      [4, 5, 'oneway'],
-      [2, 6],
-      [3, 6],
+      [1, 2, 'swell'],
+      [2, 3],
     ],
   },
   {
     name: 'Low hum',
     radio: 'My radio’s picking up a hum. Is that coming from your end?',
     reply: 'There it is again. Low as a bell.',
-    dies: ['A' + circumflex + dotBelow, 'A' + dotBelow + circumflex],
-    fact: 'The dot below sorts ahead of the accent above. Both orders give Ậ.',
-    instruction: 'Watch where the dot settles when a signal splits.',
+    fact: 'Either order gives Ậ. Split lays out A, dot, then hat. The hat lifts first.',
     docks: [
       dock('00', circumflex),
       dock('02', dotBelow),
@@ -146,8 +93,8 @@ const lights: Stage[] = [
       dock('21', '', 'A'),
     ],
     routes: [
-      [0, 2, 'oneway'],
-      [1, 2, 'oneway'],
+      [0, 2],
+      [1, 2],
       [2, 3, 'swell'],
       [3, 4],
       [3, 5],
@@ -155,39 +102,93 @@ const lights: Stage[] = [
     ],
   },
   {
-    name: 'Undertow',
-    instruction: 'The Press sorts the strokes before it joins them.',
-    radio: 'Tower, you’re breaking up. I’m going to try the other set.',
-    reply: 'Still with me? The lamps are clear. I can barely hear you.',
-    dies: ['Á' + dotBelow, 'A' + dotBelow + acute],
-    fact: 'The Press takes Á apart first. A and the dot form Ạ. The acute stays loose.',
+    name: 'Customs',
+    radio: 'I’ve got one passenger tonight. Didn’t expect anyone on the very last run.',
+    reply: 'He brought a folding chair. Sitting right out on the car deck.',
+    fact: 'A single mark can move from one letter to another. Unicode calls it a combining mark.',
     docks: [
-      dock('00', 'Á', 'Ẹ'),
-      dock('01', '', '', 'press'),
-      dock('02', 'E', 'Ạ'),
-      dock('11'),
-      dock('10', dotBelow),
-      dock('12', dotBelow),
-      dock('21', 'U', 'Ú'),
+      dock('00', 'Ậ', 'A'),
+      dock('01', '', '', 'split'),
+      dock('02', 'O', 'Ọ'),
+      dock('11', '', '', 'press'),
+      dock('21', '', '', 'split'),
+      dock('20', 'E', 'Ê'),
     ],
     routes: [
       [0, 1],
       [1, 2],
       [1, 3],
-      [1, 4],
-      [1, 5],
+      [3, 4, 'swell'],
+      [4, 5],
+    ],
+  },
+  {
+    name: 'Return passage',
+    radio: 'There was a ring of lights on the old pier. Do you remember the top one?',
+    reply: 'I used to climb out and kick the post when it went dark.',
+    fact: 'Ọ and Ê can each travel as a single code point. A loose mark needs a carrier.',
+    docks: [
+      dock('00', 'A', 'Ạ'),
+      dock('02', circumflex),
+      dock('01', '', '', 'press'),
+      dock('10', '', '', 'split'),
+      dock('20', 'Ọ', 'Ê'),
+      dock('22', 'E', 'O'),
+      dock('12', '', '', 'press'),
+    ],
+    routes: [
+      [0, 2],
+      [1, 2],
+      [2, 3, 'swell'],
+      [3, 4],
       [3, 6],
+      [6, 4],
+      [6, 5],
+      [6, 2, 'swell'],
+    ],
+  },
+  {
+    name: 'Undertow',
+    radio: 'Tower, you’re breaking up. I’m going to try the other set.',
+    reply: 'Still with me? The lamps are clear. I can barely hear you.',
+    fact: 'The Press packs the lamp into one code point. The Split gives it back in canonical order.',
+    docks: [
+      dock('00', 'Ậ', 'Â'),
+      dock('02', 'E', 'Ệ'),
+      dock('01', '', '', 'split'),
+      dock('11', '', '', 'press'),
+      dock('21', '', '', 'split'),
+      dock('20', 'Ộ', 'Ọ'),
+      dock('22', '', '', 'press'),
+    ],
+    routes: [
+      [0, 2],
+      [1, 2],
+      [2, 3],
+      [3, 4, 'swell'],
+      [4, 5],
+      [4, 6],
+      [6, 5],
+      [6, 3, 'swell'],
     ],
   },
 ]
 
-export const chapters = [
+export type Chapter = {
+  name: string
+  stops: Stage[]
+  requires?: Record<string, number>
+}
+
+export const chapters: Chapter[] = [
   { name: 'Lights', stops: lights },
   { name: 'Radio', stops: cableStages },
   { name: 'Bunting', stops: buntingStages },
   { name: 'Signs', stops: mirrorStages },
   { name: 'Print', stops: printStages },
   { name: 'Fleet', stops: fleetStages },
+  { name: 'Narrows', stops: narrowsStages, requires: { Lights: 3, Radio: 3, Bunting: 2 } },
+  { name: 'Registry', stops: registryStages, requires: { Print: 2, Fleet: 3 } },
 ]
 
 export const stages = chapters.flatMap((chapter) => chapter.stops)

@@ -168,7 +168,7 @@ export const printStages: Stage[] = [
     radio: 'Two boats with the same name? Wait, the paint on that one’s still wet.',
     reply: 'That’s a different boat all right. I can see the fresh paint from here.',
     fact: 'A Unicode skeleton can turn m into rn and erase a zero-width space.',
-    print: ticket('КАm\u200bm', 'KAmrn', 'skeleton', 'skeleton'),
+    print: ticket('КАm\u200bmß', 'KAmrnSS', 'skeleton', 'skeleton', 'upper'),
     docks: [],
     routes: [],
   },

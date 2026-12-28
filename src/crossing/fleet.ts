@@ -1,4 +1,5 @@
 import type { Board, Stage } from './rules.ts'
+import { stamp, type Die } from './print.ts'
 
 const languages = {
   en: 'English',
@@ -15,7 +16,16 @@ export type Pier = {
   start: string[]
   goal: string[]
 }
-export type FleetSpec = { piers: Pier[] }
+export type FleetSpec = { piers: Pier[]; press?: true; stamps?: Die[] }
+export const stampOffset = 10
+
+export function fleetStamps(spec: FleetSpec): Die[] {
+  return spec.press ? ['press'] : (spec.stamps ?? [])
+}
+
+export function stampAction(spec: FleetSpec, die: number, pier: number) {
+  return stampOffset + die * spec.piers.length + pier
+}
 
 export const fleetRules = [
   'Match the gold flags, in order. A dash means an empty pier.',
@@ -55,9 +65,9 @@ export function pierName(pier: Pier): string {
   return languages[pier.locale] + (pier.numeric ? ' · Numbers' : '')
 }
 
-export function order(spec: FleetSpec, pier: Pier) {
+export function order(spec: FleetSpec, pier: Pier, board?: Board) {
   const sort = compare(pier)
-  const boats = spec.piers.flatMap((p) => p.start).sort(sort)
+  const boats = (board ? board.flatMap(unpack) : spec.piers.flatMap((p) => p.start)).sort(sort)
   return boats.map((boat, index) => ({
     boat,
     sign: index === 0 ? '' : sort(boats[index - 1], boat) === 0 ? '=' : '<',
@@ -74,6 +84,22 @@ export function fleetMove(
   from: number,
   to: number,
 ): { board: Board; piece: string } | { error: string } {
+  if (Number.isInteger(from) && from >= stampOffset && Number.isInteger(to)) {
+    const index = (from - stampOffset) % spec.piers.length
+    const die = fleetStamps(spec)[Math.floor((from - stampOffset) / spec.piers.length)]
+    const pier = spec.piers[index]
+    const boats = unpack(board[index] ?? '')
+    const name = boats[to]
+    if (!pier || !name || !die) return { error: 'Choose a boat to stamp.' }
+    const piece = stamp(die, name)
+    if (piece === name) return { error: 'This name stays the same.' }
+    if (board.some((row) => unpack(row).includes(piece)))
+      return { error: 'That name is already in use.' }
+    boats[to] = piece
+    const next = board.slice()
+    next[index] = pack(boats.sort(compare(pier)))
+    return { board: next, piece }
+  }
   if (!Number.isInteger(from) || !Number.isInteger(to) || !spec.piers[from] || !spec.piers[to]) {
     return { error: 'Choose a pier.' }
   }
@@ -125,17 +151,33 @@ export function validateFleet(spec: FleetSpec): void {
       }
     }
   }
+  const dies = fleetStamps(spec)
+  if (
+    (spec.press && spec.stamps) ||
+    dies.some((die) => !['press', 'lower', 'turkish'].includes(die))
+  ) {
+    throw new Error('Invalid harbour stamp.')
+  }
+  const finalNames = starts.slice()
+  for (const die of dies) {
+    const changed = finalNames.map((name) => stamp(die, name))
+    if (changed.filter((name, i) => name !== finalNames[i]).length !== 1) {
+      throw new Error('Each stamp needs one changeable name.')
+    }
+    finalNames.splice(0, finalNames.length, ...changed)
+  }
   if (
     !starts.length ||
     new Set(starts).size !== starts.length ||
-    pack(starts.sort()) !== pack(goals.sort())
+    new Set(finalNames).size !== finalNames.length ||
+    pack(finalNames.sort()) !== pack(goals.sort())
   ) {
     throw new Error('The same distinct boats must appear at the start and finish.')
   }
   if (fleetSolved(spec, fleetInitial(spec))) throw new Error('The fleet is already in place.')
 }
 
-function pier(
+export function pier(
   locale: Pier['locale'],
   capacity: number,
   start: string,
@@ -219,6 +261,23 @@ export const fleetStages: Stage[] = [
         pier('en', 3, 'Å2 A02 Ä10', 'A02 Z3', true),
         pier('sv', 3, 'A10 Z3', 'A10 Ä10', true),
         pier('arrival', 1, '', 'Å2'),
+      ],
+    },
+  },
+  {
+    name: 'A new number',
+    radio: 'Lev’s found a spare stamp. He’s leaning over the rail with it.',
+    reply: 'He’s got it. Ten’s moved up the queue.',
+    instruction: 'Tap the stamp, then a boat. Watch where the new name lands.',
+    fact: 'The compatibility press turns ⑩ into 10. Only the plain digits count as a number here.',
+    docks: [],
+    routes: [],
+    fleet: {
+      press: true,
+      piers: [
+        pier('en', 3, '2 8 ⑩', '10 010 12', true),
+        pier('en', 3, '11 12', '11 8'),
+        pier('arrival', 2, '010', '2'),
       ],
     },
   },

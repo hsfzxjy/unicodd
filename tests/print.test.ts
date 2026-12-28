@@ -85,10 +85,13 @@ describe('Print', () => {
     const spec = print!
     validatePrint(spec)
     const initial = printInitial(spec)
-    const queue = [initial]
+    const queue = [{ board: initial, depth: 0 }]
     const seen = new Set([JSON.stringify(initial)])
-    for (const board of queue) {
-      if (printSolved(spec, board)) return
+    for (const { board, depth } of queue) {
+      if (printSolved(spec, board)) {
+        if (spec !== printStages[0].print) expect(depth).toBeGreaterThanOrEqual(3)
+        return
+      }
       for (let from = 0; from < [...board[0]].length * 3; from++) {
         for (const to of spec.dies.keys()) {
           const result = printMove(spec, board, from, to)
@@ -96,7 +99,7 @@ describe('Print', () => {
           const key = JSON.stringify(result.board)
           if (seen.has(key)) continue
           seen.add(key)
-          queue.push(result.board)
+          queue.push({ board: result.board, depth: depth + 1 })
         }
       }
     }

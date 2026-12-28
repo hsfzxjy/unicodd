@@ -1,502 +1,623 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Radio, Shuffle } from '@lucide/vue'
-import { bytes, cableMove, seamOffsets, socketDepth } from './cable'
+import { ArrowRight, Check, Flag, Radio, X } from '@lucide/vue'
+import { cableMove, clusters, packet } from './cable'
 import type { Board, Normalize, Stage } from './rules'
 
 const props = defineProps<{ stage: Stage; board: Board; lit: boolean; norm: Normalize }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
 const spec = computed(() => props.stage.cable!)
-const selected = ref<number[]>([])
-const fingerprint = ref<number>()
-const pulse = ref<number[]>([])
-const rowOf = (id: number) => Math.floor(id / 100)
-const offsetOf = (id: number) => id % 100
-const hex = (n: number) => n.toString(16).padStart(2, '0').toUpperCase()
-const wireName = (row: number) => String.fromCharCode(65 + row)
-const capacity = computed(() => Math.max(...spec.value.lines.map((line) => line.limit)))
-
-function groups(text: string) {
-  const result: { text: string; start: number; width: number }[] = []
-  let start = 0
-  for (const scalar of text) {
-    const width = bytes(scalar).length
-    const last = result.at(-1)
-    if (last && /\p{Mark}/u.test(scalar)) {
-      last.text += scalar
-      last.width += width
-    } else {
-      result.push({ text: scalar, start, width })
-    }
-    start += width
+const source = ref<number>()
+const arrival = ref<number>()
+const error = ref('')
+const wireName = (index: number) => String.fromCharCode(65 + index)
+const grouped = computed(() => spec.value.lines.some((gate) => gate.encoding === 'Grapheme'))
+function glyph(text: string) {
+  if (/^\p{Regional_Indicator}+$/u.test(text)) {
+    return [...text]
+      .map((letter) => String.fromCharCode(letter.codePointAt(0)! - 0x1f1e6 + 65))
+      .join('')
   }
-  return result
+  if (text === '\u200d') return '↔'
+  return /^\p{Mark}/u.test(text) ? '◌' + text : text
 }
+const groups = (text: string) => (grouped.value ? clusters(text) : [...text])
+const read = (text: string) =>
+  [...text].map((letter) => (letter === '\u200d' ? 'joiner' : glyph(letter))).join(' ') || 'empty'
 
 const wires = computed(() =>
-  spec.value.lines.map((line, row) => {
-    const signal = bytes(props.board[row])
-    const choice = selected.value.find((id) => rowOf(id) === row)
-    const seams = seamOffsets(spec.value, signal.length).map((offset) => {
-      const id = row * 100 + offset
-      const other = selected.value.find((s) => rowOf(s) !== row)
-      const possible =
-        other !== undefined && !('error' in cableMove(spec.value, props.board, other, id))
-      return { id, offset, possible, depth: socketDepth(signal, offset) }
-    })
+  spec.value.lines.map((gate, row) => {
+    const active = source.value === row
+    const text = props.board[row]
+    const preview =
+      source.value === undefined || active ? undefined : packet(props.board[source.value], gate)
+    const result = preview ? cableMove(spec.value, props.board, source.value!, row) : undefined
+    const incoming = result && 'board' in result ? result.board[row] : ''
+    const unitBytes = gate.encoding === 'UTF-8' ? 1 : gate.encoding === 'UTF-16' ? 2 : 4
+    const form = gate.form === 'NFC' ? 'Press' : gate.form === 'NFD' ? 'Split' : ''
+    const width = gate.encoding === 'Grapheme' ? '1 group' : gate.width + ' × ' + unitBytes + 'B'
+    const gateName = [gate.encoding, width, form].filter(Boolean).join(' · ')
+    const action = active ? 'Cancel' : preview ? 'Send ' + read(preview.prefix) + ' to' : 'Choose'
+    const taken =
+      preview?.tiles.reduce((total, tile) => total + (tile.fits ? tile.units : 0), 0) ?? 0
     return {
-      ...line,
-      signal,
-      seams,
-      choice,
-      groups: groups(props.board[row]),
-      target: [...bytes(line.goal)].map(hex),
-      matched: line.goal === props.board[row],
+      gate,
+      active,
+      text,
+      preview,
+      result,
+      incoming,
+      width,
+      form,
+      taken,
+      label:
+        action +
+        ' wire ' +
+        wireName(row) +
+        ', ' +
+        gateName +
+        ', current ' +
+        read(text) +
+        ', goal ' +
+        read(gate.goal) +
+        (incoming ? ', after arrival ' + read(incoming) : ''),
     }
   }),
 )
 
-const preview = computed(() => {
-  if (selected.value.length !== 2) return
-  return cableMove(spec.value, props.board, selected.value[0], selected.value[1])
-})
-const incoming = computed(() => {
-  const result = preview.value
-  if (!result || 'error' in result) return []
-  return selected.value.map((id) => ({ row: rowOf(id), text: result.board[rowOf(id)] }))
-})
-
 function reset() {
-  selected.value = []
-  fingerprint.value = undefined
+  source.value = undefined
+  error.value = ''
 }
 watch(() => props.board, reset)
 
-function choose(id: number) {
+function choose(row: number) {
   if (props.lit) return
-  if (selected.value.includes(id)) {
-    selected.value = selected.value.filter((s) => s !== id)
+  error.value = ''
+  if (source.value === row) return reset()
+  if (source.value === undefined) {
+    if (!props.board[row]) {
+      error.value = 'This queue is empty. Choose one with a signal.'
+      return
+    }
+    source.value = row
+    arrival.value = undefined
+    emit('lift')
     return
   }
-  emit('lift')
-  const row = rowOf(id)
-  const index = selected.value.findIndex((s) => rowOf(s) === row)
-  if (index >= 0) selected.value[index] = id
-  else if (selected.value.length === 2) selected.value = [selected.value[0], id]
-  else selected.value.push(id)
-}
-
-function splice() {
-  if (props.lit || !preview.value || 'error' in preview.value) return
-  pulse.value = [...selected.value]
-  emit('sail', selected.value[0], selected.value[1], preview.value.board)
+  const result = cableMove(spec.value, props.board, source.value, row)
+  if ('error' in result) {
+    error.value = result.error
+    return
+  }
+  arrival.value = row
+  emit('sail', source.value, row, result.board)
   reset()
 }
 </script>
 
 <template>
-  <div class="receiver" :style="{ '--capacity': capacity }" @keydown.esc="reset">
-    <div class="wires">
-      <div v-for="(wire, row) in wires" :key="row" class="wire">
-        <span class="station" :class="{ active: wire.choice !== undefined }">
-          <Radio :size="17" aria-hidden="true" />
+  <div class="receiver" @keydown.esc="reset">
+    <div class="wires" :class="{ grouped }">
+      <button
+        v-for="(wire, row) in wires"
+        :key="row"
+        class="wire"
+        :data-wire="row"
+        :aria-pressed="wire.active"
+        :aria-label="wire.label"
+        :class="{
+          active: wire.active,
+          ready: wire.incoming,
+          empty: !wire.text && source === undefined,
+        }"
+        :disabled="lit"
+        @click="choose(row)"
+      >
+        <span class="station">
+          <Radio :size="16" aria-hidden="true" />
           {{ wireName(row) }}
+          <span class="encoding">{{ wire.gate.encoding }}</span>
+          <span class="width">{{ wire.width }}</span>
+          <span class="socket" aria-hidden="true">
+            <i v-for="n in wire.gate.width" :key="n" :class="{ filled: wire.taken >= n }"></i>
+          </span>
+          <span v-if="wire.form" class="form">{{ wire.form }}</span>
+          <X v-if="wire.active" :size="17" />
+          <ArrowRight v-else-if="wire.incoming" :size="17" />
         </span>
-        <div class="tape" :class="{ fresh: !wire.choice }">
-          <div class="readout" :class="{ target: fingerprint === row }">
-            <template v-if="fingerprint === row">
-              <span v-for="(byte, i) in wire.target" :key="i" class="reading">{{ byte }}</span>
-            </template>
-            <template v-else>
-              <bdi
-                v-for="group in wire.groups"
-                :key="group.start"
-                class="glyph"
-                :style="{ gridColumn: group.start + 1 + ' / span ' + group.width }"
-                :class="{
-                  changes:
-                    wire.choice !== undefined && group.start + group.width > offsetOf(wire.choice),
-                }"
-              >
-                {{ group.text }}
-              </bdi>
-            </template>
-          </div>
-          <div class="track" :class="{ picked: wire.choice !== undefined }">
-            <span
-              v-for="i in wire.limit"
-              :key="i"
-              class="byte"
-              :class="{
-                tail: wire.choice !== undefined && i > offsetOf(wire.choice),
-                vacant: i > wire.signal.length,
-                received: pulse.some(
-                  (id) => rowOf(id) === row && offsetOf(id) < i && i <= wire.signal.length,
-                ),
-              }"
-              @animationend="pulse = []"
-            >
-              {{ i <= wire.signal.length ? hex(wire.signal[i - 1]) : '' }}
-            </span>
-            <button
-              v-for="seam in wire.seams"
-              :key="seam.id"
-              class="seam"
-              :data-seam="seam.id"
-              :disabled="lit"
-              :aria-pressed="wire.choice === seam.id"
-              :aria-label="
-                'Wire ' +
-                wireName(row) +
-                ', after byte ' +
-                seam.offset +
-                ', ' +
-                seam.depth +
-                (seam.depth === 1 ? ' continuing byte' : ' continuing bytes') +
-                (seam.possible ? ', fits' : '')
-              "
-              :class="{
-                fits: seam.possible,
-                chosen: wire.choice === seam.id,
-                idle: selected.length && wire.choice === undefined && !seam.possible,
-              }"
-              :style="{ left: 'calc(' + seam.offset + ' * var(--cell))' }"
-              @click="choose(seam.id)"
-            >
-              <span class="joint" aria-hidden="true">
-                <i v-for="n in seam.depth" :key="n"></i>
-              </span>
-            </button>
-          </div>
-        </div>
-        <button
-          class="flag"
-          :class="{ matched: wire.matched }"
-          :data-target="row"
-          :aria-pressed="fingerprint === row"
-          :aria-label="
-            'Wire ' +
-            wireName(row) +
-            ' target ' +
-            wire.goal +
-            ' · ' +
-            wire.target.join(' ') +
-            (wire.matched ? ' · matched' : '')
-          "
-          @click="fingerprint = fingerprint === row ? undefined : row"
+        <span
+          class="queue"
+          :class="{ arrived: arrival === row }"
+          @animationend="arrival = undefined"
         >
-          <bdi>{{ wire.goal }}</bdi
-          ><Check v-if="wire.matched" :size="14" aria-hidden="true" />
-        </button>
-      </div>
+          <span
+            v-for="(group, i) in groups(wire.text)"
+            :key="i"
+            class="group"
+            :class="{ joined: [...group].length > 1 }"
+          >
+            <span
+              v-for="(letter, j) in [...group]"
+              :key="j"
+              class="cell"
+              :class="{ front: i === 0 && j === 0 }"
+            >
+              <bdi>{{ glyph(letter) }}</bdi>
+            </span>
+          </span>
+          <span v-if="!wire.text" class="vacant">—</span>
+        </span>
+        <span class="goal">
+          <span class="pennant">
+            <Flag :size="14" aria-hidden="true" /> Goal
+            <Check v-if="wire.text === wire.gate.goal" :size="14" aria-label="Matched" />
+          </span>
+          <span class="target">
+            <span
+              v-for="(group, i) in groups(wire.gate.goal)"
+              :key="i"
+              class="group"
+              :class="{ joined: [...group].length > 1 }"
+            >
+              <bdi v-for="(letter, j) in [...group]" :key="j">{{ glyph(letter) }}</bdi>
+            </span>
+            <span v-if="!wire.gate.goal">—</span>
+          </span>
+        </span>
+        <span class="ruler" v-if="wire.preview" aria-hidden="true">
+          <span class="run">
+            <span
+              v-for="(tile, i) in wire.preview.tiles"
+              :key="i"
+              :class="{
+                fits: tile.fits,
+                stop: tile.fits && !wire.preview.tiles[i + 1]?.fits,
+                cluster: wire.gate.encoding === 'Grapheme',
+              }"
+              class="tile"
+            >
+              <bdi>{{ glyph(tile.glyph.replace(/\u200d$/u, '↔')) }}</bdi>
+              <span class="pips"><i v-for="n in tile.units" :key="n"></i></span>
+            </span>
+          </span>
+          <span v-if="wire.incoming" class="changed">
+            <ArrowRight :size="15" />
+            <bdi v-for="(letter, i) in [...wire.incoming]" :key="i">{{ glyph(letter) }}</bdi>
+          </span>
+          <span v-if="wire.result && 'error' in wire.result" class="full">Full</span>
+        </span>
+        <span v-else-if="wire.active" class="ruler active-note">
+          <ArrowRight :size="16" /> Choose a receiver
+        </span>
+        <span v-else class="ruler idle" aria-hidden="true">
+          <span v-if="wire.gate.encoding === 'Grapheme'">One outlined group per trip</span>
+          <span v-else
+            >{{ wire.gate.width }} {{ wire.gate.encoding === 'UTF-8' ? 'bytes' : 'units' }} per
+            trip</span
+          >
+        </span>
+      </button>
     </div>
     <div class="feedback" aria-live="polite">
       <span v-if="lit" class="fact">{{ stage.fact }}</span>
-      <template v-else-if="incoming.length">
-        <div class="preview">
-          <span v-for="item in incoming" :key="item.row">
-            {{ wireName(item.row) }} <bdi>{{ item.text }}</bdi>
-          </span>
-        </div>
-        <button class="primary splice" @click="splice"><Shuffle :size="16" /> Splice</button>
-      </template>
-      <span v-else-if="preview && 'error' in preview" class="error">{{ preview.error }}</span>
-      <span v-else-if="selected.length">Choose a seam on another wire.</span>
-      <span v-else>{{
-        stage.instruction || 'Swap the tails of two wires to match the flags.'
-      }}</span>
+      <span v-else-if="error" class="error">{{ error }}</span>
+      <span v-else-if="source !== undefined"
+        >The bright pieces travel to the back of that queue.</span
+      >
+      <span v-else>{{ stage.instruction ?? 'Choose a queue, then a receiver.' }}</span>
     </div>
   </div>
 </template>
 
 <style scoped>
 .receiver {
+  width: min(100%, 620px);
   display: flex;
-  flex-direction: column;
   flex: 1;
-  width: min(100%, 630px);
-  --cell: min(48px, calc((100vw - 130px) / var(--capacity)));
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
 }
 .wires {
   display: grid;
-  align-content: center;
-  gap: clamp(12px, 2.8dvh, 30px);
-  width: min(100%, calc(var(--cell) * var(--capacity) + 145px));
-  margin: auto;
-  padding: 8px 0 15px;
-  flex: 1;
+  gap: 9px;
+  margin-block: auto;
+  padding-block: 12px;
 }
 .wire {
   display: grid;
-  grid-template-columns: 35px 1fr 83px;
-  align-items: center;
-  gap: 12px;
-  position: relative;
-}
-.station {
-  display: grid;
-  gap: 3px;
-  place-items: center;
-  font: 650 12px/1 system-ui;
-  color: #a7c7cd;
-  margin-top: 21px;
-}
-.station.active {
-  color: #ffe4a8;
-}
-.tape {
-  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-rows: 18px 34px 38px;
+  gap: 3px 8px;
+  background: #102c3e;
+  color: #e7f2ef;
+  padding: 8px 10px 6px;
+  border: 1px solid #335968;
+  border-radius: 9px;
   justify-items: start;
-  text-align: center;
-  position: relative;
-}
-.readout,
-.track {
-  display: grid;
-  grid-auto-columns: var(--cell);
-  grid-auto-flow: column;
-  height: 34px;
-  align-items: center;
-  justify-items: stretch;
-}
-.glyph {
-  display: grid;
-  place-items: center;
-  height: 30px;
-  color: #fff3d4;
-  font:
-    600 26px/1 Georgia,
-    'Segoe UI Symbol',
-    serif;
-  position: relative;
-  border-bottom: 2px solid #6c98a2;
-  margin: 0 2px;
-}
-.glyph::before,
-.glyph::after {
-  content: '';
-  width: 2px;
-  height: 5px;
-  background: #6c98a2;
-  position: absolute;
-  bottom: -2px;
-}
-.glyph::before {
-  left: 0;
-}
-.glyph::after {
-  right: 0;
-}
-.glyph.changes {
-  color: #97e6d6;
-}
-.reading {
-  color: #ffce7d;
-  font:
-    700 14px/1 ui-monospace,
-    Consolas,
-    monospace;
-}
-.track {
-  position: relative;
-  height: 40px;
-  border-radius: 6px;
-  background: #133749;
-  border-block: 1px solid #457483;
-  box-shadow:
-    inset 0 3px 4px #071a2485,
-    0 2px 0 #03121c;
-}
-.byte {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  font:
-    600 16px/1 ui-monospace,
-    Consolas,
-    monospace;
-  color: #c6e1e3;
-  padding-bottom: 5px;
-  border-right: 1px solid #ffffff24;
-}
-.byte:first-child {
-  border-radius: 5px 0 0 5px;
-}
-.byte:last-of-type {
-  border-radius: 0 5px 5px 0;
-  border-right: 0;
-}
-.byte.tail {
-  color: #e2fff4;
-  background: #1b655e;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .byte.received {
-    animation: receive 0.42s ease-out;
-  }
-  @keyframes receive {
-    from {
-      background: #74dccb;
-      color: #102b38;
-    }
-    to {
-      background: transparent;
-      color: #c6e1e3;
-    }
-  }
-}
-.byte.vacant {
-  background: repeating-linear-gradient(130deg, #102d3a 0 4px, #173b4b 5px 7px);
-}
-.seam {
-  position: absolute;
-  padding: 0;
-  top: 3px;
-  transform: translateX(-50%);
-  width: var(--cell);
-  min-height: 34px;
-  height: 44px;
-  z-index: 1;
   touch-action: manipulation;
 }
-.joint {
-  position: absolute;
-  bottom: 1px;
+.wire:disabled {
+  opacity: 1;
+}
+.wire:not(:disabled):hover,
+.wire.ready,
+.wire.active {
+  background: #143747;
+  border-color: #67b9b8;
+  color: #d7fff1;
+}
+.wire.active {
+  border-color: #94f5df;
+  box-shadow: inset 0 0 0 1px #94f5df;
+}
+.station,
+.queue,
+.pennant,
+.target,
+.ruler,
+.run,
+.changed,
+.pips,
+.socket {
   display: flex;
-  gap: 2px;
-  justify-content: center;
-  align-items: end;
-  height: 12px;
-  min-width: 13px;
-  padding: 0 3px;
-  border-radius: 3px 3px 6px 6px;
-  background: #deb676;
-  box-shadow:
-    0 2px 0 #856344,
-    0 0 0 2px #09202c;
+  align-items: center;
 }
-.joint i {
-  height: 7px;
-  width: 2px;
-  background: #523c27;
-  border-radius: 1px 1px 0 0;
+.station {
+  gap: 5px;
+  color: #b6dada;
+  font-size: 13px;
 }
-.seam.idle .joint {
-  background: #6b9097;
-  box-shadow: 0 1px 0 #17303c;
+.station svg {
+  color: #74dacc;
 }
-.seam.fits .joint {
-  background: #8bf3d9;
-  box-shadow: 0 0 10px #67ddcea8;
+.encoding {
+  margin-left: 6px;
+  color: #f9f1dc;
 }
-.seam.chosen .joint,
-.seam:hover .joint {
-  background: #ffd383;
-  box-shadow: 0 0 8px #fbc878;
+.width {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
-.seam.chosen::before {
-  content: '';
-  height: 32px;
-  border-left: 2px solid #ffd383;
-  position: absolute;
-  bottom: 12px;
+.form {
+  color: #ffda92;
+  border: 1px solid #b0915a;
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 1px 5px;
 }
-.flag {
-  justify-self: end;
-  display: inline-flex;
-  gap: 3px;
+.queue,
+.target,
+.changed,
+.tile {
   font:
     600 23px/1 Georgia,
     'Segoe UI Symbol',
     serif;
-  padding: 3px 7px;
-  min-width: 50px;
-  min-height: 40px;
-  color: #ffce7d;
-  background: #0b2535;
-  border: 1.5px solid #f3c479;
-  border-radius: 3px 8px 8px 3px;
-  margin-top: 20px;
+  white-space: nowrap;
 }
-.flag.matched,
-.flag[aria-pressed='true'] {
-  background: #ffce7d;
-  color: #0d2b37;
+.queue {
+  gap: 3px;
+  color: #fff9eb;
 }
-.flag[aria-pressed='true']:hover,
-.flag.matched:hover {
-  color: #0d2b37;
+.cell,
+.target bdi,
+.changed bdi {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 31px;
+  border-radius: 4px;
+  border: 1px solid #3c6772;
+  background: #0c2535;
 }
-.feedback {
-  min-height: 50px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 16px;
-  color: #c6e0e1;
-  font-size: 15px;
-  line-height: 1.3;
-  text-wrap: balance;
-}
-.preview {
+.group {
   display: inline-flex;
-  align-items: center;
-  gap: 16px;
+  gap: 2px;
+}
+.cell.front {
+  border-color: #90e9db;
+  background: #225061;
+  color: #e9fff7;
+}
+.active .cell {
+  background: #21635f;
+  border-color: #82e4d7;
+}
+.vacant {
+  color: #8ab1bc;
+}
+.goal {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  min-width: 88px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 7px;
+  background: #ffda92;
+  color: #10283a;
+  border-radius: 5px;
+}
+.pennant {
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.pennant svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.target {
+  justify-content: center;
+  gap: 2px;
+  font-size: 20px;
+}
+.target bdi {
+  background: #fff1c9;
+  width: 23px;
+  height: 25px;
+  border: 1px solid #ba965a;
+}
+.grouped .group.joined {
+  gap: 0;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px #78c5c6;
+}
+.grouped .group.joined > * {
+  border-radius: 0;
+  border: 0;
+  box-shadow: inset -1px 0 #83bfc26b;
+}
+.grouped .group.joined > :first-child {
+  border-radius: 4px 0 0 4px;
+}
+.grouped .group.joined > :last-child {
+  border-radius: 0 4px 4px 0;
+  box-shadow: none;
+}
+.grouped .target .group.joined {
+  box-shadow: 0 0 0 2px #9e7139;
+}
+.grouped .queue,
+.grouped .target {
+  gap: 6px;
+}
+.grouped .tile.cluster {
+  width: auto;
+  min-width: 24px;
+  padding-inline: 5px;
+  outline: 1px solid #6c9b9e;
+}
+.grouped .run {
+  gap: 4px;
+}
+.grouped .queue .group.joined {
+  box-shadow: 0 0 0 2px #78c5c6;
+}
+.grouped .queue .group.joined .cell {
+  background-color: #163f4f;
+}
+.grouped .active .queue .group.joined .cell {
+  background-color: #21635f;
+}
+.grouped .target .group.joined > bdi {
+  box-shadow: inset -1px 0 #c4a570;
+}
+.grouped .target .group.joined > bdi:last-child {
+  box-shadow: none;
+}
+.grouped .tile.cluster bdi {
+  font-size: 17px;
+}
+.ruler {
+  grid-column: 1 / -1;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
   font-size: 13px;
-  color: #8bb9c0;
+  color: #b2d8de;
 }
-.preview bdi {
-  color: #95ecd9;
-  font:
-    bold 23px/1 Georgia,
-    'Segoe UI Symbol',
-    serif;
-  margin-left: 3px;
+.run {
+  gap: 2px;
 }
+.tile {
+  width: 32px;
+  height: 36px;
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+  color: #87adb5;
+  background: #0b2535;
+  border-radius: 3px;
+  position: relative;
+}
+.tile.fits {
+  background: #215e59;
+  color: #befff2;
+}
+.tile.stop {
+  margin-right: 4px;
+}
+.tile.stop::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #93f6df;
+  box-shadow: 0 0 6px #93f6df99;
+}
+.pips,
+.socket {
+  gap: 2px;
+  justify-content: center;
+}
+.pips i,
+.socket i {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.socket i {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+  border: 1px solid #74b6b5;
+}
+.socket i.filled {
+  background: #8ceadc;
+}
+.changed {
+  gap: 2px;
+  margin-left: auto;
+  color: #caf4eb;
+  font-size: 18px;
+}
+.changed bdi {
+  width: 22px;
+  height: 25px;
+}
+.full,
 .error {
   color: #ffbda0;
 }
-.splice {
-  padding-inline: 16px;
+.feedback {
+  min-height: 2.8em;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1.3;
+  color: #c6e0e1;
+  text-wrap: balance;
 }
-@media (max-width: 560px) {
-  .receiver {
-    --cell: min(40px, calc((100vw - 109px) / var(--capacity)));
+@media (prefers-reduced-motion: no-preference) {
+  .arrived {
+    animation: receive 0.4s ease-out;
   }
+  @keyframes receive {
+    from {
+      transform: translateX(6px);
+      filter: brightness(1.7);
+    }
+    to {
+      transform: translateX(0);
+      filter: none;
+    }
+  }
+}
+
+@media (max-width: 500px) {
   .wires {
-    width: min(100%, calc(var(--cell) * var(--capacity) + 81px));
+    gap: 7px;
+    padding-block: 8px;
   }
   .wire {
-    grid-template-columns: 15px 1fr 55px;
-    gap: 5px;
+    padding: 6px 7px;
+    gap: 1px 5px;
+    grid-template-rows: 18px 32px 36px;
   }
-  .station svg {
-    display: none;
+  .station {
+    font-size: 12px;
   }
-  .flag {
-    font-size: 17px;
-    min-width: 40px;
-    padding: 2px 4px;
+  .queue,
+  .tile {
+    font-size: 20px;
   }
-  .glyph {
-    font-size: 22px;
+  .cell {
+    width: clamp(24px, 7.7vw, 29px);
   }
-  .byte,
-  .reading {
-    font-size: clamp(12px, 3.6vw, 15px);
+  .target {
+    font-size: 18px;
+  }
+  .target bdi {
+    width: 21px;
+  }
+  .goal {
+    min-width: 72px;
+    padding-inline: 5px;
+  }
+  .tile {
+    width: clamp(23px, 7.5vw, 29px);
+  }
+  .changed {
+    font-size: 16px;
+  }
+  .changed bdi {
+    width: 19px;
   }
   .feedback {
     font-size: 14px;
-    gap: 8px;
   }
-  .preview {
-    gap: 10px;
+  .ruler {
+    gap: 5px;
   }
-  .preview bdi {
-    font-size: 20px;
+}
+@media (max-width: 360px) {
+  .grouped .station {
+    gap: 3px;
+    font-size: 11px;
   }
-  .splice {
-    padding-inline: 10px;
+  .grouped .queue,
+  .grouped .target {
+    gap: 4px;
+  }
+  .grouped .target bdi {
+    width: 18px;
+    font-size: 16px;
+  }
+  .grouped .tile.cluster {
+    min-width: 20px;
+    padding-inline: 3px;
+  }
+  .grouped .tile.cluster bdi {
+    font-size: 15px;
+  }
+  .station {
+    gap: 4px;
+  }
+  .station svg:first-child {
+    display: none;
+  }
+  .station svg:last-child {
+    display: none;
+  }
+  .socket {
+    gap: 1px;
+  }
+  .socket i {
+    width: 6px;
+  }
+  .encoding {
+    margin-left: 1px;
+  }
+  .form {
+    padding-inline: 3px;
+  }
+  .queue {
+    gap: 2px;
+  }
+  .cell {
+    width: 22px;
+    font-size: 18px;
+  }
+  .tile {
+    width: 22px;
+    font-size: 17px;
+  }
+  .pips {
+    gap: 1px;
+  }
+  .pips i {
+    width: 4px;
+  }
+  .changed bdi {
+    width: 17px;
   }
 }
 </style>

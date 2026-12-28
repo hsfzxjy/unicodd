@@ -1,84 +1,111 @@
 import { describe, expect, it } from 'vitest'
+import { narrowsStages } from '../src/crossing/narrows.ts'
 import {
-  bytes,
   cableInitial,
   cableMove,
   cableSolved,
   cableStages,
-  seamOffsets,
-  socketDepth,
+  packet,
   validateCable,
   type CableSpec,
 } from '../src/crossing/cable.ts'
 
-const spec: CableSpec = {
-  lines: [
-    { start: 'λX', goal: 'κY', limit: 3 },
-    { start: 'κY', goal: 'λX', limit: 3 },
-  ],
-}
+const spec = cableStages[0].cable!
+const [utf8, utf16, utf32] = spec.lines
 
 describe('Radio signals', () => {
-  it.each(cableStages)('conserves the byte inventory in $name', ({ cable }) => {
-    validateCable(cable!)
-    expect(cableSolved(cable!, cableInitial(cable!))).toBe(false)
+  it.each([...cableStages, ...narrowsStages])(
+    'conserves the signal inventory in $name',
+    ({ cable }) => {
+      validateCable(cable!)
+      expect(cableSolved(cable!, cableInitial(cable!))).toBe(false)
+    },
+  )
+
+  it('counts UTF-8 bytes, UTF-16 units and UTF-32 scalars', () => {
+    const text = 'AÅ灯🐟'
+    const widths = (gate: typeof utf8) => packet(text, gate).tiles.map((tile) => tile.units)
+    expect(widths(utf8)).toEqual([1, 2, 3, 4])
+    expect(widths(utf16)).toEqual([1, 1, 1, 2])
+    expect(widths(utf32)).toEqual([1, 1, 1, 1])
   })
 
-  it('joins tails inside a character and keeps source wires unchanged', () => {
+  it('stops at the first piece that does not fit, even when a later one would fit', () => {
+    expect(packet('A🐟B', utf8)).toMatchObject({ prefix: 'A', rest: '🐟B' })
+    expect(packet('A🐟B', utf16)).toMatchObject({ prefix: 'A', rest: '🐟B' })
+    expect(packet('A🐟B', utf32)).toMatchObject({ prefix: 'A🐟', rest: 'B' })
+    expect(packet('灯A🐟', utf8)).toMatchObject({ prefix: '灯A', rest: '🐟' })
+    expect(packet('🐟A', utf16)).toMatchObject({ prefix: '🐟', rest: 'A' })
+  })
+
+  it('appends only the chosen prefix to the receiving queue without mutating its input', () => {
     const board = cableInitial(spec)
-    const result = cableMove(spec, board, 1, 101)
-    expect(result).toEqual({ board: ['κY', 'λX'], piece: 'κY' })
-    expect(board).toEqual(['λX', 'κY'])
-    expect(cableMove(spec, board, 101, 1)).toMatchObject({ board: ['κY', 'λX'] })
-    expect(cableMove(spec, board, 2, 102)).toMatchObject({ board: ['λY', 'κX'] })
+    expect(cableMove(spec, board, 0, 1)).toEqual({ board: ['🐟', 'BA', '⚓'], piece: 'A' })
+    expect(cableMove(spec, board, 0, 2)).toEqual({ board: ['', 'B', '⚓A🐟'], piece: 'A🐟' })
+    expect(board).toEqual(['A🐟', 'B', '⚓'])
   })
 
-  it('counts required continuation bytes across scalar widths', () => {
-    const sequence = bytes('Aλ€🧭')
-    expect([...sequence].map((_, i) => socketDepth(sequence, i))).toEqual([
-      0, 0, 1, 0, 2, 1, 0, 3, 2, 1,
-    ])
-    expect(seamOffsets(spec, 3)).toEqual([1, 2])
-    expect(seamOffsets({ ...spec, lastSeamOnly: true }, 3)).toEqual([2])
+  it('measures before pressing or splitting the entire receiving queue', () => {
+    const gates = cableStages[5].cable!
+    expect(cableMove(gates, ['\u0301A🐟', 'E', 'B'], 0, 1)).toMatchObject({
+      board: ['🐟', 'ÉA', 'B'],
+    })
+    expect(cableMove(gates, ['ÉAB', 'A', 'É'], 0, 2)).toMatchObject({
+      board: ['B', 'A', 'E\u0301E\u0301A'],
+    })
+    expect(cableMove(gates, ['ÉAB', 'A', 'ÉÉ'], 0, 2)).toHaveProperty('error')
+    expect(cableSolved(gates, ['B', 'AE\u0301', '🐟⚓'])).toBe(false)
   })
 
-  it('rejects invalid joints, locked cuts and excess wire lengths without rewriting a signal', () => {
-    const board = cableInitial(spec)
+  it('rejects invalid endpoints, full queues and ill-formed signals', () => {
+    const board = ['A', 'ABCDEF', '']
     for (const [from, to] of [
-      [1, 2],
-      [1, 102],
-      [0, 101],
-      [3, 101],
-      [1, 400],
-      [1.5, 101],
+      [0, 0],
+      [0, 1],
+      [2, 1],
+      [-1, 0],
+      [0, 3],
+      [0.5, 2],
     ]) {
       expect(cableMove(spec, board, from, to)).toHaveProperty('error')
     }
-    expect(cableMove({ ...spec, lastSeamOnly: true }, board, 1, 101)).toHaveProperty('error')
-    expect(cableMove(spec, ['ABC', 'CDE'], 1, 102)).toHaveProperty('error')
-    expect(cableMove(spec, ['AB', 'CB'], 1, 101)).toHaveProperty('error')
-    expect(cableMove(spec, ['\u0800', '€'], 1, 101)).toHaveProperty('error')
-    expect(board).toEqual(cableInitial(spec))
+    expect(() => packet('A\ud800', utf8)).toThrow()
+    expect(() => cableMove(spec, ['A', '\udc00', 'B'], 0, 1)).toThrow()
+    expect(() => validateCable({ lines: [utf8, utf16, { ...utf32, goal: 'X' }] })).toThrow()
   })
 
-  it('preserves a leading BOM and rejects unpaired surrogates', () => {
-    const wide = { lines: spec.lines.map((line) => ({ ...line, limit: 6 })) }
-    expect(cableMove(wide, ['\ufeffA', 'AB'], 3, 101)).toMatchObject({ board: ['\ufeffB', 'AA'] })
-    expect(() => bytes('A\ud800')).toThrow()
-    expect(() => cableMove(spec, ['\udc00X', 'κY'], 1, 101)).toThrow()
+  it('re-pairs regional indicators and keeps an emoji or accent together at the reef gate', () => {
+    const gate = narrowsStages[0].cable!.lines[2]
+    expect(packet('🇦🇺🇸', gate)).toMatchObject({ prefix: '🇦🇺', rest: '🇸' })
+    expect(packet('🇺🇸', gate)).toMatchObject({ prefix: '🇺🇸', rest: '' })
+    expect(packet('👨‍🔧B', gate)).toMatchObject({ prefix: '👨‍🔧', rest: 'B' })
+    expect(packet('E\u0301A', gate)).toMatchObject({ prefix: 'E\u0301', rest: 'A' })
+    expect(packet('E\u0301A', utf8)).toMatchObject({ prefix: 'E\u0301A', rest: '' })
+    const reef = narrowsStages[2].cable!
+    expect(cableMove(reef, ['E\u0301A', '🐟', ''], 0, 2)).toMatchObject({
+      board: ['A', '🐟', 'É'],
+    })
+    expect(() => validateCable({ lines: [utf8, utf16, { ...gate, width: 2 }] })).toThrow()
   })
 
-  it('matches exact bytes and distinguishes canonically equivalent spellings', () => {
-    const raw = {
-      lines: [
-        { start: 'E\u0301', goal: 'É', limit: 3 },
-        { start: 'É', goal: 'E\u0301', limit: 3 },
-      ],
-    }
-    expect(cableSolved(raw, cableInitial(raw))).toBe(false)
-    expect(cableSolved(raw, ['É', 'E\u0301'])).toBe(true)
-    expect(() =>
-      validateCable({ lines: [spec.lines[0], { ...spec.lines[1], goal: 'βX' }] }),
-    ).toThrow()
-  })
+  it.each([...cableStages.slice(1), ...narrowsStages])(
+    'requires at least three committed transmissions in $name',
+    ({ cable }) => {
+      const rig = cable as CableSpec
+      let boards = [cableInitial(rig)]
+      for (let depth = 0; depth <= 2; depth++) {
+        const next: string[][] = []
+        for (const board of boards) {
+          expect(cableSolved(rig, board)).toBe(false)
+          for (const from of board.keys()) {
+            for (const to of board.keys()) {
+              const result = cableMove(rig, board, from, to)
+              if ('board' in result) next.push(result.board)
+            }
+          }
+        }
+        boards = next
+      }
+    },
+  )
 })

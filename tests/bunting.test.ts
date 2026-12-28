@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bands,
   buntingInitial,
   buntingMove,
   buntingSolved,
@@ -19,6 +20,41 @@ describe('The flag rope', () => {
   it.each(buntingStages)('validates $name', ({ bunting }) => {
     validateBunting(bunting!)
     expect(buntingSolved(bunting!, buntingInitial(bunting!))).toBe(false)
+  })
+
+  it.each(buntingStages)('checks meaningful minimum depth on $name', ({ bunting, name }) => {
+    const spec = bunting!
+    const first = buntingInitial(spec)
+    const seen = new Set([first.join('')])
+    const queue = [{ board: first, depth: 0 }]
+    for (const { board, depth } of queue) {
+      if (depth >= (name === 'One stitch' ? 1 : 3)) break
+      expect(buntingSolved(spec, board)).toBe(false)
+      const { rope, rows } = bands(spec, board)
+      for (const line of [rope, ...rows.map((row) => row.pieces)]) {
+        const gaps = [...line.map((flag) => flag.start), board.length]
+        for (const { id } of line) {
+          for (const gap of gaps) {
+            const result = buntingMove(spec, board, id, gap)
+            if ('error' in result || seen.has(result.board.join(''))) continue
+            seen.add(result.board.join(''))
+            queue.push({ board: result.board, depth: depth + 1 })
+          }
+        }
+      }
+    }
+  })
+
+  it('moves an entire cropped flag and only accepts a seam on the active line', () => {
+    const spec = buntingStages[2].bunting!
+    const board = buntingInitial(spec)
+    expect(bands(spec, board).rows[1].pieces.map((piece) => piece.text)).toEqual(['🇸🇨', '🇽🇺', '🇦'])
+    expect(buntingMove(spec, board, 1, 5)).toHaveProperty('error')
+    expect(buntingMove(spec, board, 201, 2)).toHaveProperty('error')
+    expect(buntingMove(spec, board, 201, 0)).toHaveProperty('error')
+    expect(buntingMove(spec, board, 201, 5)).toEqual({ board: [...'🇲🇽🇺🇸🇨🇦'], piece: '🇸🇨' })
+    expect(buntingMove(spec, board, 100, 6)).toEqual({ board: [...'🇨🇽🇺🇦🇲🇸'], piece: '🇲🇸' })
+    expect(buntingMove(spec, board, 205, 1)).toEqual({ board: [...'🇲🇦🇸🇨🇽🇺'], piece: '🇦' })
   })
 
   it('moves a single scalar to a gap in the original sequence without replacing the input', () => {

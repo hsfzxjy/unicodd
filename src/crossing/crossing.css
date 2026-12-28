@@ -361,3 +361,104 @@ dialog [aria-current] {
     margin-top: 6px;
   }
 }
+
+.lamp-key {
+  margin-top: 10px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font: 600 13px/1.2 system-ui;
+  color: #b7d2d5;
+}
+.lamp-key > span:last-child:not(.goal-tag) {
+  color: #9af4df;
+}
+.goal-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: #ffda92;
+  color: #10283a;
+  border-radius: 4px;
+  font: 700 13px/1.25 system-ui;
+}
+
+.voyage-dialog,
+.book-dialog {
+  width: min(94%, 755px);
+  max-height: 92dvh;
+  padding: 14px 18px;
+}
+.book-dialog {
+  width: min(94%, 532px);
+}
+.tools .silenced {
+  opacity: 0.44;
+}
+.tools .logbook {
+  color: #ffda92;
+}
+.rewards {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.rewards button {
+  min-height: 36px;
+  font-size: 13px;
+}
+.earned {
+  color: #ffda92;
+}
+.unlocked {
+  color: #81deca;
+}
+@media (max-width: 610px) {
+  .tools .logbook span {
+    display: none;
+  }
+  .tools button {
+    padding-inline: 8px;
+  }
+  .tools button:last-child {
+    padding-right: 0;
+  }
+}
+@media (max-width: 480px) {
+  .voyage-dialog,
+  .book-dialog {
+    padding: 10px 11px;
+  }
+}
+@media (max-width: 355px) {
+  .brand {
+    gap: 5px;
+    letter-spacing: 0.16em;
+  }
+  .tools button {
+    padding-inline: 7px;
+  }
+  .tools button:last-child {
+    padding-right: 0;
+  }
+}
+
+@media (max-width: 430px) {
+  .brand {
+    gap: 5px;
+    letter-spacing: 0.14em;
+  }
+  .tools button {
+    padding-inline: 5px;
+    min-width: 34px;
+  }
+  .tools button:last-child {
+    padding-right: 0;
+  }
+  .tools .voyage {
+    gap: 4px;
+  }
+}

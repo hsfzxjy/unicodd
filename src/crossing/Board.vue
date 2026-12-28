@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Flag, Check, ArrowDown, ChevronUp, X } from '@lucide/vue'
 import { cargo, isMark, matched, move, type Board, type Normalize, type Stage } from './rules'
 
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
@@ -42,22 +43,6 @@ const outcomes = computed(() =>
     ? []
     : docks.value.map((_, i) => move(props.stage, props.board, selected.value!, i, props.norm)),
 )
-const samples = computed(() =>
-  (props.stage.dies ?? []).map((input) => ({
-    input,
-    ordered: props.norm(input, 'NFD'),
-    pressed: props.norm(input, 'NFC'),
-  })),
-)
-const showOrder = computed(() => samples.value.some((row) => row.ordered !== row.input))
-const preview = computed(() => {
-  for (const [i, result] of outcomes.value.entries()) {
-    const station = docks.value[i].kind
-    if (station && !('error' in result)) {
-      return { station, input: props.board[i] + piece.value, output: result.board[i] }
-    }
-  }
-})
 function point({ x, y }: { x: number; y: number }) {
   return { left: x + '%', top: y + '%' }
 }
@@ -68,15 +53,8 @@ function reachable(i: number) {
 function glyph(s: string) {
   return isMark([...s][0] ?? '') ? '◌' + s : s
 }
-// Some fonts place the long solidus beside its base. Draw the stroke over
-// the base while preserving the original string in the DOM and on the board.
-function struckBase(text: string) {
-  const parts = props.norm(text, 'NFD')
-  return /^[O→=]\u0338$/u.test(parts) ? parts[0] : undefined
-}
-function tall(text: string) {
-  const marks = [...props.norm(text, 'NFD')].filter(isMark)
-  return marks.length > 1 && marks.some((mark) => mark !== '\u0338')
+function tabs(text: string) {
+  return [...text].slice(1)
 }
 function describe(s: string) {
   const names: Record<string, string> = {
@@ -99,8 +77,13 @@ function describe(s: string) {
     )
     .join(' + ')
 }
-function parts(text: string) {
-  return [...text].map((s) => ({ face: glyph(s), name: describe(s), loose: isMark(s) }))
+function landing(i: number) {
+  const outcome = outcomes.value[i]
+  return outcome && 'board' in outcome ? outcome.board[i] : ''
+}
+function blocked(i: number) {
+  const outcome = outcomes.value[i]
+  return outcome && 'error' in outcome && outcome.error.endsWith('slot is full.')
 }
 function label(i: number) {
   const dock = docks.value[i]
@@ -109,9 +92,9 @@ function label(i: number) {
     'Dock ' + (i + 1),
     dock.kind,
     describe(text) || 'empty',
-    dock.goal && 'target ' + describe(dock.goal),
+    'goal ' + (describe(dock.goal ?? '') || 'empty'),
     text && 'carries ' + describe(cargo(text)),
-    reachable(i) && 'available',
+    reachable(i) && 'arrives as ' + describe(landing(i)),
   ]
     .filter(Boolean)
     .join(', ')
@@ -271,20 +254,46 @@ function release(e: PointerEvent) {
         @pointerdown="start($event, i)"
         @click="$event.detail === 0 && choose(i)"
       >
-        <span class="face" :class="{ mark: isMark([...board[i]][0] ?? ''), tall: tall(board[i]) }"
-          ><bdi :data-struck="struckBase(board[i])">{{ glyph(board[i]) }}</bdi></span
-        >
-        <span v-if="dock.goal" class="flag" :class="{ tall: tall(dock.goal) }"
-          ><bdi :data-struck="struckBase(dock.goal)">{{ glyph(dock.goal) }}</bdi
-          ><span v-if="matched(board[i], dock.goal, norm)">✓</span></span
-        >
         <span v-if="dock.kind" class="station">{{ dock.kind }}</span>
-        <span
-          v-if="[...board[i]].length > 1 || [...norm(board[i], 'NFD')].length > 1"
-          class="parts"
-        >
-          <bdi v-for="(s, n) in [...board[i]]" :key="n">{{ glyph(s) }}</bdi>
+        <span class="face" :class="{ loose: isMark(board[i]), multiple: tabs(board[i]).length }">
+          <bdi v-if="board[i]" class="reading">{{ glyph(board[i]) }}</bdi>
+          <span v-if="tabs(board[i]).length" class="tabs" aria-hidden="true">
+            <bdi
+              v-for="(mark, n) in tabs(board[i])"
+              :key="n"
+              :class="{ top: n === tabs(board[i]).length - 1 }"
+            >
+              <ChevronUp v-if="n === tabs(board[i]).length - 1" :size="13" :stroke-width="3" />
+              {{ glyph(mark) }}
+            </bdi>
+          </span>
+          <span v-if="reachable(i) && !board[i]" class="forecast" aria-hidden="true">
+            <ArrowDown :size="14" :stroke-width="2.5" />
+            <bdi>{{ glyph(landing(i)) }}</bdi>
+            <span v-if="tabs(landing(i)).length" class="tabs">
+              <bdi v-for="(mark, n) in tabs(landing(i))" :key="n">{{ glyph(mark) }}</bdi>
+            </span>
+          </span>
         </span>
+        <span class="readouts">
+          <span class="flag" :class="{ empty: !dock.goal }">
+            <Flag :size="13" aria-hidden="true" />
+            <bdi>{{ dock.goal ? glyph(dock.goal) : '∅' }}</bdi>
+            <Check
+              v-if="dock.goal && matched(board[i], dock.goal, norm)"
+              :size="13"
+              aria-hidden="true"
+            />
+          </span>
+          <span v-if="reachable(i) && board[i]" class="forecast" aria-hidden="true">
+            <ArrowDown :size="13" />
+            <bdi>{{ glyph(landing(i)) }}</bdi>
+            <span v-if="tabs(landing(i)).length" class="notches">
+              <i v-for="(_, n) in tabs(landing(i))" :key="n"></i>
+            </span>
+          </span>
+        </span>
+        <span v-if="blocked(i)" class="blocked" aria-hidden="true"><X :size="15" /></span>
       </button>
     </div>
     <span ref="flight" class="traveller" aria-hidden="true"></span>
@@ -296,75 +305,14 @@ function release(e: PointerEvent) {
       >{{ glyph(piece) }}</span
     >
   </div>
-  <div
-    v-if="samples.length"
-    class="plate"
-    :class="{ ordered: showOrder }"
-    aria-label="Press examples"
-  >
-    <span class="plate-title">Press</span>
-    <div class="examples">
-      <div
-        v-for="row in samples"
-        :key="row.input"
-        class="example"
-        :class="{ currentSample: preview?.input === row.input }"
-      >
-        <span class="pieces">
-          <bdi v-for="(token, i) of parts(row.input)" :key="i" :class="{ loose: token.loose }">{{
-            token.face
-          }}</bdi>
-        </span>
-        <span class="arrow" aria-hidden="true">→</span>
-        <template v-if="showOrder">
-          <span class="pieces">
-            <bdi
-              v-for="(token, i) of parts(row.ordered)"
-              :key="i"
-              :class="{ loose: token.loose }"
-              >{{ token.face }}</bdi
-            >
-          </span>
-          <span class="arrow" aria-hidden="true">→</span>
-        </template>
-        <span class="pieces result">
-          <bdi
-            v-for="(token, i) of parts(row.pressed)"
-            :key="i"
-            :class="{ loose: token.loose }"
-            :data-struck="struckBase([...row.pressed][i])"
-            >{{ token.face }}</bdi
-          >
-        </span>
-      </div>
-    </div>
-  </div>
   <div class="feedback" aria-live="polite">
     <span v-if="lit" class="fact">{{ stage.fact }}</span>
     <span v-else-if="error" class="error">{{ error }}</span>
-    <span v-else-if="preview" class="landing">
-      {{ preview.station === 'press' ? 'Press' : 'Split' }}
-      <span class="pieces"
-        ><bdi v-for="(token, i) of parts(preview.input)" :key="i" :class="{ loose: token.loose }">{{
-          token.face
-        }}</bdi></span
-      >
-      <span class="arrow">→</span>
-      <span class="pieces result"
-        ><bdi
-          v-for="(token, i) of parts(preview.output)"
-          :key="i"
-          :class="{ loose: token.loose }"
-          :data-struck="struckBase([...preview.output][i])"
-          >{{ token.face }}</bdi
-        ></span
-      >
-    </span>
     <span v-else-if="piece"
       >Carrying <bdi>{{ glyph(piece) }}</bdi
       >{{ isMark(piece) ? ' ' + describe(piece) : '' }} · Choose a connected dock.</span
     >
-    <span v-else-if="!lit && stage.instruction">{{ stage.instruction }}</span>
+    <span v-else>{{ stage.instruction ?? 'Match each lamp to its flag.' }}</span>
   </div>
 </template>
 
@@ -376,93 +324,13 @@ function release(e: PointerEvent) {
   place-items: center;
   width: min(100%, 720px);
   margin: auto;
-  padding: calc(var(--size) / 2 + 5px) 58px calc(var(--size) / 2 + 29px);
-  --size: clamp(52px, 7.5dvh, 73px);
-}
-.chart:has(.station) {
-  padding-top: calc(var(--size) / 2 + 24px);
-}
-.plate {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  align-items: center;
-  border-top: 1px solid #477984;
-  border-bottom: 1px solid #477984;
-  padding: 6px 12px;
-  margin: 3px auto;
-  max-width: 100%;
-}
-.plate-title {
-  color: #82dbd0;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-weight: 700;
-}
-.examples {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.example,
-.pieces,
-.landing {
-  display: inline-flex;
-  justify-content: center;
-  gap: 5px;
-  align-items: center;
-}
-.pieces {
-  gap: 2px;
-}
-.pieces bdi {
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid #3c6675;
-  border-radius: 4px;
-  min-width: 24px;
-  min-height: 27px;
-  background: #193e50;
-  color: #fff3d4;
-  font:
-    bold 18px/1.1 Georgia,
-    serif;
-  padding: 1px 3px;
-}
-.pieces bdi.loose {
-  color: #ffc97b;
-}
-.result bdi {
-  background: #f9dfae;
-  color: #112d3a;
-  border-color: #d5a467;
-}
-.result bdi.loose {
-  color: #86351d;
-}
-.pieces bdi[data-struck] {
-  width: auto;
-  height: auto;
-}
-.arrow {
-  color: #7dabb2;
-  font-size: 16px;
-}
-.currentSample .arrow {
-  color: #ffd58a;
-}
-.currentSample .result bdi {
-  box-shadow: 0 0 8px #f4c17588;
-}
-.landing {
-  text-transform: none;
-  color: #a4e4de;
+  padding: 48px 56px 83px;
+  --size: clamp(47px, 6.3dvh, 60px);
 }
 .map {
   position: relative;
   width: min(100%, calc(var(--columns) * 265px));
-  height: max(1px, calc(var(--rows) * clamp(104px, 14dvh, 155px)));
+  height: max(1px, calc(var(--rows) * clamp(129px, 17dvh, 176px)));
 }
 .lines {
   position: absolute;
@@ -501,15 +369,11 @@ function release(e: PointerEvent) {
 }
 .dock {
   display: grid;
-  grid-template: 100% / 100%;
   place-items: center;
-  width: var(--size);
+  width: max-content;
+  min-width: var(--size);
   height: var(--size);
   padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -518,67 +382,80 @@ function release(e: PointerEvent) {
 .dock:disabled {
   opacity: 1;
 }
+.dock:has(.multiple)::after {
+  content: '';
+  position: absolute;
+  inset: auto -5px -20px;
+  height: 24px;
+}
 .face,
 .traveller {
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
+  width: var(--size);
+  height: var(--size);
   border-radius: 50%;
-  background: radial-gradient(circle at 42% 34%, #fff8df 10%, #f3d9ac 82%);
-  border: 3px solid #d5a467;
+  background: radial-gradient(circle at 50% 40%, #fffef1 12%, #ffedc5 68%, #eab776);
+  border: 2px solid #d5a467;
   box-shadow:
     inset 0 0 0 2px #fff3cc,
-    0 3px 0 #8e603c,
-    0 6px 0 2px #061826,
-    0 8px 18px #01132188;
+    0 3px #8e603c,
+    0 0 14px #f7bb5835;
   color: #112d3a;
   font:
     700 calc(var(--size) * 0.63)/1 Georgia,
     serif;
-  transition:
-    transform 0.15s,
-    box-shadow 0.15s;
+  transition: transform 160ms ease;
 }
-.face bdi {
-  transform: translateY(-0.04em);
-}
-bdi[data-struck] {
-  display: grid;
-  place-items: center;
+.face {
   position: relative;
-  width: 1em;
-  height: 1em;
-  overflow: hidden;
-  -webkit-text-fill-color: transparent;
 }
-bdi[data-struck]::before,
-bdi[data-struck]::after {
+.face.loose {
+  background: #d3efe9;
+  color: #134a54;
+  border-color: #7fbdb9;
+  box-shadow: 0 3px #3d777a;
+  border-radius: 50% 50% 12px 12px;
+}
+.tabs {
   position: absolute;
-  -webkit-text-fill-color: currentColor;
+  top: calc(100% + 1px);
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
 }
-bdi[data-struck]::before {
-  content: attr(data-struck);
+.tabs bdi {
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 23px;
+  border: 1px solid #67b7b2;
+  background: #d6f1ed;
+  border-radius: 8px 8px 4px 4px;
+  box-shadow: 0 2px #3c7077;
+  font:
+    bold 19px/1 Georgia,
+    serif;
+  color: #123647;
+  transition: transform 160ms ease;
 }
-bdi[data-struck]::after {
-  content: '';
-  width: 0.075em;
-  height: 1em;
-  background: currentColor;
-  transform: rotate(30deg);
+.tabs bdi.top {
+  position: relative;
+  border-color: #92f4df;
+  background: #88e4d7;
+  box-shadow: 0 2px #2c666e;
+  transform: translateY(-3px);
 }
-.face.mark {
-  color: #924229;
-  font-size: calc(var(--size) * 0.74);
-}
-.face.tall {
-  font-size: calc(var(--size) * 0.53);
-}
-.face.tall bdi {
-  transform: translateY(0.11em);
-}
-.face.mark.tall bdi {
-  transform: translateY(0.19em);
+.top svg {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #0c5555;
+  background: #b7faeb;
+  border-radius: 50%;
 }
 .vacant .face {
   background: radial-gradient(circle at 50% 70%, #15384b, #071927);
@@ -589,59 +466,75 @@ bdi[data-struck]::after {
     0 0 0 4px #0e2d3e;
 }
 .available .face {
-  box-shadow:
-    0 0 0 4px #67d9c8,
-    0 0 16px #47cbb380;
+  outline: 2px solid #67d9c8;
+  outline-offset: 3px;
 }
-.active .face {
-  transform: translateY(-6px);
-  box-shadow:
-    0 0 0 4px #ffbd62,
-    0 9px 14px #0007;
+.available.vacant .face {
+  border: 2px dashed #7edaca;
+  outline: none;
+  background: #103142;
+  box-shadow: 0 0 0 4px #0e2d3e;
+}
+.active .face:not(.multiple),
+.active .face .top {
+  transform: translateY(-5px);
+  outline: 3px solid #67d9c8;
+  outline-offset: 2px;
 }
 .active {
   z-index: 2;
 }
-.flag {
-  position: absolute;
-  top: -10px;
-  left: 75%;
-  padding: 1px 7px 3px;
-  min-width: 30px;
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  justify-content: center;
-  background: #102a38;
-  border: 1.5px solid #f3c479;
-  border-radius: 3px 7px 7px 3px;
-  color: #ffe2a5;
-  font:
-    700 23px/1.1 Georgia,
-    serif;
-  box-shadow: 0 2px 3px #03182680;
-}
-.filled .flag {
-  background: #ffce7b;
-  color: #10344b;
-}
-.flag.tall {
-  padding-top: 5px;
-}
-.filled .flag span {
-  font: 700 13px/1 system-ui;
-}
-.parts,
+.readouts,
 .station {
   position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
   white-space: nowrap;
 }
+.readouts {
+  gap: 4px;
+  top: calc(100% + 9px);
+  pointer-events: none;
+}
+.dock:has(.tabs) .readouts {
+  top: calc(100% + 29px);
+}
+.flag,
+.forecast {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 26px;
+  padding: 2px 6px;
+  font:
+    700 20px/1.1 Georgia,
+    serif;
+  border-radius: 4px;
+}
+.flag {
+  min-width: 46px;
+  background: #ffda92;
+  color: #10283a;
+  box-shadow: 0 2px 3px #03182680;
+}
+.flag.empty {
+  color: #a4c4ca;
+  background: #102c3c;
+  box-shadow: none;
+  padding-block: 0;
+  min-height: 22px;
+  min-width: 29px;
+  font: 500 15px/1 system-ui;
+}
+.flag.empty svg {
+  display: none;
+}
 .station {
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 9px);
   background: #0b2333;
   padding: 1px 3px;
   border-radius: 3px;
@@ -650,21 +543,54 @@ bdi[data-struck]::after {
   font: 700 11px/1.2 system-ui;
   letter-spacing: 0.12em;
 }
-.parts {
-  top: calc(100% + 7px);
+.forecast {
+  color: #9af4df;
+  background: #18434c;
+  border: 1px solid #68bcb5;
+  pointer-events: none;
 }
-.parts bdi {
-  background: #173f51;
-  color: #edf6ec;
-  padding: 2px 5px;
-  border-radius: 4px;
+.notches {
+  display: grid;
+  gap: 2px;
+}
+.notches i {
+  width: 5px;
+  height: 5px;
+  background: #99e4db;
+  border-radius: 2px;
+}
+.face .forecast {
+  background: transparent;
+  border: none;
+  padding: 0;
   font:
-    600 16px/1.1 Georgia,
+    700 calc(var(--size) * 0.53)/1 Georgia,
     serif;
+  gap: 1px;
+  color: #a0e3da;
 }
-.parts bdi:last-child {
-  background: #ffca7e;
-  color: #123144;
+.face .forecast > svg {
+  flex: none;
+  margin-left: -3px;
+}
+.face .forecast .tabs bdi {
+  width: 21px;
+  height: 21px;
+  font-size: 17px;
+  background: #18434c;
+  color: #9af4df;
+  border-style: dashed;
+  box-shadow: none;
+}
+.blocked {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  display: grid;
+  background: #883b32;
+  color: #fff3d4;
+  padding: 2px;
+  border-radius: 50%;
 }
 .feedback {
   text-align: center;
@@ -682,20 +608,6 @@ bdi[data-struck]::after {
     bold 21px/1 Georgia,
     serif;
   margin-right: 4px;
-}
-.feedback .pieces bdi {
-  margin-right: 0;
-  font-size: 18px;
-  color: #fff3d4;
-}
-.feedback .result bdi {
-  color: #112d3a;
-}
-.feedback .pieces .loose {
-  color: #ffc97b;
-}
-.feedback .result .loose {
-  color: #86351d;
 }
 .error {
   color: #ffbda0;
@@ -715,54 +627,44 @@ bdi[data-struck]::after {
   transform: translate(-50%, -65%);
 }
 @media (max-width: 500px) {
-  .plate {
-    gap: 8px;
-    padding: 5px;
-  }
-  .examples {
-    flex-direction: column;
-    gap: 4px;
-  }
-  .example {
-    gap: 4px;
-  }
-  .ordered .pieces bdi {
-    min-width: 21px;
-  }
   .chart {
-    padding-inline: 42px 48px;
-    --size: 54px;
+    padding-inline: 46px;
+    --size: 48px;
   }
   .map {
-    height: max(1px, calc(var(--rows) * clamp(104px, 14dvh, 133px)));
+    height: max(1px, calc(var(--rows) * clamp(132px, 16dvh, 146px)));
   }
   .flag {
-    font-size: 21px;
+    font-size: 18px;
     padding: 2px 5px;
-    min-width: 28px;
   }
   .feedback {
     font-size: 14px;
     min-height: 3em;
   }
 }
-@media (max-width: 500px) and (max-height: 780px) {
+@media (max-width: 350px) {
   .chart {
-    --size: 50px;
-    padding-bottom: 48px;
+    padding-inline: 42px;
   }
-  .chart:has(.station) {
-    padding-top: 40px;
+  .readouts {
+    gap: 2px;
   }
-  .map {
-    height: max(1px, calc(var(--rows) * 102px));
+  .flag,
+  .forecast {
+    padding-inline: 3px;
+    gap: 2px;
   }
-  .parts {
-    top: calc(100% + 6px);
+  .flag {
+    min-width: 39px;
+  }
+  .forecast {
+    font-size: 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .face {
+  .face,
+  .tabs bdi {
     transition: none;
   }
 }

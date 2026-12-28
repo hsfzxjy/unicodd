@@ -32,7 +32,6 @@ export type Stage = {
   reply: string
   instruction?: string
   fact?: string
-  dies?: string[]
   cable?: CableSpec
   bunting?: BuntingSpec
   mirror?: MirrorSpec
@@ -161,16 +160,22 @@ export function move(
   if (!piece) return { error: 'This dock is empty.' }
   if (isMark(piece)) {
     if (route[2] === 'swell') return { error: 'Loose marks can’t cross the swell.' }
+    if (board[to]) {
+      if (isMark(board[to][0])) return { error: 'A loose mark needs a letter underneath.' }
+      const occupied = norm(board[to], 'NFD')
+      if (piece === '\u0323' ? occupied.includes('\u0323') : /[\u0300-\u0302]/u.test(occupied)) {
+        return { error: piece === '\u0323' ? 'The bottom slot is full.' : 'The top slot is full.' }
+      }
+    }
   } else if (board[to]) {
     return { error: 'A new base needs an empty dock.' }
   }
   const arrival = board[to] + piece
-  const parts = norm(arrival, 'NFD')
-  if ([...parts].length > 3) return { error: 'This dock can hold only three parts.' }
   const next = board.slice()
   next[from] = board[from].slice(0, -piece.length)
   const kind = stage.docks[to].kind
-  next[to] = kind === 'split' ? parts : kind === 'press' ? norm(arrival, 'NFC') : arrival
+  next[to] =
+    kind === 'split' ? norm(arrival, 'NFD') : kind === 'press' ? norm(arrival, 'NFC') : arrival
   return { board: next, piece }
 }
 
@@ -180,17 +185,11 @@ export function validateStage(stage: Stage, norm: Normalize): void {
     if (
       kinds.filter((kind) => stage[kind]).length !== 1 ||
       stage.docks.length ||
-      stage.routes.length ||
-      stage.dies
+      stage.routes.length
     ) {
       throw new Error(`${stage.name}: Mixed board types.`)
     }
     return rules.validate()
-  }
-  for (const sample of stage.dies ?? []) {
-    if (!stage.docks.some((dock) => dock.kind === 'press') || [...norm(sample, 'NFD')].length > 3) {
-      throw new Error(`${stage.name}: Invalid press sample.`)
-    }
   }
   const starts: string[] = []
   const goals: string[] = []
@@ -211,14 +210,34 @@ export function validateStage(stage: Stage, norm: Normalize): void {
         fail(`Invalid text at dock ${i}.`)
       }
       const parts = [...norm(text, 'NFD')]
-      if (parts.length > 3 || parts.slice(1).some((part) => !isMark(part))) {
+      if (
+        parts.length > 3 ||
+        parts.slice(1).some((part) => !isMark(part)) ||
+        (parts.length > 1 && isMark(parts[0]))
+      ) {
         fail(`Invalid stack at dock ${i}.`)
+      }
+      if (
+        parts.filter((part) => part === '\u0323').length > 1 ||
+        parts.filter((part) => /[\u0300-\u0302]/u.test(part)).length > 1
+      ) {
+        fail(`Duplicate slot at dock ${i}.`)
+      }
+      if (text && dock.kind && norm(text, dock.kind === 'press' ? 'NFC' : 'NFD') !== text) {
+        fail(`Invalid station contents at dock ${i}.`)
       }
       inventory.push(...parts)
     }
   }
   if (!goals.length || starts.sort().join('') !== goals.sort().join('')) {
     fail('Starting and target inventories must contain the same parts.')
+  }
+  const alphabet = starts.join('')
+  if (
+    /[^AEO\u0300-\u0302\u0323]/u.test(alphabet) ||
+    (/[\u0300\u0301]/u.test(alphabet) && /[\u0302\u0323]/u.test(alphabet))
+  ) {
+    fail('The lamp alphabet must support every top and bottom combination.')
   }
   const edges = new Set<string>()
   for (const [a, b, kind] of stage.routes) {

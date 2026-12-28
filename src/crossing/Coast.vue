@@ -81,7 +81,7 @@ const birds = [
             d="M337 76l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM715 66l.8 4 4 .8-4 .8-.8 4-.8-4-4-.8 4-.8zM142 96l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"
           />
         </g>
-        <g fill="#e1a79a" opacity=".34">
+        <g fill="#e1a79a" opacity=".34" class="clouds">
           <path
             d="M0 104Q143 88 199 98L333 110 190 109 118 114 0 118zM557 127L637 117Q669 107 716 117L860 121 790 127 721 125 690 131zM649 97L811 90 971 93 1136 101 803 99z"
           />
@@ -171,7 +171,12 @@ const birds = [
           <path fill="#bb726c" d="M0 0H19V18H0z" />
           <path fill="#e9b08a" d="M0 0L6-8 12 0V18H0z" />
           <path fill="#182846" d="M-2 1L5-9 18-9 23 0H12L6-7 0 1zM3 9H8V18H3z" />
-          <path fill="#ffd383" d="M4 2h4v4H4zM14 4h3v6h-3z" />
+          <path
+            fill="#ffd383"
+            class="windows"
+            :style="{ animationDelay: -i * 1.8 + 's' }"
+            d="M4 2h4v4H4zM14 4h3v6h-3z"
+          />
         </g>
         <path
           fill="#0b2439"
@@ -306,7 +311,7 @@ const birds = [
       </div>
     </div>
     <svg class="water" viewBox="0 0 1200 600" preserveAspectRatio="none">
-      <g fill="#2c5d6e">
+      <g fill="#2c5d6e" class="ripples">
         <path
           v-for="(wave, i) in waves"
           :key="i"
@@ -370,6 +375,42 @@ const birds = [
 .glints {
   animation: glimmer 5s ease-in-out infinite;
 }
+.clouds path:first-child {
+  animation: drift 48s ease-in-out infinite alternate;
+}
+.clouds path:last-child {
+  animation: drift 67s -19s ease-in-out infinite alternate-reverse;
+}
+@keyframes drift {
+  from {
+    transform: translateX(-8px);
+  }
+  to {
+    transform: translateX(24px);
+  }
+}
+.windows {
+  animation: lamplight 8s ease-in-out infinite;
+}
+@keyframes lamplight {
+  0%,
+  85%,
+  100% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.73;
+  }
+}
+.ripples {
+  animation: ripples 11s ease-in-out infinite;
+}
+@keyframes ripples {
+  50% {
+    transform: translateX(-6px);
+    opacity: 0.65;
+  }
+}
 @keyframes glimmer {
   50% {
     opacity: 0.68;
@@ -401,6 +442,18 @@ const birds = [
   height: 10%;
   left: 58%;
   top: 41%;
+  animation: glide 32s ease-in-out infinite alternate;
+}
+@keyframes glide {
+  0% {
+    transform: translateX(-50%);
+  }
+  35% {
+    transform: translate(-13%, -10%);
+  }
+  100% {
+    transform: translate(80%, -27%);
+  }
 }
 .torches {
   left: 67%;
@@ -540,6 +593,10 @@ const birds = [
     --tower-base: 19%;
   }
 }
+/* Leave the lantern below the navigation tools on the shorter puzzle sky. */
+:global(.sea.compact) .panorama {
+  --tower-height: min(66%, max(48%, calc(100% - 85px)));
+}
 @media (prefers-reduced-motion: reduce) {
   .dawn,
   .haze,
@@ -551,6 +608,11 @@ const birds = [
   }
   .ferry svg,
   .beam,
+  .clouds path:first-child,
+  .clouds path:last-child,
+  .gulls,
+  .windows,
+  .ripples,
   .glints,
   .trawlers,
   .torches {

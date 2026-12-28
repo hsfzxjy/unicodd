@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { registryStages } from '../src/crossing/registry.ts'
 import {
   fleetInitial,
   fleetMove,
   fleetSolved,
   fleetStages,
+  fleetStamps,
   order,
+  stampOffset,
+  stampAction,
   unpack,
   validateFleet,
   type FleetSpec,
@@ -88,16 +92,57 @@ describe('Fleet', () => {
     }
   })
 
-  it.each(fleetStages)('can reach the goal from every position in $name', ({ fleet }) => {
-    const spec = fleet!
-    validateFleet(spec)
-    const initial = fleetInitial(spec)
-    const boards = [initial]
-    const paths = new Map([[JSON.stringify(initial), 0]])
-    const previous: number[][] = [[]]
-    for (const [index, board] of boards.entries()) {
-      for (const from of board.keys()) {
-        for (const to of board.keys()) {
+  it('lets a stamp move a non-leading boat ahead of other names in the numeric queue', () => {
+    const spec = fleetStages.find((stage) => stage.fleet?.press)!.fleet!
+    const board = fleetInitial(spec)
+    const result = fleetMove(spec, board, stampOffset, 2)
+    if ('error' in result) throw new Error(result.error)
+    expect(unpack(result.board[0])).toEqual(['2', '8', '10'])
+    expect(fleetMove(spec, result.board, stampOffset, 2)).toHaveProperty('error')
+    expect(fleetMove(spec, board, stampOffset, 0)).toHaveProperty('error')
+    expect(fleetMove(spec, board, stampOffset, 3)).toHaveProperty('error')
+    const queue = ['12\u001f⑩', '11\u001f8', '02\u001f2']
+    const changed = fleetMove(spec, queue, stampOffset, 1)
+    if ('error' in changed) throw new Error(changed.error)
+    expect(unpack(changed.board[0])).toEqual(['10', '12'])
+    expect(unpack(queue[0])).toEqual(['12', '⑩'])
+    expect(fleetMove(spec, changed.board, 0, 1)).toHaveProperty('piece', '10')
+  })
+
+  it('uses the selected die and the local pier order when changing a name', () => {
+    const spec = registryStages[2].fleet!
+    const board = fleetInitial(spec)
+    const lower = stampAction(spec, 1, 1)
+    const press = stampAction(spec, 0, 0)
+    expect(fleetMove(spec, board, lower, 0)).toMatchObject({ piece: 'i' })
+    const first = fleetMove(spec, board, lower, 0)
+    if ('error' in first) throw new Error(first.error)
+    expect(unpack(first.board[1])).toEqual(['ı', 'i'])
+    expect(fleetMove(spec, first.board, lower, 1)).toHaveProperty('error')
+    expect(fleetMove(spec, board, press, 0)).toHaveProperty('error')
+    expect(fleetMove(spec, board, press, 2)).toMatchObject({ piece: '10' })
+    expect(fleetMove(spec, board, stampAction(spec, 2, 0), 0)).toHaveProperty('error')
+    expect(board).toEqual(fleetInitial(spec))
+  })
+
+  it.each([...fleetStages, ...registryStages])(
+    'can reach the goal from every position in $name',
+    ({ fleet }) => {
+      const spec = fleet!
+      validateFleet(spec)
+      const initial = fleetInitial(spec)
+      const boards = [initial]
+      const paths = new Map([[JSON.stringify(initial), 0]])
+      const previous: number[][] = [[]]
+      const depth = [0]
+      for (const [index, board] of boards.entries()) {
+        const actions = spec.piers.flatMap((_, from) => [
+          ...spec.piers.map((_, to) => [from, to]),
+          ...fleetStamps(spec).flatMap((_, die) =>
+            unpack(board[from]).map((_, slot) => [stampAction(spec, die, from), slot]),
+          ),
+        ])
+        for (const [from, to] of actions) {
           const result = fleetMove(spec, board, from, to)
           if ('error' in result) continue
           const key = JSON.stringify(result.board)
@@ -105,17 +150,39 @@ describe('Fleet', () => {
             paths.set(key, boards.length)
             boards.push(result.board)
             previous.push([])
+            depth.push(depth[index] + 1)
           }
           previous[paths.get(key)!].push(index)
         }
       }
-    }
-    const goal = boards.findIndex((board) => fleetSolved(spec, board))
-    expect(goal).toBeGreaterThan(0)
-    const reachable = new Set([goal])
-    for (const index of reachable) {
-      for (const prior of previous[index]) reachable.add(prior)
-    }
-    expect(reachable.size).toBe(boards.length)
-  })
+      const goal = boards.findIndex((board) => fleetSolved(spec, board))
+      expect(goal).toBeGreaterThan(0)
+      if (spec !== fleetStages[0].fleet) expect(depth[goal]).toBeGreaterThanOrEqual(3)
+      if (spec === registryStages[2].fleet) {
+        expect(depth[goal]).toBe(9)
+        const afterBothStamps = fleetMove(spec, initial, stampAction(spec, 0, 0), 2)
+        if ('error' in afterBothStamps) throw new Error(afterBothStamps.error)
+        const early = fleetMove(spec, afterBothStamps.board, stampAction(spec, 1, 1), 0)
+        if ('error' in early) throw new Error(early.error)
+        const earlyId = paths.get(JSON.stringify(early.board))
+        const shortest = new Set([goal])
+        for (const index of shortest) {
+          for (const prior of previous[index]) {
+            if (depth[prior] + 1 === depth[index]) shortest.add(prior)
+          }
+        }
+        expect(earlyId).toBeDefined()
+        expect(shortest.has(earlyId!)).toBe(false)
+        // All shortest paths include a transfer before the second stamp and after it.
+        for (const prior of previous[goal]) {
+          if (depth[prior] + 1 === depth[goal]) expect(boards[prior].join('')).not.toMatch(/[I⑩]/u)
+        }
+      }
+      const reachable = new Set([goal])
+      for (const index of reachable) {
+        for (const prior of previous[index]) reachable.add(prior)
+      }
+      expect(reachable.size).toBe(boards.length)
+    },
+  )
 })

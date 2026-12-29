@@ -277,9 +277,11 @@ function replay() {
     <section v-if="state.current < 0 || ending" class="cover">
       <h1 ref="heading" tabindex="-1">{{ ending ? 'Daybreak' : 'UNICODD' }}</h1>
       <div v-if="!ending" class="cover-subtitle">The Night Crossing</div>
-      <p v-if="ending">
-        UNICODD is tied up at last. Two cups of tea sit on the bollard. For the first time in thirty
-        years, neither of you has a shift to get back to.
+      <p v-if="ending" class="cover-verse">
+        <span>UNICODD rests beside the quay.</span>
+        <span>Alone, the lighthouse watches the sea.</span>
+        <span>Two cups of tea beneath rosy skies.</span>
+        <span>With Nell beside you, enjoy the sunrise.</span>
       </p>
       <p v-else class="cover-verse">
         <span>Last watch in the lighthouse.</span>

@@ -172,7 +172,7 @@ h2 {
   margin: 18px 0 25px;
   max-width: 32em;
 }
-.intro .cover .cover-verse {
+.cover .cover-verse {
   font:
     500 clamp(17px, 2vw, 22px)/1.5 Georgia,
     serif;
@@ -393,7 +393,7 @@ dialog [aria-current] {
     font-size: 16px;
     margin: 12px 0 17px;
   }
-  .intro .cover .cover-verse {
+  .cover .cover-verse {
     font-size: 16px;
     line-height: 1.4;
   }
@@ -434,7 +434,7 @@ dialog [aria-current] {
     max-width: 42em;
     margin: 8px 0 12px;
   }
-  .intro .cover .cover-verse {
+  .cover .cover-verse {
     line-height: 1.3;
   }
 }

@@ -7,7 +7,7 @@ export const registryStages: Stage[] = [
     radio: 'The island clerk’s waving a sheet of paper at us. She wants her boats back in order.',
     reply: 'She’s stopped waving. I think we’ve got the right list.',
     instruction: 'Tap the stamp to see the new order. A boat can change its name anywhere in line.',
-    fact: 'The number pier reads 10 as a number. The circled ⑩ has to be printed as digits first.',
+    fact: 'The compatibility press changes ⑩ to 10, which the number pier can compare with other decimal digit runs.',
     fleet: {
       stamps: ['press'],
       piers: [
@@ -39,7 +39,7 @@ export const registryStages: Stage[] = [
     name: 'Two ledgers',
     radio: 'She’s got two books open now. One for the numbers, one for the names.',
     reply: 'Both books shut. She’s putting the kettle on.',
-    fact: '10 and 010 tie at the number pier. The one that arrives first keeps its place.',
+    fact: 'The compatibility press turns ⑩ into 10; English lowercase turns I into i. At their piers these changes affect sorting.',
     fleet: {
       stamps: ['press', 'lower'],
       piers: [

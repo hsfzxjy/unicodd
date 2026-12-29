@@ -30,7 +30,7 @@ const lights: Stage[] = [
     name: 'Crosswind',
     radio: 'The letters are still there. It’s the little strokes that blew off course.',
     reply: 'Both lit. I’ll take her between them.',
-    fact: 'These two accents even have neighbouring numbers, U+0300 and U+0301.',
+    fact: 'The grave and acute are different combining marks. Moving them changes which letter carries each mark.',
     instruction: 'The last piece lifts first. Match both flags at once.',
     docks: [dock('01', 'A' + acute, 'À'), dock('21', 'E' + grave, 'É'), dock('10')],
     routes: [
@@ -82,7 +82,7 @@ const lights: Stage[] = [
     name: 'Low hum',
     radio: 'My radio’s picking up a hum. Is that coming from your end?',
     reply: 'There it is again. Low as a bell.',
-    fact: 'Either order gives Ậ. Split lays out A, dot, then hat. The hat lifts first.',
+    fact: 'On A, either order of these two marks composes to Ậ. Split gives A, dot below, then circumflex.',
     docks: [
       dock('00', circumflex),
       dock('02', dotBelow),
@@ -105,7 +105,7 @@ const lights: Stage[] = [
     name: 'Customs',
     radio: 'One passenger on our last run. He said he came to see UNICODD home.',
     reply: 'He brought a folding chair. Sitting right out on the car deck.',
-    fact: 'A single mark can move from one letter to another. Unicode calls it a combining mark.',
+    fact: 'Ậ contains two combining marks. Split separates them; the dot can move to O and the circumflex to E.',
     docks: [
       dock('00', 'Ậ', 'A'),
       dock('01', '', '', 'split'),
@@ -126,7 +126,7 @@ const lights: Stage[] = [
     name: 'Return passage',
     radio: 'There was a ring of lights on the old pier. Do you remember the top one?',
     reply: 'I used to climb out and kick the post when it went dark.',
-    fact: 'Ọ and Ê can each travel as a single code point. A loose mark needs a carrier.',
+    fact: 'Ọ and Ạ each fit in a single code point. A precomposed letter can carry a mark across the swell.',
     docks: [
       dock('00', 'A', 'Ạ'),
       dock('02', circumflex),
@@ -151,7 +151,7 @@ const lights: Stage[] = [
     name: 'Undertow',
     radio: 'Tower, you’re breaking up. I’m going to try the other set.',
     reply: 'Still with me? The lamps are clear. I can barely hear you.',
-    fact: 'The Press packs the lamp into one code point. The Split gives it back in canonical order.',
+    fact: 'Split decomposes Ậ into A, dot below and circumflex in canonical order. Press can compose those pieces again.',
     docks: [
       dock('00', 'Ậ', 'Â'),
       dock('02', 'E', 'Ệ'),

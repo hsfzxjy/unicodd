@@ -6,7 +6,7 @@ export const narrowsStages: Stage[] = [
     radio: 'That little station on the reef takes a whole flag at once. I can see it from here.',
     reply: 'There’s the American flag. I thought they’d sent the Australian one.',
     instruction: 'The reef takes one group. Watch the flags change as letters leave the front.',
-    fact: 'The first two regional letters pair up. Take one away and the next two become a flag.',
+    fact: 'The UTF-16 gate can take one regional indicator from the front. The two remaining regional letters form a new flag.',
     cable: {
       lines: [
         { encoding: 'UTF-8', width: 4, start: '🇦🇺🇸', goal: '🇲🇨' },
@@ -21,7 +21,7 @@ export const narrowsStages: Stage[] = [
     name: 'Spare hands',
     radio: 'The cook’s waving a pan. I think she wants the mechanic to take over.',
     reply: 'He’s got his wrench now. She can get back to the galley.',
-    fact: 'The joiner can travel with a picture. Between a person and a wrench it makes one group.',
+    fact: 'A scalar-based gate can split an emoji sequence; the grapheme gate keeps its current cluster intact.',
     cable: {
       lines: [
         { encoding: 'UTF-8', width: 4, start: '👩‍🍳', goal: '👨‍🔧B' },
@@ -37,7 +37,7 @@ export const narrowsStages: Stage[] = [
     radio:
       'I can hear a bell under the radio chatter. The reef station wants its old call sign back.',
     reply: 'One clear note. They’ve got it.',
-    fact: 'E and its accent travel together as one group. Pressing them into É also saves a byte in UTF-8.',
+    fact: 'The grapheme gate can take E plus acute as one cluster and its NFC receiver composes them to É.',
     cable: {
       lines: [
         { encoding: 'UTF-8', width: 4, start: 'É🐟', goal: 'É' },

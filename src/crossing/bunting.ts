@@ -149,7 +149,7 @@ export const buntingStages: Stage[] = [
     radio: 'Somebody’s run a line of flags up the mast. I can see a wrench.',
     reply: 'That’s our mechanic. I wondered where she’d got to.',
     instruction: 'Lift a piece, then tap a gap. Make one flag.',
-    fact: 'The invisible joiner lets two pictures share a single flag.',
+    fact: 'The zero-width joiner between a person and a wrench lets the sequence form a single grapheme cluster.',
     bunting: { start: '🧑🔧' + join, views: [full('🧑‍🔧')] },
     docks: [],
     routes: [],
@@ -159,7 +159,7 @@ export const buntingStages: Stage[] = [
     radio: 'There’s the cook. They’re waving at each other across the deck.',
     reply: 'She’s saved him a plate. He’s been on duty since noon.',
     instruction: 'A skin tone travels with the picture just before it.',
-    fact: 'A skin tone and a joiner can both sit inside one emoji.',
+    fact: 'An emoji modifier and a zero-width joiner can be part of the same grapheme cluster.',
     bunting: { start: '👨🍳🏽' + join + '👩🔧' + join, views: [full('👩🏽‍🍳', '👨‍🔧')] },
     docks: [],
     routes: [],
@@ -169,7 +169,7 @@ export const buntingStages: Stage[] = [
     radio: 'Every spring, Dad repainted UNICODD’s name. I’d untie these flags for him.',
     reply: 'Funny. I’d forgotten how bright they were.',
     instruction: 'Lift a whole flag from either line. Watch the other pairs shift.',
-    fact: 'A country flag is made from two regional indicator letters.',
+    fact: 'A flag emoji such as the Canadian flag is formed from a pair of regional indicator characters.',
     bunting: {
       start: '🇲🇸🇨🇽🇺🇦',
       flagsOnly: true,
@@ -183,7 +183,7 @@ export const buntingStages: Stage[] = [
     radio: 'I took a picture from the bow. That’s a different set of flags.',
     reply: 'The first one’s tucked behind the mast. I see it now.',
     instruction: 'The bow misses the first piece. Match both lines. "Any" matches one flag.',
-    fact: 'Remove the first regional letter and every pair can change.',
+    fact: 'Hide the first regional indicator and the remaining letters pair up from a different starting point.',
     bunting: {
       start: '🇲🇸🇨🇷🇦🇽🇺🇧',
       flagsOnly: true,
@@ -197,7 +197,7 @@ export const buntingStages: Stage[] = [
     radio: 'Someone’s tied a knot halfway along. I can’t get it loose.',
     reply: 'There’s a gap now. I can see the rope through it.',
     instruction: 'A tied piece stays in its slot. Which invisible piece joins the pictures?',
-    fact: 'A zero-width space makes a break. A zero-width joiner can bind two pictures.',
+    fact: 'A zero-width space forms a separate group here, while a zero-width joiner binds the person and tool in each emoji.',
     bunting: {
       start: '🍳' + space + join + '👩👨🔧' + join,
       fixed: [4],
@@ -211,7 +211,7 @@ export const buntingStages: Stage[] = [
     radio: 'The old camera cuts off the first three units. Has it always done that?',
     reply: 'I can read the direction board now. Let me swing round for a better look.',
     instruction: 'The camera cuts in UTF-16 units. A double stitch takes two.',
-    fact: 'UTF-16 needs two units for many emoji. A cut between them breaks the character.',
+    fact: 'The camera skips three UTF-16 code units, not three Unicode characters. A cut inside a surrogate pair is invalid.',
     bunting: {
       start: '🇺🇨🔧🧑🇦🇸' + join + '🇲🇽',
       views: [

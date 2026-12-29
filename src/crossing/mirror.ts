@@ -184,7 +184,7 @@ export const mirrorStages: Stage[] = [
     'Two names',
     'There’s another name on the back of the ticket. I can’t quite make it out.',
     'Lev! He’s the one with the folding chair.',
-    'An isolated number reads left to right. The arrows turn with the names beside them.',
+    'The independent number panel keeps 12 left to right, while the angle signs mirror in the Hebrew panels.',
     { kind: 'direction', source: 'A<דנה12>לב', dividers: [2, 8], goal: 'Aהנד>12בל<' },
     'The names share a rail. Give each its own panel.',
   ),

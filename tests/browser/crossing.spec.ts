@@ -33,12 +33,24 @@ async function start(page: Page) {
 test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ page }) => {
   await start(page)
   const spot = page.locator('.beam-spot')
-  const initialAim = await page
-    .locator('.beam-marker.target')
-    .evaluate((e) => (e as HTMLElement).offsetLeft)
-  await expect.poll(() => spot.evaluate((e) => (e as HTMLElement).offsetLeft)).toBe(initialAim)
+  const marker = page.locator('.beam-marker.target')
+  const centerX = (e: Element) => {
+    const r = e.getBoundingClientRect()
+    return r.left + r.width / 2
+  }
+  const initialAim = await marker.evaluate(centerX)
+  await expect
+    .poll(async () => Math.abs((await spot.evaluate(centerX)) - (await marker.evaluate(centerX))))
+    .toBeLessThan(3)
   await expect(page.locator('.guiding-light')).not.toHaveCSS('animation-name', 'none')
-  await expect(page.locator('.beam')).toHaveCSS('clip-path', /polygon/)
+  await expect(page.locator('canvas.beam')).toHaveCount(1)
+  expect(
+    await page
+      .locator('canvas.beam')
+      .evaluate(
+        (e) => (e as HTMLCanvasElement).getContext('2d')!.getImageData(256, 80, 1, 1).data[3],
+      ),
+  ).toBeGreaterThan(0)
   await expect(page.locator('.lamp-key')).toHaveCount(0)
   await expect(dock(page, 0).locator('.flag')).toHaveCount(0)
   await expect(dock(page, 1).locator('.flag')).toBeVisible()
@@ -47,9 +59,7 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await expect(reward).toBeVisible()
   await expect(reward).toHaveCSS('animation-name', 'reward-card-pop')
   await expect(reward).toContainText('U+0301')
-  await expect
-    .poll(() => spot.evaluate((e) => (e as HTMLElement).offsetLeft))
-    .toBeGreaterThan(initialAim)
+  await expect.poll(() => spot.evaluate(centerX)).toBeGreaterThan(initialAim)
   await expect(reward.getByRole('button', { name: 'Sail on' })).toBeVisible()
   await reward.getByRole('button', { name: 'Close logbook' }).click()
   const next = page.getByRole('button', { name: 'Sail on' })

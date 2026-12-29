@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { guideCone, harbourLight } from './light'
+import { beamRadiance, guideRay, harbourLight } from './light'
 
 const props = defineProps<{
   progress: number
@@ -38,42 +38,42 @@ const home = computed(() => props.ending || (crossing.value === 1 && props.lit))
 const panorama = ref<HTMLElement>()
 const beamSource = ref<HTMLElement>()
 const beamTarget = ref<HTMLElement>()
+const beamCanvas = ref<HTMLCanvasElement>()
 const beamStyle = ref<Record<string, string>>({})
 let resizeObserver: ResizeObserver | undefined
 function aimLight() {
   const source = beamSource.value
   const target = beamTarget.value
   if (!source || !target) return
-  const polygon = (spread: number) => {
-    const points = guideCone(
-      [source.offsetLeft, source.offsetTop],
-      [target.offsetLeft, target.offsetTop],
-      spread,
-    )
-    return (
-      'polygon(' +
-      points.map(([x, y]) => x.toFixed(2) + 'px ' + y.toFixed(2) + 'px').join(',') +
-      ')'
-    )
-  }
-  const reach = Math.hypot(
-    target.offsetLeft - source.offsetLeft,
-    target.offsetTop - source.offsetTop,
-  )
+  const ray = guideRay([source.offsetLeft, source.offsetTop], [target.offsetLeft, target.offsetTop])
   beamStyle.value = {
-    '--beam-core': polygon(0.76),
-    '--beam-halo': polygon(1.22),
-    '--beam-mask':
-      'radial-gradient(circle ' +
-      (reach * 1.07).toFixed(2) +
-      'px at ' +
-      source.offsetLeft +
-      'px ' +
-      source.offsetTop +
-      'px, #000 0%, #000 58%, #0008 82%, transparent 100%)',
+    '--beam-length': ray.length.toFixed(2) + 'px',
+    '--beam-angle': ray.angle.toFixed(6) + 'rad',
+    '--beam-width': ray.width.toFixed(2) + 'px',
+    '--spot-width': ray.spotWidth.toFixed(2) + 'px',
+    '--spot-height': ray.spotHeight.toFixed(2) + 'px',
   }
 }
+function paintBeamTexture() {
+  const canvas = beamCanvas.value
+  const context = canvas?.getContext('2d')
+  if (!canvas || !context) return
+  const { width, height } = canvas
+  const image = context.createImageData(width, height)
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) {
+      const a = beamRadiance(x / (width - 1), (y / (height - 1)) * 2 - 1)
+      const offset = (y * width + x) * 4
+      image.data[offset] = 255
+      image.data[offset + 1] = 227
+      image.data[offset + 2] = 164
+      image.data[offset + 3] = Math.round(a * 255)
+    }
+  }
+  context.putImageData(image, 0, 0)
+}
 onMounted(() => {
+  paintBeamTexture()
   aimLight()
   if (panorama.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(aimLight)
@@ -296,9 +296,22 @@ const birds = [
       <div class="guiding-light" :style="beamStyle">
         <i ref="beamSource" class="beam-marker source"></i>
         <i ref="beamTarget" class="beam-marker target"></i>
-        <div class="beam-halo"></div>
-        <div class="beam"></div>
-        <div class="beam-spot"></div>
+        <div class="light-ray">
+          <canvas ref="beamCanvas" class="beam" width="512" height="160"></canvas>
+          <div class="beam-spot">
+            <svg class="beam-ripples" viewBox="0 0 140 30" preserveAspectRatio="none" fill="none">
+              <g stroke="#ffe1a1" stroke-linecap="round">
+                <path d="M24 7h25m9 0h27m12 0h15M38 11h36m11 0h34" opacity=".38" />
+                <path
+                  d="M15 15h32m7 0h46m10 0h14M28 19h33m8 0h39"
+                  opacity=".82"
+                  stroke-width="1.4"
+                />
+                <path d="M38 23h21m8 0h42M46 27h20m9 0h18" opacity=".45" />
+              </g>
+            </svg>
+          </div>
+        </div>
       </div>
       <svg class="tower" viewBox="0 0 170 178">
         <defs>
@@ -695,10 +708,9 @@ const birds = [
   inset: 0;
   transform-origin: 83% var(--lamp-y);
   animation: guide-sway 6.8s ease-in-out infinite;
-  opacity: calc(0.58 * var(--lamp));
+  opacity: calc(0.85 * var(--lamp));
   transition: opacity 1.6s ease-in-out;
   pointer-events: none;
-  filter: blur(2px);
 }
 .beam-marker {
   position: absolute;
@@ -714,33 +726,53 @@ const birds = [
   left: var(--beam-x);
   top: var(--beam-y);
 }
-.beam,
-.beam-halo {
+.light-ray {
   position: absolute;
-  inset: 0;
-  mask-image: var(--beam-mask, none);
-  transition: clip-path 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
-}
-.beam-halo {
-  clip-path: var(--beam-halo, polygon(83% var(--lamp-y), 83% var(--lamp-y), 83% var(--lamp-y)));
-  background: linear-gradient(180deg, #ffedb95c 12%, #ffda8930 55%, #ffda8910 84%, transparent 96%);
+  left: 83%;
+  top: var(--lamp-y);
+  width: var(--beam-length, 0px);
+  height: var(--beam-width, 0px);
+  transform-origin: 0 50%;
+  transform: translateY(-50%) rotate(var(--beam-angle, 0rad));
+  transition:
+    width 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
+    height 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
+    transform 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
 }
 .beam {
-  clip-path: var(--beam-core, polygon(83% var(--lamp-y), 83% var(--lamp-y), 83% var(--lamp-y)));
-  background: linear-gradient(180deg, #fff2bca1 10%, #ffdc8965 48%, #ffdb8928 83%, transparent 96%);
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .beam-spot {
   position: absolute;
-  left: var(--beam-x);
-  top: var(--beam-y);
+  left: 100%;
+  top: 50%;
   width: var(--spot-width);
-  height: clamp(9px, 5%, 20px);
+  height: var(--spot-height, 14px);
   border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse, #ffe4a570 0%, #ffd57e28 58%, transparent 76%);
+  /* The spot is attached to the beam endpoint, then counter-rotated so its
+     ellipse and broken reflection lines remain parallel to the water. */
+  transform: translate(-50%, -50%) rotate(calc(-1 * var(--beam-angle, 0rad)));
+  background: radial-gradient(ellipse closest-side, #ffe4a55c, #ffd57e21 54%, transparent 100%);
   transition:
-    left 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
-    top 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
+    width 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
+    height 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
+    transform 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
+}
+.beam-ripples {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image: radial-gradient(ellipse, #000 20%, #0009 52%, transparent 77%);
+  animation: light-on-water 4.5s ease-in-out infinite;
+}
+@keyframes light-on-water {
+  50% {
+    opacity: 0.6;
+    transform: translateX(2px);
+  }
 }
 @keyframes guide-sway {
   0%,
@@ -752,7 +784,7 @@ const birds = [
   }
 }
 .lit .guiding-light {
-  opacity: calc(0.94 * var(--lamp));
+  opacity: var(--lamp);
 }
 .village {
   height: 26%;

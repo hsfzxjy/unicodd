@@ -34,20 +34,38 @@ export function harbourLight(progress: number, ending: boolean) {
 
 type Point = [number, number]
 
-// The light opens across the ray, not horizontally on the water. A horizontal
-// base collapses visually when the beam travels a long way at a shallow angle.
-export function guideCone(origin: Point, target: Point, spread = 1): Point[] {
+// A ray and its surface footprint are placed in the same coordinate system.
+// Stretch the normalized light texture along the ray, then flatten its end
+// into an ellipse following the water's perspective.
+export function guideRay(origin: Point, target: Point) {
   const dx = target[0] - origin[0]
   const dy = target[1] - origin[1]
   const length = Math.hypot(dx, dy)
-  const nx = length > 0 ? -dy / length : 0
-  const ny = length > 0 ? dx / length : 1
-  const radius = Math.min(65, Math.max(23, length * 0.095)) * spread
-  const aperture = 2.3 * spread
-  return [
-    [origin[0] + nx * aperture, origin[1] + ny * aperture],
-    [origin[0] - nx * aperture, origin[1] - ny * aperture],
-    [target[0] - nx * radius, target[1] - ny * radius],
-    [target[0] + nx * radius, target[1] + ny * radius],
-  ]
+  const width = Math.min(150, Math.max(55, length * 0.18))
+  return {
+    length,
+    angle: Math.atan2(dy, dx),
+    width,
+    spotWidth: width * 0.85,
+    spotHeight: Math.min(26, Math.max(12, width * 0.17)),
+  }
+}
+
+function fade(from: number, to: number, n: number) {
+  const t = Math.max(0, Math.min(1, (n - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
+
+// A soft approximation to light scattered by air. At a given distance each
+// cross-section is Gaussian, with a weaker, wider haze. The ray tapers near
+// the lantern and fades only at its water intersection. There is no polygon
+// edge, including at the limits of the texture.
+export function beamRadiance(distance: number, lateral: number) {
+  if (distance <= 0 || distance >= 1 || Math.abs(lateral) >= 1) return 0
+  const sigma = 0.037 + 0.3 * distance
+  const core = Math.exp(-0.5 * (lateral / sigma) ** 2)
+  const haze = Math.exp(-0.5 * (lateral / (sigma * 1.85)) ** 2)
+  const along = fade(0, 0.025, distance) * (1 - fade(0.94, 1, distance))
+  const edge = 1 - fade(0.78, 1, Math.abs(lateral))
+  return (0.27 * core + 0.06 * haze) * (1 - 0.38 * distance) * along * edge
 }

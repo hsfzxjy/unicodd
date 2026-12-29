@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guideCone, harbourLight } from '../src/crossing/light'
+import { beamRadiance, guideRay, harbourLight } from '../src/crossing/light'
 
 describe('harbour light over the voyage', () => {
   it('opens under a moon and stars and reaches sunrise only at Daybreak', () => {
@@ -39,25 +39,29 @@ describe('harbour light over the voyage', () => {
   })
 })
 
-describe('guiding beam geometry', () => {
-  it('keeps the illuminated cone perpendicular to its axis at shallow and steep angles', () => {
+describe('guiding beam geometry and scattered light', () => {
+  it('ends the ray at its water footprint at shallow and steep angles', () => {
+    const origin: [number, number] = [1062, 80]
     for (const target of [
       [80, 230],
       [850, 235],
       [1100, 240],
     ] as [number, number][]) {
-      const origin: [number, number] = [1062, 80]
-      const [a, b, c, d] = guideCone(origin, target)
-      const dx = target[0] - origin[0],
-        dy = target[1] - origin[1]
-      const vx = d[0] - c[0],
-        vy = d[1] - c[1]
-      expect(Math.abs(dx * vx + dy * vy)).toBeLessThan(1e-7)
-      expect((a[0] + b[0]) / 2).toBeCloseTo(origin[0])
-      expect((a[1] + b[1]) / 2).toBeCloseTo(origin[1])
-      expect((c[0] + d[0]) / 2).toBeCloseTo(target[0])
-      expect((c[1] + d[1]) / 2).toBeCloseTo(target[1])
-      expect(Math.hypot(vx, vy)).toBeGreaterThanOrEqual(45.99)
+      const ray = guideRay(origin, target)
+      expect(origin[0] + ray.length * Math.cos(ray.angle)).toBeCloseTo(target[0])
+      expect(origin[1] + ray.length * Math.sin(ray.angle)).toBeCloseTo(target[1])
+      expect(ray.spotWidth).toBeGreaterThan(ray.spotHeight)
+      expect(ray.width).toBeGreaterThanOrEqual(55)
     }
+  })
+
+  it('fades smoothly across the air rather than clipping a triangle', () => {
+    expect(beamRadiance(0, 0)).toBe(0)
+    expect(beamRadiance(1, 0)).toBe(0)
+    expect(beamRadiance(0.6, 1)).toBe(0)
+    expect(beamRadiance(0.6, 0)).toBeGreaterThan(beamRadiance(0.6, 0.3))
+    expect(beamRadiance(0.6, 0.3)).toBeGreaterThan(beamRadiance(0.6, 0.8))
+    expect(beamRadiance(0.6, 0.2)).toBeCloseTo(beamRadiance(0.6, -0.2))
+    expect(beamRadiance(0.95, 0)).toBeGreaterThan(0)
   })
 })

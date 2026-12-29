@@ -1,8 +1,0 @@
-Public copy
-Keep the exact report title, technical body, approved test sample and public record and file references. Omit or mark the contact value after Duty contact in each body. Keep the label, surrounding punctuation and desk comment. The same spelling in an approved keyboard sample remains evidence.
-
-Review copy
-Keep contact fields, mail addresses, internal owner associations, private filenames and original digests in the review workspace.
-
-Export checks
-Check the body, JSON, search index and excerpts, record metadata, filenames, manifest and export log.

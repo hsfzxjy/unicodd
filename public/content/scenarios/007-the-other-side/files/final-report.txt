@@ -1,3 +1,0 @@
-GATEWAY RECONCILIATION / 8C2F
-
-Both owner-bound receipts have vault confirmations for their exact resources. The receiver has the original transport capture from the verified dispatch. Application ingestion and its acknowledgments are a separate check at spool-13.

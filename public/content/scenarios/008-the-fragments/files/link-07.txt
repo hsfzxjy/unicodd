@@ -1,5 +1,0 @@
-Link 07 / archival sweep 8C2F
-49 bytes received. The recorded network buffer starts are 0, 1, 10, 15, 30, 38 and 48.
-
-Use capture OFFSET COUNT to read original bytes. Offsets are zero-based. The capture command accepts hexadecimal offsets with a 0x prefix. The frame-check and quarantine commands use decimal offsets.
-The dump shows where each network read started. Select a byte cell to put its decimal offset in the active command field.

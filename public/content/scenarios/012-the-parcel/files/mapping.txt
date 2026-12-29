@@ -1,5 +1,0 @@
-layout shows current physical paths, source IDs and comparison clashes. The receiver manifest keeps each original name and binds the physical path to its approved file, record and bytes. A shared digest does not make two source files interchangeable.
-
-place <desk-or-file> <path> moves existing files. FR-201 or FR-202 moves both files for that desk to a relative folder and preserves their exact basenames. Use . for the root. An individual pub-ID takes its complete relative path. Use slash-separated ASCII components with letters, digits, hyphens, underscores or dots. The two approved body names in /client/opening.txt are the Unicode leaf exceptions.
-
-probe-path compares target names. NFC or lowercase can introduce a collision. NFKC can turn a fullwidth slash into a separator. Trials leave placements intact. roundtrip adds start.json, then checks the manifest and the two client lookups independently on all three receivers.

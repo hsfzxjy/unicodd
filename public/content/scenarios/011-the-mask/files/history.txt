@@ -1,5 +1,0 @@
-08:45 preview job matched one visible spelling and missed a decomposed source
-09:03 neutral example recorded both spellings · Équipe / Équipe · literal É and E + U+0301
-09:09 preview clean · serializer still read the original cache with staff fields
-09:18 publication held pending inspection of JSON, index, metadata, filenames, manifest and log
-09:32 browser and serializer review windows filed against the sealed source bytes

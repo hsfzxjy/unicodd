@@ -8,7 +8,7 @@ function dock(page: Page, index: number) {
 }
 
 async function start(page: Page) {
-  await page.goto('/crossing.html')
+  await page.goto('/')
   await page.getByRole('button', { name: 'Take the watch' }).click()
   await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
 }

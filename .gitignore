@@ -5,3 +5,5 @@ src/lib/wasm/pkg/
 playwright-report/
 test-results/
 /.codex-remote-attachments/
+/private/
+/AGENTS.md

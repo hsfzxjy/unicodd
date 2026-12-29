@@ -30,12 +30,6 @@ pub(crate) fn collect(scalars: impl Iterator<Item = char>) -> Result<String, Eng
     Ok(result)
 }
 
-pub(crate) fn remove_scalar(text: &str, scalar: char) -> String {
-    text.chars()
-        .filter(|character| *character != scalar)
-        .collect()
-}
-
 pub(crate) fn text_limit() -> EngineError {
     EngineError::new(
         ErrorCode::ResourceLimit,

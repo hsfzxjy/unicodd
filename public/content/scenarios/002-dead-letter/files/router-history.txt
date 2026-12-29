@@ -1,9 +1,0 @@
-POSTBOX-03 / ROLLOUT RECORD
-Active profile: 2.8.1-r1
-
-2026-08-12  2.7.4     Quarantine compared the normalized header.
-2026-08-19  2.8.0     Header cleanup moved to the delivery resolver to repair imported contacts.
-2026-08-20  2.8.1-r1  Partial rollback of the header adapter after retry failures. Contact-import repair remained enabled.
-
-Intake for notice 2917 names legacy header and envelope writer 2.8.1-r1 and acceptance run R-2917.
-The intake counter, fixture directory and transport monitor each retained a subset of the run. The export is /spool/retained-tests.txt.

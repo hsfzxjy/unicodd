@@ -1,3 +1,4 @@
+import initWasm, { normalize_text } from '../lib/wasm/pkg/unicodd_core.js'
 import { unpairedSurrogate } from '../lib/unicode.ts'
 import type { Result } from '../types.ts'
 import { cableInitial, cableMove, cableSolved, validateCable, type CableSpec } from './cable.ts'
@@ -104,13 +105,12 @@ export function boardKind(stage: Stage) {
 }
 
 export async function loadNormalizer(): Promise<Normalize> {
-  const wasm = await import('../lib/wasm/pkg/unicodd_core.js')
-  await wasm.default()
+  await initWasm()
   const encoder = new TextEncoder()
   return (text, form) => {
     const offset = unpairedSurrogate(text)
     if (offset !== undefined) throw new Error(`Unpaired surrogate at UTF-16 offset ${offset}.`)
-    const result: Result<string> = JSON.parse(wasm.normalize_text(encoder.encode(text), form))
+    const result: Result<string> = JSON.parse(normalize_text(encoder.encode(text), form))
     if (!result.ok || typeof result.value !== 'string') {
       throw new Error('The Unicode engine could not normalize this text.')
     }

@@ -1,5 +1,4 @@
 use icu_normalizer::DecomposingNormalizer;
-use serde::Serialize;
 
 use crate::unicode::{collect, text_limit};
 use crate::{EngineError, MAX_TEXT_BYTES};
@@ -50,73 +49,6 @@ pub fn skeleton(text: &str) -> Result<String, EngineError> {
     collect(nfd.normalize_iter(prototypes))
 }
 
-fn script(scalar: char) -> &'static str {
-    let point = u32::from(scalar);
-    let index = data::SCRIPTS.partition_point(|&(_, last, _)| last < point);
-    data::SCRIPTS
-        .get(index)
-        .filter(|&&(first, _, _)| first <= point)
-        .map_or("Unknown", |&(_, _, script)| script)
-}
-
-#[derive(Serialize)]
-pub struct Confusable {
-    pub scalar: char,
-    pub script: &'static str,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScalarDetails {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    pub script: &'static str,
-    pub confusables: Vec<Confusable>,
-    pub confusables_truncated: bool,
-    pub unicode_version: &'static str,
-}
-
-pub fn scalar_details(scalar: char) -> ScalarDetails {
-    const LIMIT: usize = 16;
-    let script_of_scalar = script(scalar);
-    let key = skeleton(scalar.encode_utf8(&mut [0; 4])).expect("single scalar fits the limit");
-    // The last NFD step can change a prototype. Include the normalized key
-    // itself when it is also a scalar, and verify candidates with the full algorithm.
-    let nfd = DecomposingNormalizer::new_nfd();
-    let prototype = key.chars().next().filter(|ch| ch.len_utf8() == key.len());
-    let mut confusables: Vec<_> = data::CONFUSABLES
-        .iter()
-        .filter(|&&(_, prototype)| prototype == key || nfd.normalize(prototype) == key)
-        .map(|&(candidate, _)| candidate)
-        .chain(prototype)
-        .filter(|&candidate| {
-            candidate != scalar
-                && skeleton(candidate.encode_utf8(&mut [0; 4])).is_ok_and(|value| value == key)
-        })
-        .map(|candidate| Confusable {
-            scalar: candidate,
-            script: script(candidate),
-        })
-        .collect();
-    confusables.sort_unstable_by_key(|candidate| {
-        (
-            candidate.script == script_of_scalar
-                || matches!(candidate.script, "Common" | "Inherited"),
-            candidate.scalar,
-        )
-    });
-    confusables.dedup_by_key(|candidate| candidate.scalar);
-    let confusables_truncated = confusables.len() > LIMIT;
-    confusables.truncate(LIMIT);
-    ScalarDetails {
-        name: unicode_names2::name(scalar).map(|name| name.to_string()),
-        script: script_of_scalar,
-        confusables,
-        confusables_truncated,
-        unicode_version: SECURITY_UNICODE_VERSION,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +56,5 @@ mod tests {
     #[test]
     fn property_ranges_are_nonoverlapping() {
         assert!(data::IGNORABLE.windows(2).all(|pair| pair[0].1 < pair[1].0));
-        assert!(data::SCRIPTS.windows(2).all(|pair| pair[0].1 < pair[1].0));
     }
 }

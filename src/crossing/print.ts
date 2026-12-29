@@ -1,6 +1,6 @@
-import { evaluate } from '../lib/wasm/pkg/unicodd_core.js'
+import { case_fold_text, skeleton_text } from '../lib/wasm/pkg/unicodd_core.js'
 import { unpairedSurrogate } from '../lib/unicode.ts'
-import type { Evaluation, Program, Result } from '../types.ts'
+import type { Result } from '../types.ts'
 import type { Board, Stage } from './rules.ts'
 
 export const dieNames = {
@@ -25,30 +25,15 @@ export const printRules = [
   'The press uses compatibility normalization. The skeleton stamp redraws lookalikes.',
 ]
 
-const encode = (data: unknown) => new TextEncoder().encode(JSON.stringify(data))
-const programs = new Map<Die, Uint8Array>()
+const encoder = new TextEncoder()
 const cache = new Map<string, string>()
 
 function transform(kind: 'caseFold' | 'skeleton', text: string) {
-  let program = programs.get(kind)
-  if (!program) {
-    const graph: Program = {
-      version: 1,
-      inputs: ['text'],
-      nodes: [
-        { id: 'source', op: 'input', input: 'text' },
-        { id: 'stamp', op: kind, args: ['source'] },
-        { id: 'same', op: 'textEqual', args: ['source', 'stamp'] },
-      ],
-      checks: [{ id: 'same', node: 'same', expected: false }],
-    }
-    program = encode(graph)
-    programs.set(kind, program)
-  }
-  const result: Result<Evaluation> = JSON.parse(evaluate(program, encode({ text }), true))
-  const value = result.ok && result.value.trace?.find((record) => record.id === 'stamp')?.result
-  if (!value || value.type !== 'text') throw new Error('The Unicode stamp could not run.')
-  return value.value
+  const operation = kind === 'caseFold' ? case_fold_text : skeleton_text
+  const result: Result<string> = JSON.parse(operation(encoder.encode(text)))
+  if (!result.ok || typeof result.value !== 'string')
+    throw new Error('The Unicode stamp could not run.')
+  return result.value
 }
 
 export function stamp(kind: Die, text: string): string {

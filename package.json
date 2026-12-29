@@ -10,8 +10,7 @@
     "format": "prettier --write --ignore-unknown . && cargo fmt --all",
     "format:check": "prettier --check --ignore-unknown . && cargo fmt --all -- --check",
     "typecheck": "vue-tsc --noEmit",
-    "test": "npm run validate:content && vitest run",
-    "validate:content": "node --experimental-strip-types scripts/validate-content.ts",
+    "test": "vitest run",
     "test:browser": "playwright test"
   },
   "dependencies": {

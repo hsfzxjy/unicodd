@@ -1,9 +1,19 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const cwd = fileURLToPath(new URL('../', import.meta.url))
 const version = '0.2.130'
-const bindgen = execFileSync('wasm-bindgen', ['--version'], { cwd, encoding: 'utf8' }).trim()
+const localCli = join(
+  cwd,
+  'target',
+  'wasm-cli',
+  'bin',
+  process.platform === 'win32' ? 'wasm-bindgen.exe' : 'wasm-bindgen',
+)
+const cli = existsSync(localCli) ? localCli : 'wasm-bindgen'
+const bindgen = execFileSync(cli, ['--version'], { cwd, encoding: 'utf8' }).trim()
 if (bindgen !== `wasm-bindgen ${version}`) {
   throw new Error(
     `Install the matching CLI with cargo install wasm-bindgen-cli --version ${version} --locked`,
@@ -31,7 +41,7 @@ execFileSync(
   },
 )
 execFileSync(
-  'wasm-bindgen',
+  cli,
   [
     `target/${target}/${profile}/unicodd_core.wasm`,
     '--target',

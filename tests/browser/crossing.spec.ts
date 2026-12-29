@@ -364,26 +364,48 @@ test('settings migrate mute preferences, adjust volumes and persist game-only re
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
-test('Voyage overview separates main and side routes on desktop and mobile', async ({
+test('Voyage route map connects chapters and branches on desktop and mobile', async ({
   page,
 }, testInfo) => {
   await start(page)
   await page.getByRole('button', { name: 'Voyage' }).click()
   const voyage = page.getByRole('dialog', { name: 'Voyage' })
-  await expect(voyage.locator('.route-section').first().locator('[data-port]')).toHaveCount(6)
-  await expect(voyage.locator('.route-section').last().locator('[data-port]')).toHaveCount(2)
+  await expect(voyage.locator('[data-route="main"]')).toHaveCount(6)
+  await expect(voyage.locator('[data-route="side"]')).toHaveCount(2)
   await expect(voyage.locator('[data-port="Lights"]')).toHaveAttribute('aria-current', 'location')
   await expect(voyage.locator('[data-port="Narrows"]')).toContainText('0 / 3')
   await expect(voyage.locator('[data-port="Narrows"]')).toHaveClass(/locked/)
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await expect(voyage).toBeVisible()
-    const bounds = await voyage.boundingBox()
+    const map = voyage.locator('.route-map')
+    const visibleRoute = map.locator(width <= 580 ? '.mobile-route' : '.desktop-route')
+    await expect(visibleRoute).toBeVisible()
+    await expect(visibleRoute.locator('.branch-line')).toHaveCount(5)
+    const bounds = await map.boundingBox()
     const ports = await voyage.locator('[data-port]').all()
     const rects = await Promise.all(ports.map((port) => port.boundingBox()))
+    for (const item of ports) {
+      expect(
+        await item.evaluate((element) => {
+          const heading = element.querySelector('.port-heading')!
+          const name = heading.querySelector('strong')!
+          const range = document.createRange()
+          range.selectNodeContents(name)
+          const text = range.getBoundingClientRect()
+          const status = heading.querySelector('.port-status')
+          return (
+            text.right <=
+            (status?.getBoundingClientRect().left ?? heading.getBoundingClientRect().right) + 1
+          )
+        }),
+      ).toBe(true)
+    }
     for (const rect of rects) {
       expect(rect!.x).toBeGreaterThanOrEqual(bounds!.x)
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width + 1)
+      expect(rect!.y).toBeGreaterThanOrEqual(bounds!.y)
+      expect(rect!.y + rect!.height).toBeLessThanOrEqual(bounds!.y + bounds!.height + 1)
     }
     for (let i = 0; i < rects.length; i++)
       for (let j = i + 1; j < rects.length; j++) {

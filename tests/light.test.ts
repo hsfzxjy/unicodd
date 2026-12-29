@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { beamRadiance, guideRay, harbourLight } from '../src/crossing/light'
+import { chapters, stages, storyProgress } from '../src/crossing/stages'
 
 describe('harbour light over the voyage', () => {
+  it('anchors optional crossings to their latest story prerequisite', () => {
+    const stop = (name: string, n: number) =>
+      stages.indexOf(chapters.find((chapter) => chapter.name === name)!.stops[n - 1])
+    const narrows = storyProgress(stop('Narrows', 1), false)
+    const registry = storyProgress(stop('Registry', 1), false)
+    expect(narrows).toBe(storyProgress(stop('Bunting', 2), true))
+    expect(registry).toBe(storyProgress(stop('Fleet', 3), true))
+    expect(narrows).toBeCloseTo(0.415, 3)
+    expect(registry).toBeCloseTo(0.878, 3)
+    expect(storyProgress(stop('Narrows', 3), true)).toBeCloseTo(narrows + 0.06)
+    expect(storyProgress(stop('Registry', 3), true)).toBeCloseTo(registry + 0.06)
+    expect(harbourLight(narrows, false).moonOpacity).toBeGreaterThan(0.8)
+    expect(harbourLight(registry, false).moonOpacity).toBeLessThan(0.02)
+    expect(harbourLight(registry, false).dawn).toBeGreaterThan(harbourLight(narrows, false).dawn)
+    expect(harbourLight(storyProgress(stop('Registry', 3), true), false).sunOpacity).toBeLessThan(1)
+    expect(storyProgress(-1, false)).toBe(0)
+    expect(storyProgress(stages.length, false)).toBe(1)
+  })
+
   it('opens under a moon and stars and reaches sunrise only at Daybreak', () => {
     const night = harbourLight(0, false)
     const last = harbourLight(1, false)

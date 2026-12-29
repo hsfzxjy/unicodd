@@ -192,3 +192,30 @@ export const chapters: Chapter[] = [
 ]
 
 export const stages = chapters.flatMap((chapter) => chapter.stops)
+
+// A side crossing takes place just after its latest prerequisite in the story,
+// independent of when the player chooses it on the chart. Only the main voyage
+// advances the full night toward Daybreak.
+const mainStops = chapters
+  .filter((chapter) => !chapter.requires)
+  .flatMap((chapter) => chapter.stops)
+
+export function storyProgress(index: number, lit: boolean): number {
+  if (index < 0) return 0
+  if (index >= stages.length) return 1
+  const stage = stages[index]
+  const chapter = chapters.find((port) => port.stops.includes(stage))!
+  const advance = lit ? 1 : 0
+  if (!chapter.requires) return (mainStops.indexOf(stage) + advance) / mainStops.length
+
+  const latest = Math.max(
+    0,
+    ...Object.entries(chapter.requires).map(([name, count]) => {
+      const prerequisite = chapters.find((port) => port.name === name)?.stops[count - 1]
+      return prerequisite ? mainStops.indexOf(prerequisite) + 1 : 0
+    }),
+  )
+  const start = latest / mainStops.length
+  const step = Math.min(0.02, (1 - start) / chapter.stops.length)
+  return start + (chapter.stops.indexOf(stage) + advance) * step
+}

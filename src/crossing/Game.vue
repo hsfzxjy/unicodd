@@ -32,7 +32,7 @@ import { mirrorRules, wrapRules } from './mirror'
 import { printRules } from './print'
 import { cableRules } from './cable'
 import { fleetRules } from './fleet'
-import { chapters, stages } from './stages'
+import { chapters, stages, storyProgress } from './stages'
 import { boardKind, solved, type Board as Position, type Normalize } from './rules'
 import { available, chart, voyage, save } from './voyage'
 
@@ -91,14 +91,7 @@ const position = computed(() => log.value.frames[log.value.cursor])
 const lit = computed(() => !!stage.value && solved(stage.value, position.value, props.norm))
 const ending = computed(() => state.current === stages.length)
 const home = chapters.find((port) => port.name === 'Fleet')!.stops.at(-1)!
-const regularStops = stages.indexOf(home) + 1
-const progress = computed(() => {
-  if (act.value.requires && !ending.value) {
-    const start = act.value.name === 'Narrows' ? 0.42 : 0.75
-    return start + (state.current - act.value.start + (lit.value ? 1 : 0)) * 0.02
-  }
-  return Math.max(0, Math.min(regularStops, state.current + (lit.value ? 1 : 0))) / regularStops
-})
+const progress = computed(() => storyProgress(state.current, lit.value))
 const dialog = ref<HTMLDialogElement>()
 const book = ref<HTMLDialogElement>()
 const cardIndex = ref(-1)

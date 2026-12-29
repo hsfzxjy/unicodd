@@ -282,10 +282,10 @@ function replay() {
         years, neither of you has a shift to get back to.
       </p>
       <p v-else class="cover-verse">
-        <span>One last watch in the lighthouse.</span>
-        <span>One last crossing for your sister Nell.</span>
-        <span>The channel lights go dark.</span>
-        <span>Bring UNICODD safely home.</span>
+        <span>Last watch in the lighthouse.</span>
+        <span>Last crossing for your sister Nell.</span>
+        <span>No channel lights remain in sight.</span>
+        <span>Guide UNICODD home through the night.</span>
       </p>
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />

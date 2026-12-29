@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { regionalCode, flagImage, isFlag } from './flagArt'
+
+function pieces(text: string) {
+  return text.split(/(\p{Regional_Indicator}{1,2})/u).filter(Boolean)
+}
+
 defineProps<{
   plate?: [string, string, string]
   port: string
@@ -26,10 +32,21 @@ defineProps<{
     <span v-if="plate" class="engraving">
       <template v-for="(text, position) in plate" :key="position">
         <span v-if="position === 1">{{ text }}</span>
-        <bdi v-else-if="port === 'Signs' && index === 2" class="cells" dir="ltr">
+        <bdi v-else-if="port === 'Signs' && index < 4" class="cells" dir="ltr">
           <bdi v-for="(glyph, i) in text" :key="i">{{ glyph }}</bdi>
         </bdi>
-        <bdi v-else>{{ text }}</bdi>
+        <bdi v-else>
+          <template v-for="(piece, i) in pieces(text)" :key="i">
+            <img
+              v-if="isFlag(piece) && flagImage(piece)"
+              :src="flagImage(piece)"
+              :alt="regionalCode(piece)"
+              class="flag-art"
+            />
+            <span v-else-if="isFlag(piece)" class="regional-code">{{ regionalCode(piece) }}</span>
+            <template v-else>{{ piece }}</template>
+          </template>
+        </bdi>
       </template>
     </span>
   </span>
@@ -102,8 +119,21 @@ defineProps<{
 }
 .cells {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 1px;
+}
+.flag-art {
+  width: 1.3em;
+  height: auto;
+  margin-inline: 1px;
+  vertical-align: -0.1em;
+}
+.engraving .regional-code {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
 }
 .cells bdi {
   border: none;

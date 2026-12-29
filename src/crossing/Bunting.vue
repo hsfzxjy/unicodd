@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Anchor, Check, Flag, Link2, Unlink2, Wrench } from '@lucide/vue'
 import { bands, buntingMove, type Lookout } from './bunting'
+import { regionalCode as code, flagImage, isFlag } from './flagArt'
 import type { Board, Normalize, Stage } from './rules'
 
 const props = defineProps<{ stage: Stage; board: Board; lit: boolean; norm: Normalize }>()
@@ -87,23 +88,6 @@ const cuts = computed(() => {
     }),
   )
 })
-function code(text: string) {
-  return [...text].map((s) => String.fromCharCode(s.codePointAt(0)! - 0x1f1e6 + 65)).join('')
-}
-// Use complete local flag artwork: Windows may render regional indicators as letters.
-const flagImages = import.meta.glob<string>('/node_modules/flag-icons/flags/4x3/??.svg', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-})
-function flagImage(text: string) {
-  const country = code(text).toLowerCase()
-  if (country.length !== 2 || country === 'xx') return undefined
-  return flagImages['/node_modules/flag-icons/flags/4x3/' + country + '.svg']
-}
-function isFlag(text: string) {
-  return /^\p{Regional_Indicator}{1,2}$/u.test(text)
-}
 // Keep the grapheme intact while drawing an unattached tone independently of the font.
 function looseTone(text: string) {
   return /(?<!\p{Emoji_Modifier_Base})🏽/u.test(text)

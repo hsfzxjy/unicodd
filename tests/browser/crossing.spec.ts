@@ -32,6 +32,13 @@ async function start(page: Page) {
 
 test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ page }) => {
   await start(page)
+  const spot = page.locator('.beam-spot')
+  const initialAim = await page
+    .locator('.beam-marker.target')
+    .evaluate((e) => (e as HTMLElement).offsetLeft)
+  await expect.poll(() => spot.evaluate((e) => (e as HTMLElement).offsetLeft)).toBe(initialAim)
+  await expect(page.locator('.guiding-light')).not.toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.beam')).toHaveCSS('clip-path', /polygon/)
   await expect(page.locator('.lamp-key')).toHaveCount(0)
   await expect(dock(page, 0).locator('.flag')).toHaveCount(0)
   await expect(dock(page, 1).locator('.flag')).toBeVisible()
@@ -40,6 +47,9 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await expect(reward).toBeVisible()
   await expect(reward).toHaveCSS('animation-name', 'reward-card-pop')
   await expect(reward).toContainText('U+0301')
+  await expect
+    .poll(() => spot.evaluate((e) => (e as HTMLElement).offsetLeft))
+    .toBeGreaterThan(initialAim)
   await expect(reward.getByRole('button', { name: 'Sail on' })).toBeVisible()
   await reward.getByRole('button', { name: 'Close logbook' }).click()
   const next = page.getByRole('button', { name: 'Sail on' })
@@ -844,6 +854,7 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
   await page.getByRole('button', { name: 'Voyage' }).click()
   await page.getByRole('button', { name: 'Daybreak' }).click()
   await expect(page.getByRole('heading', { name: 'Daybreak' })).toBeVisible()
+  await expect(page.locator('.guiding-light')).toHaveCSS('opacity', '0')
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(unlock).toHaveAttribute('aria-checked', 'true')
   await unlock.click()

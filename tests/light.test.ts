@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { harbourLight } from '../src/crossing/light'
+import { guideCone, harbourLight } from '../src/crossing/light'
 
 describe('harbour light over the voyage', () => {
   it('opens under a moon and stars and reaches sunrise only at Daybreak', () => {
@@ -36,5 +36,28 @@ describe('harbour light over the voyage', () => {
     expect(harbourLight(-1, false)).toEqual(harbourLight(0, false))
     expect(harbourLight(2, false)).toEqual(harbourLight(1, false))
     expect(harbourLight(0.45, false)).toEqual(harbourLight(0.45, false))
+  })
+})
+
+describe('guiding beam geometry', () => {
+  it('keeps the illuminated cone perpendicular to its axis at shallow and steep angles', () => {
+    for (const target of [
+      [80, 230],
+      [850, 235],
+      [1100, 240],
+    ] as [number, number][]) {
+      const origin: [number, number] = [1062, 80]
+      const [a, b, c, d] = guideCone(origin, target)
+      const dx = target[0] - origin[0],
+        dy = target[1] - origin[1]
+      const vx = d[0] - c[0],
+        vy = d[1] - c[1]
+      expect(Math.abs(dx * vx + dy * vy)).toBeLessThan(1e-7)
+      expect((a[0] + b[0]) / 2).toBeCloseTo(origin[0])
+      expect((a[1] + b[1]) / 2).toBeCloseTo(origin[1])
+      expect((c[0] + d[0]) / 2).toBeCloseTo(target[0])
+      expect((c[1] + d[1]) / 2).toBeCloseTo(target[1])
+      expect(Math.hypot(vx, vy)).toBeGreaterThanOrEqual(45.99)
+    }
   })
 })

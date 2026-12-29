@@ -31,3 +31,23 @@ export function harbourLight(progress: number, ending: boolean) {
     sunReflection: ease(0.62, 1, t),
   }
 }
+
+type Point = [number, number]
+
+// The light opens across the ray, not horizontally on the water. A horizontal
+// base collapses visually when the beam travels a long way at a shallow angle.
+export function guideCone(origin: Point, target: Point, spread = 1): Point[] {
+  const dx = target[0] - origin[0]
+  const dy = target[1] - origin[1]
+  const length = Math.hypot(dx, dy)
+  const nx = length > 0 ? -dy / length : 0
+  const ny = length > 0 ? dx / length : 1
+  const radius = Math.min(65, Math.max(23, length * 0.095)) * spread
+  const aperture = 2.3 * spread
+  return [
+    [origin[0] + nx * aperture, origin[1] + ny * aperture],
+    [origin[0] - nx * aperture, origin[1] - ny * aperture],
+    [target[0] - nx * radius, target[1] - ny * radius],
+    [target[0] + nx * radius, target[1] + ny * radius],
+  ]
+}

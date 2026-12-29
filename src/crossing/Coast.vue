@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { harbourLight } from './light'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { guideCone, harbourLight } from './light'
 
 const props = defineProps<{
   progress: number
@@ -11,7 +11,9 @@ const props = defineProps<{
 }>()
 const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const light = computed(() => harbourLight(crossing.value, props.ending))
+const boatPosition = computed(() => 15 + crossing.value * 55)
 const lightingStyle = computed(() => ({
+  '--boat-position': boatPosition.value + '%',
   '--twilight': light.value.twilight,
   '--dawn': light.value.dawn,
   '--stars': light.value.stars,
@@ -31,8 +33,55 @@ const lightingStyle = computed(() => ({
   '--moon-reflection-x': (light.value.moonX - 42) * 12 + 'px',
   '--sun-reflection-x': (light.value.sunX - 42) * 12 + 'px',
 }))
-const boatPosition = computed(() => 15 + crossing.value * 55)
 const home = computed(() => props.ending || (crossing.value === 1 && props.lit))
+
+const panorama = ref<HTMLElement>()
+const beamSource = ref<HTMLElement>()
+const beamTarget = ref<HTMLElement>()
+const beamStyle = ref<Record<string, string>>({})
+let resizeObserver: ResizeObserver | undefined
+function aimLight() {
+  const source = beamSource.value
+  const target = beamTarget.value
+  if (!source || !target) return
+  const polygon = (spread: number) => {
+    const points = guideCone(
+      [source.offsetLeft, source.offsetTop],
+      [target.offsetLeft, target.offsetTop],
+      spread,
+    )
+    return (
+      'polygon(' +
+      points.map(([x, y]) => x.toFixed(2) + 'px ' + y.toFixed(2) + 'px').join(',') +
+      ')'
+    )
+  }
+  const reach = Math.hypot(
+    target.offsetLeft - source.offsetLeft,
+    target.offsetTop - source.offsetTop,
+  )
+  beamStyle.value = {
+    '--beam-core': polygon(0.76),
+    '--beam-halo': polygon(1.22),
+    '--beam-mask':
+      'radial-gradient(circle ' +
+      (reach * 1.07).toFixed(2) +
+      'px at ' +
+      source.offsetLeft +
+      'px ' +
+      source.offsetTop +
+      'px, #000 0%, #000 58%, #0008 82%, transparent 100%)',
+  }
+}
+onMounted(() => {
+  aimLight()
+  if (panorama.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(aimLight)
+    resizeObserver.observe(panorama.value)
+  }
+})
+watch([crossing, () => props.intro, () => props.ending], aimLight, { flush: 'post' })
+onBeforeUnmount(() => resizeObserver?.disconnect())
 
 // Each point is a torch. Leave a wider gap between the two words.
 const letters = [
@@ -88,7 +137,7 @@ const birds = [
     :style="lightingStyle"
     aria-hidden="true"
   >
-    <div class="panorama">
+    <div ref="panorama" class="panorama">
       <div class="sky"></div>
       <div class="twilight"></div>
       <div class="dawn"></div>
@@ -244,7 +293,13 @@ const birds = [
           d="M0 58L39 49 79 45 97 52 151 55 193 55 173 64 153 62 136 67 116 64 95 69 0 69z"
         />
       </svg>
-      <div class="beam"></div>
+      <div class="guiding-light" :style="beamStyle">
+        <i ref="beamSource" class="beam-marker source"></i>
+        <i ref="beamTarget" class="beam-marker target"></i>
+        <div class="beam-halo"></div>
+        <div class="beam"></div>
+        <div class="beam-spot"></div>
+      </div>
       <svg class="tower" viewBox="0 0 170 178">
         <defs>
           <radialGradient id="coast-glow">
@@ -331,7 +386,7 @@ const birds = [
           <circle cx="58" cy="19" r="2.1" fill="#fffde7" />
         </svg>
       </div>
-      <div class="ferry" :style="{ '--boat-position': boatPosition + '%' }">
+      <div class="ferry">
         <svg viewBox="0 0 238 120">
           <path fill="#172d40" d="M6 80H182L199 77 236 73 221 97Q183 103 88 100L19 99z" />
           <path fill="#ffdb9c" d="M16 79H175L194 75 234 73 231 79 195 82 18 83z" />
@@ -417,6 +472,15 @@ const birds = [
   height: var(--height);
   --tower-height: 70%;
   --tower-base: 16%;
+  --ferry-width: min(22vw, 220px, calc(var(--height) * 0.72));
+  --ferry-left: var(--boat-position);
+  --ferry-bottom: 11%;
+  /* The lamp is centred at (85,37) in the tower drawing. Aim just past the
+     shared ferry's bow at its waterline, regardless of responsive size. */
+  --lamp-y: calc(100% - var(--tower-base) - var(--tower-height) * 0.792);
+  --beam-x: min(96%, calc(var(--ferry-left) + var(--ferry-width) * 0.53 + 1.5%));
+  --beam-y: calc(100% - var(--ferry-bottom) - var(--ferry-width) * 0.085);
+  --spot-width: clamp(38px, 8vw, 110px);
 }
 .sky,
 .twilight,
@@ -626,31 +690,69 @@ const birds = [
   left: 83%;
   bottom: var(--tower-base);
 }
-.beam {
+.guiding-light {
   position: absolute;
-  left: 44%;
-  bottom: calc(var(--tower-base) + var(--tower-height) * 0.792);
-  width: 39%;
-  height: 28%;
-  transform: translateY(50%);
-  background: linear-gradient(90deg, transparent, #ffdb89e6);
-  clip-path: polygon(0 0, 100% 44%, 100% 56%, 0 100%);
-  opacity: calc(0.3 * var(--lamp));
+  inset: 0;
+  transform-origin: 83% var(--lamp-y);
+  animation: guide-sway 6.8s ease-in-out infinite;
+  opacity: calc(0.58 * var(--lamp));
   transition: opacity 1.6s ease-in-out;
-  transform-origin: 100% 50%;
-  animation: sweep 9s ease-in-out infinite;
+  pointer-events: none;
+  filter: blur(2px);
 }
-@keyframes sweep {
+.beam-marker {
+  position: absolute;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+}
+.beam-marker.source {
+  left: 83%;
+  top: var(--lamp-y);
+}
+.beam-marker.target {
+  left: var(--beam-x);
+  top: var(--beam-y);
+}
+.beam,
+.beam-halo {
+  position: absolute;
+  inset: 0;
+  mask-image: var(--beam-mask, none);
+  transition: clip-path 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
+}
+.beam-halo {
+  clip-path: var(--beam-halo, polygon(83% var(--lamp-y), 83% var(--lamp-y), 83% var(--lamp-y)));
+  background: linear-gradient(180deg, #ffedb95c 12%, #ffda8930 55%, #ffda8910 84%, transparent 96%);
+}
+.beam {
+  clip-path: var(--beam-core, polygon(83% var(--lamp-y), 83% var(--lamp-y), 83% var(--lamp-y)));
+  background: linear-gradient(180deg, #fff2bca1 10%, #ffdc8965 48%, #ffdb8928 83%, transparent 96%);
+}
+.beam-spot {
+  position: absolute;
+  left: var(--beam-x);
+  top: var(--beam-y);
+  width: var(--spot-width);
+  height: clamp(9px, 5%, 20px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse, #ffe4a570 0%, #ffd57e28 58%, transparent 76%);
+  transition:
+    left 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
+    top 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
+}
+@keyframes guide-sway {
   0%,
   100% {
-    transform: translateY(50%) rotate(-1deg);
+    transform: rotate(-0.68deg);
   }
   50% {
-    transform: translateY(50%) rotate(-7deg);
+    transform: rotate(0.68deg);
   }
 }
-.lit .beam {
-  opacity: var(--lamp);
+.lit .guiding-light {
+  opacity: calc(0.94 * var(--lamp));
 }
 .village {
   height: 26%;
@@ -694,9 +796,9 @@ const birds = [
   filter: drop-shadow(0 0 3px #fffada);
 }
 .ferry {
-  width: min(22vw, 220px, calc(var(--height) * 0.72));
-  left: var(--boat-position);
-  bottom: 11%;
+  width: var(--ferry-width);
+  left: var(--ferry-left);
+  bottom: var(--ferry-bottom);
   transition:
     left 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
     filter 1.6s ease-in-out;
@@ -714,10 +816,10 @@ const birds = [
     sans-serif;
   letter-spacing: 0.1em;
 }
-.intro .ferry {
-  width: min(54vw, 520px, calc(var(--height) * 1.3));
-  left: 50%;
-  bottom: 6%;
+.intro .panorama {
+  --ferry-width: min(54vw, 520px, calc(var(--height) * 1.3));
+  --ferry-left: 50%;
+  --ferry-bottom: 6%;
 }
 .intro .ferry svg {
   animation-duration: 8s;
@@ -743,15 +845,15 @@ const birds = [
     --tower-height: min(67%, 34vw);
     --tower-base: 17%;
   }
-  .ferry {
-    width: clamp(120px, 43vw, 175px);
-    left: clamp(22%, var(--boat-position), 76%);
-    bottom: 13%;
+  .panorama {
+    --ferry-width: clamp(120px, 43vw, 175px);
+    --ferry-left: clamp(22%, var(--boat-position), 76%);
+    --ferry-bottom: 13%;
   }
-  .intro .ferry {
-    width: min(83vw, 380px, calc(var(--height) * 1.25));
-    left: 50%;
-    bottom: 8%;
+  .intro .panorama {
+    --ferry-width: min(83vw, 380px, calc(var(--height) * 1.25));
+    --ferry-left: 50%;
+    --ferry-bottom: 8%;
   }
   .village {
     height: min(23%, 12vw);

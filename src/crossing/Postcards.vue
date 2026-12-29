@@ -13,7 +13,7 @@ import {
 } from './postcards'
 
 const props = defineProps<{ cards: Postcard[]; selected?: Postcard }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; seen: [key: string] }>()
 const selected = ref<Postcard | undefined>(props.selected)
 const active = ref<PostcardKind>(props.selected?.kind ?? 'voyage')
 const categories: { kind: PostcardKind; title: string }[] = [
@@ -50,6 +50,7 @@ watch(
       if (turn !== revision) return
       blob.value = value
       image.value = URL.createObjectURL(value)
+      emit('seen', postcardKey(card))
     } catch {
       if (turn === revision)
         status.value = 'Could not render this postcard. Open it again to retry.'
@@ -184,6 +185,11 @@ function subtitle(card: Postcard) {
         >
           {{ category.title }}
           <small>{{ cards.filter((c) => c.kind === category.kind).length }}</small>
+          <i
+            v-if="cards.some((c) => c.kind === category.kind && c.unread)"
+            class="category-dot"
+            aria-label="New postcards"
+          ></i>
         </button>
       </div>
       <p v-if="!visible.length" class="postcard-empty">
@@ -203,7 +209,9 @@ function subtitle(card: Postcard) {
           :class="card.kind"
           @click="read(card)"
         >
-          <span class="mini-sky"><i></i><b></b><em></em></span>
+          <span class="mini-sky"
+            ><i></i><b></b><em></em><small v-if="card.unread" class="new-mark">New</small></span
+          >
           <strong>{{ cardTitle(card) }}</strong>
           <span>{{ subtitle(card) }}</span>
           <small v-if="card.date">{{ card.date }}</small>
@@ -308,6 +316,25 @@ function subtitle(card: Postcard) {
   height: 52px;
   overflow: hidden;
   background: linear-gradient(#182743, #657083 67%, #2f6370 68%, #193a4c);
+}
+.category-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: #ffda92;
+}
+.mini-sky .new-mark {
+  position: absolute;
+  z-index: 1;
+  right: 4px;
+  top: 4px;
+  padding: 2px 4px;
+  font: 750 10px/1.2 system-ui;
+  border-radius: 3px;
+  color: #123341;
+  background: #ffda92;
 }
 .mini-sky i {
   position: absolute;

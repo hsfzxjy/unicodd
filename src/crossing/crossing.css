@@ -792,3 +792,29 @@ dialog [aria-current] {
     width: 38px;
   }
 }
+
+.postcards-tool {
+  position: relative;
+}
+.postcard-badge {
+  position: absolute;
+  top: 0;
+  left: 23px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #ffda92;
+  color: #153342;
+  font: 750 10px/1 system-ui;
+  pointer-events: none;
+}
+@media (max-width: 610px) {
+  .postcard-badge {
+    top: 0;
+    left: auto;
+    right: 1px;
+  }
+}

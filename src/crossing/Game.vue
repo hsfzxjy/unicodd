@@ -98,6 +98,14 @@ function persistVoyage() {
 const stage = computed(() => stages[state.current])
 const acts = computed(() => chart(stages, state.logs, chapters, development && preview.value))
 const postcards = reactive(loadPostcards())
+const unreadPostcards = computed(() => postcards.filter((c) => c.unread).length)
+function markPostcardSeen(key: string) {
+  const card = postcards.find((c) => postcardKey(c) === key)
+  if (card?.unread) {
+    delete card.unread
+    savePostcards(postcards)
+  }
+}
 const trueLogs = normalSnapshot?.logs ?? state.logs
 if (collectVoyage(postcards, chart(stages, trueLogs, chapters), trueLogs)) savePostcards(postcards)
 const postcardDialog = ref<HTMLDialogElement>()
@@ -126,7 +134,7 @@ function guestCompleted(moves: number) {
   const id = stages[sharedIndex.value].name
   if (
     Object.hasOwn(minimums, id) &&
-    collectCard(postcards, { kind: 'challenge', id, moves, date: today() })
+    collectCard(postcards, { kind: 'challenge', id, moves, date: today(), unread: true })
   )
     savePostcards(postcards)
 }
@@ -341,6 +349,7 @@ function sail(from: number, to: number, board: Position) {
           id: stage.value.name,
           moves: entry.cursor,
           date,
+          unread: true,
         }) || changed
     if (changed) savePostcards(postcards)
   }
@@ -468,8 +477,20 @@ function replay() {
         >
           <BookMarked :size="18" /><span>Logbook</span>
         </button>
-        <button aria-label="Postcards" title="Postcards" @click="showPostcards()">
+        <button
+          class="postcards-tool"
+          aria-label="Postcards"
+          :title="unreadPostcards ? unreadPostcards + ' new postcards' : 'Postcards'"
+          @click="showPostcards()"
+        >
           <ImageIcon :size="18" /><span>Postcards</span>
+          <i
+            v-if="unreadPostcards"
+            class="postcard-badge"
+            role="status"
+            :aria-label="unreadPostcards + ' new postcards'"
+            >{{ unreadPostcards }}</i
+          >
         </button>
         <button class="voyage" aria-label="Voyage" title="Voyage" @click="showVoyage">
           <Map :size="18" /><span>Voyage</span>
@@ -682,6 +703,7 @@ function replay() {
         :key="postcardRevision"
         :cards="postcards"
         :selected="openingPostcard"
+        @seen="markPostcardSeen"
         @close="postcardDialog?.close()"
       />
     </dialog>

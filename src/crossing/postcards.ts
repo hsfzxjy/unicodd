@@ -3,7 +3,13 @@ import { hasLogbookCard } from './logbookCards.ts'
 import type { Port } from './voyage.ts'
 
 export type PostcardKind = 'voyage' | 'challenge' | 'knowledge'
-export type Postcard = { kind: PostcardKind; id: string; date?: string; moves?: number }
+export type Postcard = {
+  kind: PostcardKind
+  id: string
+  date?: string
+  moves?: number
+  unread?: true
+}
 export type SharedDestination =
   { kind: 'challenge' | 'knowledge'; index: number } | { kind: 'voyage' }
 
@@ -83,6 +89,7 @@ export function loadPostcards(): Postcard[] {
           ? { date: item.date }
           : {}),
         ...(item.kind === 'challenge' ? { moves: item.moves } : {}),
+        ...(item.unread === true ? { unread: true as const } : {}),
       })
     }
     return cards
@@ -118,6 +125,7 @@ export function collectCard(cards: Postcard[], card: Postcard) {
   if (card.kind === 'challenge' && card.moves! < previous.moves!) {
     previous.moves = card.moves
     previous.date = card.date
+    if (card.unread) previous.unread = true
     return true
   }
   return false
@@ -131,7 +139,7 @@ export function collectVoyage(
 ) {
   let changed = false
   function add(card: Postcard) {
-    changed = collectCard(cards, date ? { ...card, date } : card) || changed
+    changed = collectCard(cards, date ? { ...card, date, unread: true } : card) || changed
   }
   for (const port of ports) {
     for (const stage of port.completedStops) {

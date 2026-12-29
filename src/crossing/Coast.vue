@@ -47,8 +47,8 @@ function aimLight() {
   if (!source || !target) return
   const ray = guideRay([source.offsetLeft, source.offsetTop], [target.offsetLeft, target.offsetTop])
   beamStyle.value = {
-    '--beam-length': ray.length.toFixed(2) + 'px',
-    '--beam-angle': ray.angle.toFixed(6) + 'rad',
+    '--beam-height': ray.height.toFixed(2) + 'px',
+    '--beam-shear': ray.shear.toFixed(6) + 'rad',
     '--beam-width': ray.width.toFixed(2) + 'px',
     '--spot-width': ray.spotWidth.toFixed(2) + 'px',
     '--spot-height': ray.spotHeight.toFixed(2) + 'px',
@@ -60,9 +60,9 @@ function paintBeamTexture() {
   if (!canvas || !context) return
   const { width, height } = canvas
   const image = context.createImageData(width, height)
-  for (let x = 0; x < width; x++) {
-    for (let y = 0; y < height; y++) {
-      const a = beamRadiance(x / (width - 1), (y / (height - 1)) * 2 - 1)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const a = beamRadiance(y / (height - 1), (x / (width - 1)) * 2 - 1)
       const offset = (y * width + x) * 4
       image.data[offset] = 255
       image.data[offset + 1] = 227
@@ -120,6 +120,7 @@ function scatter(count: number, seed: number) {
 const stars = scatter(104, 13)
 const waves = scatter(230, 29)
 const glints = scatter(92, 83)
+const guideGlints = scatter(48, 19)
 const pines = scatter(66, 77)
 const birds = [
   [0, 0, 1],
@@ -297,17 +298,18 @@ const birds = [
         <i ref="beamSource" class="beam-marker source"></i>
         <i ref="beamTarget" class="beam-marker target"></i>
         <div class="light-ray">
-          <canvas ref="beamCanvas" class="beam" width="512" height="160"></canvas>
+          <canvas ref="beamCanvas" class="beam" width="320" height="320"></canvas>
           <div class="beam-spot">
             <svg class="beam-ripples" viewBox="0 0 140 30" preserveAspectRatio="none" fill="none">
               <g stroke="#ffe1a1" stroke-linecap="round">
-                <path d="M24 7h25m9 0h27m12 0h15M38 11h36m11 0h34" opacity=".38" />
                 <path
-                  d="M15 15h32m7 0h46m10 0h14M28 19h33m8 0h39"
-                  opacity=".82"
-                  stroke-width="1.4"
+                  v-for="(glint, i) in guideGlints"
+                  :key="i"
+                  :transform="`translate(${8 + glint.x * 118} ${3 + glint.y * 24})`"
+                  :d="`M0 0h${2 + glint.length * 13}`"
+                  :opacity="0.18 + glint.opacity * 0.65"
+                  :stroke-width="0.65 + glint.length * 0.5"
                 />
-                <path d="M38 23h21m8 0h42M46 27h20m9 0h18" opacity=".45" />
               </g>
             </svg>
           </div>
@@ -730,10 +732,10 @@ const birds = [
   position: absolute;
   left: 83%;
   top: var(--lamp-y);
-  width: var(--beam-length, 0px);
-  height: var(--beam-width, 0px);
-  transform-origin: 0 50%;
-  transform: translateY(-50%) rotate(var(--beam-angle, 0rad));
+  width: var(--beam-width, 0px);
+  height: var(--beam-height, 0px);
+  transform-origin: 50% 0;
+  transform: translateX(-50%) skewX(var(--beam-shear, 0rad));
   transition:
     width 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
     height 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
@@ -746,15 +748,15 @@ const birds = [
 }
 .beam-spot {
   position: absolute;
-  left: 100%;
-  top: 50%;
+  left: 50%;
+  top: 100%;
   width: var(--spot-width);
   height: var(--spot-height, 14px);
   border-radius: 50%;
-  /* The spot is attached to the beam endpoint, then counter-rotated so its
-     ellipse and broken reflection lines remain parallel to the water. */
-  transform: translate(-50%, -50%) rotate(calc(-1 * var(--beam-angle, 0rad)));
-  background: radial-gradient(ellipse closest-side, #ffe4a55c, #ffd57e21 54%, transparent 100%);
+  /* The spot is the bottom cross-section of the cone, counter-sheared so
+     the footprint and broken reflection lines stay horizontal. */
+  transform: translate(-50%, -50%) skewX(calc(-1 * var(--beam-shear, 0rad)));
+  background: radial-gradient(ellipse closest-side, #ffe4a529, #ffd57e11 52%, transparent 100%);
   transition:
     width 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
     height 1.5s cubic-bezier(0.27, 0.5, 0.21, 1),
@@ -765,7 +767,7 @@ const birds = [
   inset: 0;
   width: 100%;
   height: 100%;
-  mask-image: radial-gradient(ellipse, #000 20%, #0009 52%, transparent 77%);
+  mask-image: radial-gradient(ellipse, #000 30%, #000b 61%, transparent 85%);
   animation: light-on-water 4.5s ease-in-out infinite;
 }
 @keyframes light-on-water {
@@ -777,10 +779,10 @@ const birds = [
 @keyframes guide-sway {
   0%,
   100% {
-    transform: rotate(-0.68deg);
+    transform: skewX(-0.9deg);
   }
   50% {
-    transform: rotate(0.68deg);
+    transform: skewX(0.9deg);
   }
 }
 .lit .guiding-light {

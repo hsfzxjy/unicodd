@@ -48,7 +48,7 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
     await page
       .locator('canvas.beam')
       .evaluate(
-        (e) => (e as HTMLCanvasElement).getContext('2d')!.getImageData(256, 80, 1, 1).data[3],
+        (e) => (e as HTMLCanvasElement).getContext('2d')!.getImageData(160, 160, 1, 1).data[3],
       ),
   ).toBeGreaterThan(0)
   await expect(page.locator('.lamp-key')).toHaveCount(0)

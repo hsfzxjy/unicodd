@@ -47,7 +47,7 @@ const wires = computed(() =>
     const accepted = incoming && preview ? preview.tiles.filter((tile) => tile.fits) : []
     const segments = accepted.map((tile) => tile.units * unitBytes)
     const taken = segments.reduce((total, size) => total + size, 0)
-    const capacityLabel = (preview ? taken + '/' : '') + capacity + ' ' + unit
+    const capacityLabel = taken + '/' + capacity + ' ' + unit
     const next = preview?.tiles.find((tile) => !tile.fits)
     const details = [
       quantity(capacity) + ' per trip',
@@ -145,7 +145,18 @@ function choose(row: number) {
           <Radio :size="16" aria-hidden="true" />
           {{ wireName(row) }}
           <span class="encoding">{{ wire.gate.encoding }}</span>
-          <span class="capacity" :title="wire.details" aria-hidden="true">
+          <span v-if="wire.form" class="form">{{ wire.form }}</span>
+          <span class="indicator" aria-hidden="true">
+            <X v-if="wire.active" :size="17" />
+            <ArrowRight v-else-if="wire.incoming" :size="17" />
+            <X v-else-if="wire.result && 'error' in wire.result" :size="17" />
+          </span>
+          <span
+            class="capacity"
+            :class="{ concealed: !wire.result }"
+            :title="wire.details"
+            aria-hidden="true"
+          >
             <span class="capacity-label">{{ wire.capacityLabel }}</span>
             <span class="capacity-bar" :style="{ '--capacity': wire.capacity }">
               <i
@@ -158,10 +169,6 @@ function choose(row: number) {
               <i v-for="n in wire.capacity - wire.taken" :key="'empty-' + n" class="free"></i>
             </span>
           </span>
-          <span v-if="wire.form" class="form">{{ wire.form }}</span>
-          <X v-if="wire.active" :size="17" />
-          <ArrowRight v-else-if="wire.incoming" :size="17" />
-          <X v-else-if="wire.result && 'error' in wire.result" :size="17" />
         </span>
         <span
           class="queue"
@@ -246,16 +253,32 @@ function choose(row: number) {
 .wire:disabled {
   opacity: 1;
 }
-.wire:not(:disabled):hover,
-.wire.ready,
-.wire.active {
+.wire:not(:disabled):not(.active):not(.blocked):not(.ready):hover {
   background: #143747;
   border-color: #67b9b8;
   color: #d7fff1;
 }
+.wire.ready {
+  background: #174352;
+  border-color: #79cfc6;
+  color: #d7fff1;
+}
+.wire.ready:not(:disabled):hover {
+  background: #1b4b5a;
+  border-color: #a1e6d9;
+}
 .wire.active {
-  border-color: #94f5df;
-  box-shadow: inset 0 0 0 1px #94f5df;
+  background: #0b2331;
+  border-color: #405c69;
+  color: #a4bbc2;
+}
+.wire.active .station,
+.wire.active .encoding,
+.wire.active .station svg {
+  color: #91aab3;
+}
+.wire.active .goal {
+  filter: brightness(0.78);
 }
 .station,
 .queue,
@@ -275,6 +298,11 @@ function choose(row: number) {
 .station svg {
   color: #74dacc;
 }
+.indicator {
+  display: inline-flex;
+  width: 17px;
+  flex: none;
+}
 .encoding {
   margin-left: 6px;
   color: #f9f1dc;
@@ -285,6 +313,9 @@ function choose(row: number) {
   white-space: nowrap;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+.capacity.concealed {
+  visibility: hidden;
 }
 .capacity-label {
   min-width: 8ch;
@@ -360,8 +391,9 @@ function choose(row: number) {
   color: #e9fff7;
 }
 .active .cell {
-  background: #21635f;
-  border-color: #82e4d7;
+  background: #0c2635;
+  border-color: #456673;
+  color: #a4bbc2;
 }
 .vacant {
   color: #8ab1bc;
@@ -429,8 +461,11 @@ function choose(row: number) {
 .grouped .queue .group.joined .cell {
   background-color: #163f4f;
 }
+.grouped .active .queue .group.joined {
+  box-shadow: 0 0 0 2px #456673;
+}
 .grouped .active .queue .group.joined .cell {
-  background-color: #21635f;
+  background-color: #0c2635;
 }
 .grouped .target .group.joined > bdi {
   box-shadow: inset -1px 0 #c4a570;
@@ -451,7 +486,7 @@ function choose(row: number) {
   border: 0;
   background: transparent;
 }
-.wire.blocked .station svg:last-child,
+.wire.blocked .indicator svg,
 .error {
   color: #ffbda0;
 }
@@ -529,10 +564,8 @@ function choose(row: number) {
   .station {
     gap: 4px;
   }
-  .station svg:first-child {
-    display: none;
-  }
-  .station svg:last-child {
+  .station > svg,
+  .indicator {
     display: none;
   }
   .capacity {

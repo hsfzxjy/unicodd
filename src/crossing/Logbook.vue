@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ArrowLeft, ChevronLeft, ChevronRight, BookOpen, X } from '@lucide/vue'
+import { ArrowLeft, ChevronLeft, ChevronRight, X } from '@lucide/vue'
 import type { Port } from './voyage'
+import LogbookPlate from './LogbookPlate.vue'
 
 const props = defineProps<{ ports: Port[]; initial: number; continueLabel?: string }>()
 const emit = defineEmits<{ close: []; proceed: [] }>()
@@ -21,7 +22,9 @@ const total = computed(() => props.ports.reduce((sum, port) => sum + port.stops.
 const number = computed(() => cards.value.findIndex((item) => item.id === current.value))
 const book = ref<HTMLElement>()
 const focus = ref<HTMLButtonElement>()
+let galleryScroll = 0
 function read(id: number) {
+  if (current.value < 0) galleryScroll = book.value?.closest('dialog')?.scrollTop ?? 0
   current.value = id
   nextTick(() => {
     book.value?.closest('dialog')?.scrollTo(0, 0)
@@ -31,7 +34,10 @@ function read(id: number) {
 function closeCard() {
   const id = current.value
   current.value = -1
-  nextTick(() => book.value?.querySelector<HTMLButtonElement>('[data-card="' + id + '"]')?.focus())
+  nextTick(() => {
+    book.value?.closest('dialog')?.scrollTo(0, galleryScroll)
+    book.value?.querySelector<HTMLButtonElement>('[data-card="' + id + '"]')?.focus()
+  })
 }
 
 type Example = [string, string, string]
@@ -184,35 +190,7 @@ const plate = computed(() => card.value && plates[card.value.port.name][card.val
           {{ card.port.name }} <span>{{ String(card.index + 1).padStart(2, '0') }}</span>
         </div>
         <h3>{{ card.stage.name }}</h3>
-        <figure>
-          <svg viewBox="0 0 360 112" fill="none" aria-hidden="true" preserveAspectRatio="none">
-            <g stroke="currentColor">
-              <path d="M0 88Q34 75 60 88T120 88T180 88T240 88T300 88T360 88" opacity=".5" />
-              <path d="M0 95Q30 84 60 95T120 95T180 95T240 95T300 95T360 95" opacity=".35" />
-              <path d="M0 102Q30 91 60 102T120 102T180 102T240 102T300 102T360 102" opacity=".25" />
-              <path
-                d="M180 11L184 21L196 25L184 28L180 39L176 28L164 25L176 21Z"
-                fill="currentColor"
-                opacity=".35"
-              />
-              <circle cx="180" cy="25" r="20" opacity=".22" />
-              <path d="M5 8H132M228 8H355" opacity=".38" />
-            </g>
-          </svg>
-          <div v-if="plate" class="engraving">
-            <template v-for="(text, position) in plate" :key="position">
-              <span v-if="position === 1">{{ text }}</span>
-              <bdi
-                v-else-if="card.port.name === 'Signs' && card.index === 2"
-                class="cells"
-                dir="ltr"
-              >
-                <bdi v-for="(glyph, i) in text" :key="i">{{ glyph }}</bdi>
-              </bdi>
-              <bdi v-else>{{ text }}</bdi>
-            </template>
-          </div>
-        </figure>
+        <LogbookPlate :plate="plate" :port="card.port.name" :index="card.index" />
         <p>{{ card.stage.fact }}</p>
         <p class="note">{{ notes[card.port.name][card.index] }}</p>
       </article>
@@ -232,8 +210,12 @@ const plate = computed(() => card.value && plates[card.value.port.name][card.val
       </div>
     </template>
     <p v-else-if="!cards.length" class="blank">Every solved stop leaves a card in your logbook.</p>
-    <template v-else>
-      <section v-for="port in ports.filter((p) => p.completed)" :key="port.name">
+    <div v-else class="book-gallery">
+      <section
+        v-for="port in ports.filter((p) => p.completed)"
+        :key="port.name"
+        :data-chapter="port.name"
+      >
         <h3>
           {{ port.name }} <span>{{ port.completed }} / {{ port.stops.length }}</span>
         </h3>
@@ -242,14 +224,17 @@ const plate = computed(() => card.value && plates[card.value.port.name][card.val
             v-for="(stage, i) in port.stops.slice(0, port.completed)"
             :key="stage.name"
             :data-card="port.start + i"
+            :aria-label="stage.name"
+            class="thumbnail"
             @click="read(port.start + i)"
           >
-            <BookOpen :size="15" /><span>{{ stage.name }}</span
-            ><ChevronRight :size="15" />
+            <span class="thumbnail-number">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="thumbnail-title">{{ stage.name }}</span>
+            <LogbookPlate :plate="plates[port.name][i]" :port="port.name" :index="i" compact />
           </button>
         </div>
       </section>
-    </template>
+    </div>
   </div>
 </template>
 <style scoped>
@@ -267,6 +252,14 @@ h3,
 }
 .toolbar h2 {
   flex: 1;
+}
+.book:has(.book-gallery) .toolbar {
+  position: sticky;
+  top: -14px;
+  z-index: 2;
+  margin: -14px -18px 8px;
+  padding: 14px 18px 4px;
+  background: #102f40;
 }
 .toolbar button {
   padding-inline: 6px;
@@ -299,79 +292,6 @@ h3 span {
     500 clamp(26px, 5vw, 36px)/1.2 Georgia,
     serif;
   margin: 7px 0 14px;
-}
-figure {
-  position: relative;
-  margin: 0;
-  color: #3c7376;
-  min-height: 130px;
-  display: grid;
-  align-items: center;
-}
-figure svg {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-}
-.engraving {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr max-content 1fr;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 0 14px;
-}
-.engraving bdi {
-  font:
-    700 clamp(19px, 4vw, 28px)/1.3 Georgia,
-    serif;
-  text-align: center;
-  white-space: pre-wrap;
-  color: #123543;
-}
-.engraving span {
-  font: 700 13px/1.2 system-ui;
-  color: #835130;
-}
-.engraving span,
-.engraving bdi {
-  background: #fff0d3;
-  padding-block: 6px;
-}
-.Lights bdi,
-.Print bdi {
-  border: 1px solid #aa8553;
-  box-shadow: 0 3px #be9965;
-  border-radius: 4px;
-}
-.Bunting bdi,
-.Narrows bdi {
-  background: #d6e5d4;
-  padding: 8px 3px 20px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
-}
-.Fleet bdi,
-.Registry bdi {
-  border-bottom: 5px solid #a34a34;
-  border-radius: 0 12px 10px 0;
-  background: #ffe5b6;
-}
-.Radio bdi {
-  background: #d4e4d7;
-  border: 1px solid #80aba0;
-}
-.Signs bdi {
-  border-block: 2px solid #997156;
-}
-.cells {
-  display: flex;
-  justify-content: center;
-  gap: 1px;
-}
-.cells bdi {
-  border: none;
-  padding: 0;
 }
 .page p {
   color: #143445;
@@ -409,25 +329,70 @@ section h3 {
 }
 .leaves {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
-.leaves button {
+.thumbnail {
+  display: flex;
+  flex-direction: column;
   justify-content: flex-start;
-  background: #173c4b;
-  padding-inline: 10px;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  min-height: 137px;
   text-align: left;
-  color: #e3efea;
+  padding: 11px 12px 8px;
+  background: linear-gradient(115deg, #f3dab0, #fff0cf 24%, #fff5df 58%, #f6dfb9);
+  color: #112f40;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px #e6c78b,
+    inset 0 0 0 4px #fff3d4,
+    inset 0 0 0 5px #c28959,
+    0 3px 0 #071820;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
 }
-.leaves button svg {
-  flex-shrink: 0;
-  color: #78c7b9;
+.thumbnail:not(:disabled):hover {
+  color: #112f40;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 2px #e6c78b,
+    inset 0 0 0 4px #fff3d4,
+    inset 0 0 0 5px #a77545,
+    0 5px 0 #071820;
 }
-.leaves button svg:last-child {
-  margin-left: auto;
+.thumbnail-number {
+  font: 700 10px/1.25 system-ui;
+  letter-spacing: 0.12em;
+  color: #835130;
 }
-.leaves button:hover {
-  color: #ffda92;
+.thumbnail-title {
+  display: block;
+  font:
+    600 17px/1.18 Georgia,
+    serif;
+  color: #112f40;
+  min-height: 2.36em;
+  text-wrap: balance;
+}
+@media (max-width: 850px) {
+  .leaves {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .leaves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .book:has(.book-gallery) .toolbar {
+    top: -10px;
+    margin: -10px -11px 8px;
+    padding: 10px 11px 4px;
+  }
 }
 @media (max-width: 500px) {
   .toolbar h2 {
@@ -447,16 +412,17 @@ section h3 {
     font-size: 12px;
   }
   .leaves {
-    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .thumbnail {
+    min-height: 124px;
+    padding: 9px 8px 6px;
+  }
+  .thumbnail-title {
+    font-size: 14px;
   }
   .page p {
     font-size: 17px;
-  }
-  .engraving bdi {
-    font-size: 19px;
-  }
-  .engraving span {
-    font-size: 11px;
   }
 }
 </style>

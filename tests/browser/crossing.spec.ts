@@ -712,3 +712,71 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
   if (process.env.COVER_PREVIEW)
     await page.screenshot({ path: testInfo.outputPath('play-320.png'), fullPage: true })
 })
+
+test('Logbook opens a chapter-grouped thumbnail gallery and returns to the chosen card', async ({
+  page,
+}) => {
+  const firstRadio = stages.indexOf(cableStages[0])
+  const proofs = new Map<number, [number, number][]>([
+    [0, [[0, 1]]],
+    [
+      1,
+      [
+        [0, 2],
+        [1, 0],
+        [2, 1],
+      ],
+    ],
+    [firstRadio, [[0, 1]]],
+  ])
+  const saved = {
+    chart: JSON.stringify(
+      stages.map((stage) => {
+        const kind = boardKind(stage)
+        return kind === 'lights' ? [stage.docks, stage.routes] : [kind, stage[kind]]
+      }),
+    ),
+    current: -1,
+    logs: stages.map((_, i) => {
+      const proof = proofs.get(i)
+      return proof ? { steps: proof, cursor: proof.length, proof } : { steps: [], cursor: 0 }
+    }),
+  }
+  await page.addInitScript(
+    (data) => localStorage.setItem('unicodd.crossing.v3', JSON.stringify(data)),
+    saved,
+  )
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Logbook' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Logbook' })
+  const gallery = dialog.locator('.book-gallery')
+  await expect(gallery).toBeVisible()
+  await expect(gallery.locator('[data-chapter]')).toHaveCount(2)
+  await expect(gallery.locator('[data-chapter="Lights"] .thumbnail')).toHaveCount(2)
+  await expect(gallery.locator('[data-chapter="Radio"] .thumbnail')).toHaveCount(1)
+  await expect(gallery.locator('.thumbnail .plate.compact')).toHaveCount(3)
+  for (const [width, height] of [
+    [1280, 844],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(await gallery.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    expect(
+      await gallery.evaluate(
+        (el) =>
+          getComputedStyle(el.querySelector('.leaves')!).gridTemplateColumns.split(' ').length,
+      ),
+    ).toBe(width > 850 ? 4 : 2)
+  }
+  const chosen = gallery.getByRole('button', { name: 'Broken bearing' })
+  await chosen.click()
+  await expect(dialog.locator('article.page')).toContainText('Broken bearing')
+  await expect(dialog.locator('article.page .plate')).not.toHaveClass(/compact/)
+  await dialog.getByRole('button', { name: 'Index' }).click()
+  await expect(chosen).toBeFocused()
+  await expect(gallery).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close logbook' }).click()
+  await page.getByRole('button', { name: 'Logbook' }).click()
+  await expect(gallery).toBeVisible()
+})

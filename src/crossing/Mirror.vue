@@ -503,10 +503,4 @@ function trace(index: number) {
 .signs button:disabled {
   opacity: 1;
 }
-@media (prefers-reduced-motion: reduce) {
-  .v-move,
-  .lever::before {
-    transition: none;
-  }
-}
 </style>

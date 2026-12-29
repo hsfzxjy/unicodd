@@ -597,26 +597,4 @@ const birds = [
 :global(.sea.compact) .panorama {
   --tower-height: min(66%, max(48%, calc(100% - 85px)));
 }
-@media (prefers-reduced-motion: reduce) {
-  .dawn,
-  .haze,
-  .beam,
-  .trawlers,
-  .ferry,
-  .glow {
-    transition: none;
-  }
-  .ferry svg,
-  .beam,
-  .clouds path:first-child,
-  .clouds path:last-child,
-  .gulls,
-  .windows,
-  .ripples,
-  .glints,
-  .trawlers,
-  .torches {
-    animation: none;
-  }
-}
 </style>

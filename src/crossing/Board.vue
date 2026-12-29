@@ -111,7 +111,7 @@ function center(index: number) {
   return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }
 }
 function fly(from: number, to: number, value: string) {
-  if (!flight.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!flight.value) return
   const a = center(from)
   const b = center(to)
   const token = flight.value
@@ -634,12 +634,6 @@ function release(e: PointerEvent) {
   }
   .forecast {
     font-size: 18px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .face,
-  .tabs bdi {
-    transition: none;
   }
 }
 </style>

@@ -269,16 +269,15 @@ test('Radio shows transformed arrivals and fits the narrow viewport', async ({ p
   expect(await b.locator('.queue bdi').allTextContents()).toEqual(expected)
 })
 
-test('new card respects reduced motion and can advance without revisiting the board', async ({
-  page,
-}) => {
+test('game animations still play with system reduced motion enabled', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await start(page)
+  await expect(page.locator('.clouds path').first()).not.toHaveCSS('animation-name', 'none')
   await dock(page, 0).click()
   await dock(page, 1).click()
   const reward = page.getByRole('dialog', { name: 'New card' })
   await expect(reward).toBeVisible()
-  await expect(reward).toHaveCSS('animation-name', 'none')
+  await expect(reward).toHaveCSS('animation-name', 'reward-card-pop')
   await reward.getByRole('button', { name: 'Sail on' }).click()
   await expect(reward).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()

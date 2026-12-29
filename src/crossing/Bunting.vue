@@ -741,12 +741,4 @@ function release(e: PointerEvent) {
     font-size: 14px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .pennant {
-    animation: none;
-  }
-  .piece {
-    transition: none;
-  }
-}
 </style>

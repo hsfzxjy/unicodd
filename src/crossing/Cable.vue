@@ -494,19 +494,17 @@ function choose(row: number) {
   color: #c6e0e1;
   text-wrap: balance;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .arrived {
-    animation: receive 0.4s ease-out;
+.arrived {
+  animation: receive 0.4s ease-out;
+}
+@keyframes receive {
+  from {
+    transform: translateX(6px);
+    filter: brightness(1.7);
   }
-  @keyframes receive {
-    from {
-      transform: translateX(6px);
-      filter: brightness(1.7);
-    }
-    to {
-      transform: translateX(0);
-      filter: none;
-    }
+  to {
+    transform: translateX(0);
+    filter: none;
   }
 }
 

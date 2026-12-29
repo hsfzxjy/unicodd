@@ -108,7 +108,7 @@ function positions() {
   return bounds
 }
 function settle(previous: Map<string, DOMRect>) {
-  if (!root.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!root.value) return
   for (const element of root.value.querySelectorAll<HTMLElement>('[data-boat]')) {
     const before = previous.get(element.dataset.boat!)
     if (!before) continue

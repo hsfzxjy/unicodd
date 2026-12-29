@@ -469,9 +469,4 @@ small {
     font-size: 10px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .die.strike {
-    animation: none;
-  }
-}
 </style>

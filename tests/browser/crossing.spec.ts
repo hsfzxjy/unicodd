@@ -526,6 +526,37 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
       expect(Math.abs(rowBox!.width - railBox!.width)).toBeLessThan(1)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    // The flag art must be complete, present in both the live and gold views,
+    // and fit above its country code even at the narrowest viewport.
+    await expect(deck.locator('[data-country="MS"] img')).toBeVisible()
+    await expect(deck.locator('.targets [data-country="CA"] img')).toBeVisible()
+    for (const picture of await page.locator('.bunting .country img:visible').all()) {
+      await expect
+        .poll(() =>
+          picture.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0),
+        )
+        .toBe(true)
+      await expect
+        .poll(() =>
+          picture.evaluate((node) => {
+            const img = node.getBoundingClientRect()
+            const label = node.nextElementSibling!.getBoundingClientRect()
+            const parent = node.closest('.pennant, .targets > span')!.getBoundingClientRect()
+            return (
+              img.width >= 15 &&
+              img.height >= 12 &&
+              img.top >= parent.top - 1 &&
+              img.left >= parent.left - 1 &&
+              img.right <= parent.right + 1 &&
+              img.bottom <= label.top + 1 &&
+              label.bottom <= parent.bottom + 1 &&
+              Math.abs(img.width / img.height - 4 / 3) < 0.1
+            )
+          }),
+        )
+        .toBe(true)
+    }
+    await expect(bow.locator('[data-country="XU"] img')).toHaveCount(0)
     if (process.env.BUNTING_PREVIEW)
       await page.screenshot({ path: testInfo.outputPath('bunting-' + width + '.png') })
   }

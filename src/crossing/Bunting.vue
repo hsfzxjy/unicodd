@@ -90,6 +90,17 @@ const cuts = computed(() => {
 function code(text: string) {
   return [...text].map((s) => String.fromCharCode(s.codePointAt(0)! - 0x1f1e6 + 65)).join('')
 }
+// Use complete local flag artwork: Windows may render regional indicators as letters.
+const flagImages = import.meta.glob<string>('/node_modules/flag-icons/flags/4x3/??.svg', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+function flagImage(text: string) {
+  const country = code(text).toLowerCase()
+  if (country.length !== 2 || country === 'xx') return undefined
+  return flagImages['/node_modules/flag-icons/flags/4x3/' + country + '.svg']
+}
 function isFlag(text: string) {
   return /^\p{Regional_Indicator}{1,2}$/u.test(text)
 }
@@ -223,9 +234,15 @@ function release(e: PointerEvent) {
               @blur="hovered = undefined"
               @click="lift(piece.id)"
             >
-              <span v-if="isFlag(piece.text)" class="country" :data-country="code(piece.text)">{{
-                code(piece.text)
-              }}</span>
+              <span v-if="isFlag(piece.text)" class="country" :data-country="code(piece.text)">
+                <img
+                  v-if="flagImage(piece.text)"
+                  :src="flagImage(piece.text)"
+                  alt=""
+                  draggable="false"
+                />
+                <span>{{ code(piece.text) }}</span>
+              </span>
               <Link2 v-else-if="piece.text === join" :size="17" aria-label="Zero-width joiner" />
               <Unlink2 v-else-if="piece.text === space" :size="17" aria-label="Zero-width space" />
               <Wrench
@@ -277,7 +294,10 @@ function release(e: PointerEvent) {
               }"
             >
               <span v-if="flag === null" aria-label="Any flag">Any</span>
-              <span v-else-if="isFlag(flag)">{{ code(flag) }}</span>
+              <span v-else-if="isFlag(flag)" class="country" :data-country="code(flag)">
+                <img v-if="flagImage(flag)" :src="flagImage(flag)" alt="" draggable="false" />
+                <span>{{ code(flag) }}</span>
+              </span>
               <Unlink2 v-else-if="flag === space" :size="16" aria-label="Zero-width space" />
               <Link2 v-else-if="flag === join" :size="16" aria-label="Zero-width joiner" />
               <Wrench v-else-if="flag === '🔧'" :size="18" aria-label="Wrench" />
@@ -587,30 +607,33 @@ function release(e: PointerEvent) {
   }
 }
 .country {
-  font: 750 16px/1 system-ui;
-  letter-spacing: 0.05em;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  font: 750 13px/1 system-ui;
+  letter-spacing: 0.04em;
 }
-.country[data-country]::before {
-  content: '';
+.country img {
   display: block;
   width: 24px;
-  height: 8px;
-  margin: 0 auto 3px;
+  height: 18px;
+  max-width: 100%;
+  object-fit: contain;
+  flex: none;
+  border-radius: 2px;
 }
-.country[data-country='CA']::before {
-  background: linear-gradient(90deg, #dd5343 25%, #fff5db 25% 75%, #dd5343 75%);
+.targets:has(.country img) > span {
+  height: 36px;
 }
-.country[data-country='MX']::before {
-  background: linear-gradient(90deg, #32816a 33%, #fff5db 33% 66%, #d94433 66%);
+.targets .country {
+  font-size: 12px;
 }
-.country[data-country='US']::before {
-  background: repeating-linear-gradient(#c14643 0 2px, #fff5db 2px 4px);
-}
-.country[data-country='AU']::before {
-  background: linear-gradient(115deg, #c34642 20%, #fff5db 20% 30%, #15435e 30%);
-}
-.country[data-country='SM']::before {
-  background: linear-gradient(#fff5db 50%, #5696c9 50%);
+.targets .country img {
+  width: 20px;
+  height: 15px;
 }
 .targets {
   margin: 0 auto 8px;
@@ -890,7 +913,7 @@ function release(e: PointerEvent) {
     gap: 1px;
   }
   .country {
-    font-size: 14px;
+    font-size: 12px;
   }
 }
 </style>

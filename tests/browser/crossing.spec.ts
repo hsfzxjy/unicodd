@@ -1,4 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
+import {
+  cableInitial,
+  cableMove,
+  cableSolved,
+  cableStages,
+  type CableSpec,
+} from '../../src/crossing/cable.ts'
 
 // A cold browser must fetch and compile the full Unicode engine before play.
 test.setTimeout(90_000)
@@ -133,4 +140,75 @@ test.describe('touch play', () => {
     await expect(dock(page, 2)).toHaveAccessibleName(/acute/)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   })
+})
+
+test('Radio previews each receiver’s complete resulting queue', async ({ page }) => {
+  await page.goto('/crossing.html')
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await page.locator('[data-port="Radio"]').click()
+  await page.getByRole('button', { name: /Broken bearing/ }).click()
+  const a = page.locator('[data-wire="0"]')
+  const b = page.locator('[data-wire="1"]')
+  const c = page.locator('[data-wire="2"]')
+  const before = await b.locator('.queue bdi').allTextContents()
+  await a.click()
+  await expect(a.locator('.changed')).toHaveCount(0)
+  await expect(page.locator('.ruler .run')).toHaveCount(0)
+  await expect(b.locator('.changed bdi')).toHaveText(['B', 'A'])
+  await expect(c.locator('.changed bdi')).toHaveText(['\u2693', 'A', '\u{1f41f}'])
+  expect(await b.locator('.queue bdi').allTextContents()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.changed')).toHaveCount(0)
+  await a.click()
+  const expected = await b.locator('.changed bdi').allTextContents()
+  await b.click()
+  expect(await b.locator('.queue bdi').allTextContents()).toEqual(expected)
+  await expect(page.locator('.changed')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
+})
+
+function solveCable(spec: CableSpec) {
+  const start = cableInitial(spec)
+  const positions: { board: string[]; moves: [number, number][] }[] = [{ board: start, moves: [] }]
+  const seen = new Set([JSON.stringify(start)])
+  for (const { board, moves } of positions) {
+    if (cableSolved(spec, board)) return moves
+    for (const from of board.keys()) {
+      for (const to of board.keys()) {
+        const result = cableMove(spec, board, from, to)
+        if ('error' in result) continue
+        const key = JSON.stringify(result.board)
+        if (seen.has(key)) continue
+        seen.add(key)
+        positions.push({ board: result.board, moves: [...moves, [from, to]] })
+      }
+    }
+  }
+  throw new Error('Unsolvable radio board')
+}
+
+test('Radio shows transformed arrivals and fits the narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/crossing.html')
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await page.locator('[data-port="Radio"]').click()
+  await page.getByRole('button', { name: /Broken bearing/ }).click()
+  for (const stage of cableStages.slice(0, 5)) {
+    for (const [from, to] of solveCable(stage.cable!)) {
+      await page.locator(`[data-wire="${from}"]`).click()
+      await page.locator(`[data-wire="${to}"]`).click()
+    }
+    await page.getByRole('button', { name: 'Sail on' }).click()
+  }
+  await expect(page.getByRole('heading', { name: 'Double image' })).toBeVisible()
+  const a = page.locator('[data-wire="0"]')
+  const b = page.locator('[data-wire="1"]')
+  const c = page.locator('[data-wire="2"]')
+  await a.click()
+  await expect(b.locator('.changed bdi')).toHaveText(['\u{1f41f}', '\u00c9'])
+  await expect(c.locator('.changed bdi')).toHaveText(['\u2693', 'B', 'E', '\u25cc\u0301'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  const expected = await b.locator('.changed bdi').allTextContents()
+  await b.click()
+  expect(await b.locator('.queue bdi').allTextContents()).toEqual(expected)
 })

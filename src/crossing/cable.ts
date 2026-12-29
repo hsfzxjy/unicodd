@@ -7,7 +7,7 @@ export type CableSpec = { lines: (Gate & { start: string; goal: string })[] }
 
 export const cableRules = [
   'Choose a queue, then a different receiver. The front travels first.',
-  'Each gate takes as many whole characters as fit. The bright strip shows what will travel.',
+  'Each gate takes as many whole characters as fit. The arrow shows the receiving queue after delivery.',
   'The packet joins the back of the receiving queue.',
   'Match the gold queues exactly. Each queue holds up to six pieces.',
 ]
@@ -127,7 +127,7 @@ export const cableStages: Stage[] = [
     name: 'Broken bearing',
     radio: 'Tower? I’m losing you. I’ll try the spare set.',
     reply: 'There you are. You sound like you’re right beside me.',
-    instruction: 'Tap a queue. Tap another row to send the bright pieces.',
+    instruction: 'Tap a queue. Preview the receivers, then tap one to send.',
     fact: 'The fish fills both UTF-16 slots. A takes just one.',
     cable: channel(['A🐟', 'B', '⚓'], ['🐟', 'BA', '⚓']),
     docks: [],

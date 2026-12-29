@@ -44,7 +44,6 @@ const wires = computed(() =>
       gate,
       active,
       text,
-      preview,
       result,
       incoming,
       width,
@@ -60,7 +59,8 @@ const wires = computed(() =>
         read(text) +
         ', goal ' +
         read(gate.goal) +
-        (incoming ? ', after arrival ' + read(incoming) : ''),
+        (incoming ? ', after arrival ' + read(incoming) : '') +
+        (result && 'error' in result ? ', ' + result.error : ''),
     }
   }),
 )
@@ -165,27 +165,21 @@ function choose(row: number) {
             <span v-if="!wire.gate.goal">—</span>
           </span>
         </span>
-        <span class="ruler" v-if="wire.preview" aria-hidden="true">
-          <span class="run">
+        <span v-if="wire.result" class="ruler" aria-hidden="true">
+          <span v-if="'board' in wire.result" class="changed">
+            <ArrowRight :size="16" />
             <span
-              v-for="(tile, i) in wire.preview.tiles"
+              v-for="(group, i) in groups(wire.incoming)"
               :key="i"
-              :class="{
-                fits: tile.fits,
-                stop: tile.fits && !wire.preview.tiles[i + 1]?.fits,
-                cluster: wire.gate.encoding === 'Grapheme',
-              }"
-              class="tile"
+              class="group"
+              :class="{ joined: [...group].length > 1 }"
             >
-              <bdi>{{ glyph(tile.glyph.replace(/\u200d$/u, '↔')) }}</bdi>
-              <span class="pips"><i v-for="n in tile.units" :key="n"></i></span>
+              <span v-for="(letter, j) in [...group]" :key="j" class="cell">
+                <bdi>{{ glyph(letter) }}</bdi>
+              </span>
             </span>
           </span>
-          <span v-if="wire.incoming" class="changed">
-            <ArrowRight :size="15" />
-            <bdi v-for="(letter, i) in [...wire.incoming]" :key="i">{{ glyph(letter) }}</bdi>
-          </span>
-          <span v-if="wire.result && 'error' in wire.result" class="full">Full</span>
+          <span v-else class="blocked">{{ wire.result.error }}</span>
         </span>
         <span v-else-if="wire.active" class="ruler active-note">
           <ArrowRight :size="16" /> Choose a receiver
@@ -202,9 +196,7 @@ function choose(row: number) {
     <div class="feedback" aria-live="polite">
       <span v-if="lit" class="fact">{{ stage.fact }}</span>
       <span v-else-if="error" class="error">{{ error }}</span>
-      <span v-else-if="source !== undefined"
-        >The bright pieces travel to the back of that queue.</span
-      >
+      <span v-else-if="source !== undefined">The arrow shows each queue after arrival.</span>
       <span v-else>{{ stage.instruction ?? 'Choose a queue, then a receiver.' }}</span>
     </div>
   </div>
@@ -257,9 +249,7 @@ function choose(row: number) {
 .pennant,
 .target,
 .ruler,
-.run,
 .changed,
-.pips,
 .socket {
   display: flex;
   align-items: center;
@@ -290,8 +280,7 @@ function choose(row: number) {
 }
 .queue,
 .target,
-.changed,
-.tile {
+.changed {
   font:
     600 23px/1 Georgia,
     'Segoe UI Symbol',
@@ -303,8 +292,7 @@ function choose(row: number) {
   color: #fff9eb;
 }
 .cell,
-.target bdi,
-.changed bdi {
+.target bdi {
   display: grid;
   place-items: center;
   width: 30px;
@@ -383,22 +371,15 @@ function choose(row: number) {
   box-shadow: 0 0 0 2px #9e7139;
 }
 .grouped .queue,
-.grouped .target {
+.grouped .target,
+.grouped .changed {
   gap: 6px;
-}
-.grouped .tile.cluster {
-  width: auto;
-  min-width: 24px;
-  padding-inline: 5px;
-  outline: 1px solid #6c9b9e;
-}
-.grouped .run {
-  gap: 4px;
 }
 .grouped .queue .group.joined {
   box-shadow: 0 0 0 2px #78c5c6;
 }
-.grouped .queue .group.joined .cell {
+.grouped .queue .group.joined .cell,
+.grouped .changed .group.joined .cell {
   background-color: #163f4f;
 }
 .grouped .active .queue .group.joined .cell {
@@ -410,9 +391,6 @@ function choose(row: number) {
 .grouped .target .group.joined > bdi:last-child {
   box-shadow: none;
 }
-.grouped .tile.cluster bdi {
-  font-size: 17px;
-}
 .ruler {
   grid-column: 1 / -1;
   gap: 8px;
@@ -421,43 +399,10 @@ function choose(row: number) {
   font-size: 13px;
   color: #b2d8de;
 }
-.run {
-  gap: 2px;
-}
-.tile {
-  width: 32px;
-  height: 36px;
-  font-size: 20px;
-  display: grid;
-  place-items: center;
-  color: #87adb5;
-  background: #0b2535;
-  border-radius: 3px;
-  position: relative;
-}
-.tile.fits {
-  background: #215e59;
-  color: #befff2;
-}
-.tile.stop {
-  margin-right: 4px;
-}
-.tile.stop::after {
-  content: '';
-  position: absolute;
-  right: -4px;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: #93f6df;
-  box-shadow: 0 0 6px #93f6df99;
-}
-.pips,
 .socket {
   gap: 2px;
   justify-content: center;
 }
-.pips i,
 .socket i {
   width: 5px;
   height: 5px;
@@ -474,16 +419,19 @@ function choose(row: number) {
   background: #8ceadc;
 }
 .changed {
-  gap: 2px;
-  margin-left: auto;
+  gap: 3px;
   color: #caf4eb;
-  font-size: 18px;
 }
-.changed bdi {
-  width: 22px;
-  height: 25px;
+.changed > svg {
+  flex: none;
+  color: #74dacc;
+  margin-right: 3px;
 }
-.full,
+.changed .cell {
+  background: #163f4f;
+  border-color: #67b9b8;
+}
+.blocked,
 .error {
   color: #ffbda0;
 }
@@ -526,7 +474,7 @@ function choose(row: number) {
     font-size: 12px;
   }
   .queue,
-  .tile {
+  .changed {
     font-size: 20px;
   }
   .cell {
@@ -542,15 +490,6 @@ function choose(row: number) {
     min-width: 72px;
     padding-inline: 5px;
   }
-  .tile {
-    width: clamp(23px, 7.5vw, 29px);
-  }
-  .changed {
-    font-size: 16px;
-  }
-  .changed bdi {
-    width: 19px;
-  }
   .feedback {
     font-size: 14px;
   }
@@ -564,19 +503,13 @@ function choose(row: number) {
     font-size: 11px;
   }
   .grouped .queue,
-  .grouped .target {
+  .grouped .target,
+  .grouped .changed {
     gap: 4px;
   }
   .grouped .target bdi {
     width: 18px;
     font-size: 16px;
-  }
-  .grouped .tile.cluster {
-    min-width: 20px;
-    padding-inline: 3px;
-  }
-  .grouped .tile.cluster bdi {
-    font-size: 15px;
   }
   .station {
     gap: 4px;
@@ -605,19 +538,6 @@ function choose(row: number) {
   .cell {
     width: 22px;
     font-size: 18px;
-  }
-  .tile {
-    width: 22px;
-    font-size: 17px;
-  }
-  .pips {
-    gap: 1px;
-  }
-  .pips i {
-    width: 4px;
-  }
-  .changed bdi {
-    width: 17px;
   }
 }
 </style>

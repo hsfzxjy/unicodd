@@ -626,7 +626,7 @@ const birds = [
      Fade both layers at the join so fractional rasterisation cannot leave
      a one-pixel bright seam, even at the cover's capped panorama height. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent calc(100% - 2px));
-  --tower-height: 70%;
+  --tower-height: min(70%, max(48%, calc(100% - 85px)));
   --tower-base: 16%;
   --ferry-width: min(22vw, 220px, calc(var(--height) * 0.72));
   --ferry-start: 15%;
@@ -1122,16 +1122,16 @@ const birds = [
     bottom: 39%;
   }
   .panorama {
-    --tower-height: min(67%, 34vw);
+    --tower-height: min(56%, 28vw, max(46px, calc(100% - 68px)));
     --tower-base: 17%;
   }
   .panorama {
-    --ferry-width: clamp(120px, 43vw, 175px);
+    --ferry-width: min(clamp(92px, 35vw, 145px), calc(var(--height) * 0.85));
     --ferry-start: 22%;
-    --ferry-bottom: 13%;
+    --ferry-bottom: 12%;
   }
   .intro .panorama {
-    --ferry-width: min(83vw, 380px, calc(var(--height) * 1.25));
+    --ferry-width: min(68vw, 310px, calc(var(--height) * 1.1));
     --ferry-left: 50%;
     --ferry-bottom: 8%;
   }
@@ -1156,9 +1156,6 @@ const birds = [
     left: 61%;
     bottom: 46%;
   }
-  .coast {
-    --height: 34%;
-  }
   .moon {
     height: 20%;
   }
@@ -1166,12 +1163,8 @@ const birds = [
     height: 25%;
   }
   .panorama {
-    --tower-height: min(61%, 34vw);
+    --tower-height: min(56%, 28vw, max(42px, calc(100% - 62px)));
     --tower-base: 19%;
   }
-}
-/* Leave the lantern below the navigation tools on the shorter puzzle sky. */
-:global(.sea.compact) .panorama {
-  --tower-height: min(66%, max(48%, calc(100% - 85px)));
 }
 </style>

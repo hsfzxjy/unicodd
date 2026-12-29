@@ -503,4 +503,27 @@ function trace(index: number) {
 .signs button:disabled {
   opacity: 1;
 }
+
+@media (max-width: 500px) and (max-height: 590px) {
+  .signs {
+    gap: 8px;
+    padding-block: 2px;
+  }
+  .track {
+    margin-bottom: 4px;
+  }
+  .poster {
+    gap: 4px;
+  }
+  .paper {
+    padding-block: 4px;
+  }
+  .threads {
+    height: 24px;
+  }
+  .feedback {
+    min-height: 0;
+    font-size: 13px;
+  }
+}
 </style>

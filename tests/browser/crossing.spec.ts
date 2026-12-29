@@ -865,6 +865,63 @@ test('Logbook opens a chapter-grouped thumbnail gallery and returns to the chose
   await expect(gallery).toBeVisible()
 })
 
+for (const viewport of [
+  { width: 2048, height: 982 },
+  { width: 390, height: 844 },
+  { width: 360, height: 740 },
+  { width: 320, height: 568 },
+]) {
+  test(`gameplay panorama and layout fit ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+    await page.goto('/')
+    await page.setViewportSize(viewport)
+    let first: { panorama: number; tower: number } | undefined
+    // Audit every phone board, including Lights 2 and 3, formerly on opposite
+    // sides of the compact threshold. Keep desktop coverage representative.
+    const stops =
+      viewport.width <= 500
+        ? Array.from({ length: stages.length + 1 }, (_, i) => i)
+        : [1, 2, 7, 8, 15, 21, 27, 33, 41, 44, stages.length]
+    for (const stop of stops) {
+      await page.evaluate(
+        (n) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(n)),
+        stop,
+      )
+      await page.reload()
+      await expect(page.locator('.guiding-light')).toHaveClass(/ready/)
+      const geometry = await page.locator('.sea').evaluate((sea) => {
+        const panorama = sea.querySelector('.panorama')!.getBoundingClientRect()
+        const tower = sea.querySelector('.tower')!.getBoundingClientRect()
+        const water = sea.querySelector('.water')!.getBoundingClientRect()
+        return {
+          panorama: panorama.height,
+          tower: tower.height,
+          padding: parseFloat(getComputedStyle(sea).paddingTop),
+          waterTop: water.top - panorama.top,
+          scrollWidth: document.documentElement.scrollWidth,
+          scrollHeight: document.documentElement.scrollHeight,
+        }
+      })
+      if (viewport.width <= 500) {
+        const label = `${viewport.width}x${viewport.height}, stop ${stop}: ${stages[stop]?.name ?? 'Daybreak'}`
+        expect(geometry.scrollHeight, label).toBeLessThanOrEqual(viewport.height + 2)
+        expect(geometry.scrollWidth, label).toBeLessThanOrEqual(viewport.width + 1)
+      }
+      expect(geometry.padding).toBeCloseTo(geometry.panorama, 0)
+      expect(geometry.waterTop).toBeCloseTo(geometry.panorama, 0)
+      if (first) {
+        expect(geometry.panorama).toBeCloseTo(first.panorama, 1)
+        expect(geometry.tower).toBeCloseTo(first.tower, 1)
+      } else {
+        first = geometry
+      }
+    }
+  })
+}
+
 test('guiding light shrinks while keeping a fixed water gap throughout the voyage', async ({
   page,
 }) => {

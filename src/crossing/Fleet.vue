@@ -651,4 +651,63 @@ function release(event: PointerEvent) {
     font-size: 20px;
   }
 }
+
+@media (max-width: 500px) and (max-height: 780px) {
+  .harbour {
+    gap: 3px;
+    padding-block: 2px;
+  }
+  .pier {
+    padding-block: 1px 2px;
+  }
+  .waterline {
+    height: 48px;
+  }
+  .sail {
+    height: 29px;
+  }
+  .hull {
+    height: 10px;
+  }
+  .ranks {
+    font-size: 14px;
+  }
+  .goal {
+    padding-block: 1px;
+  }
+  .feedback {
+    min-height: 0;
+  }
+}
+@media (max-width: 500px) and (max-height: 590px) {
+  .harbour {
+    gap: 1px;
+    padding-block: 0;
+  }
+  .pier {
+    padding-block: 0;
+  }
+  .waterline {
+    height: 44px;
+  }
+  .sail {
+    height: 26px;
+  }
+  .hull {
+    height: 9px;
+  }
+  .ranks,
+  .numbered .ranks {
+    font-size: 12px;
+    line-height: 1.12;
+  }
+  .goal {
+    padding-block: 0;
+    font-size: 16px;
+    gap: 3px;
+  }
+  .feedback {
+    font-size: 13px;
+  }
+}
 </style>

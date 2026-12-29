@@ -10,11 +10,12 @@ defineProps<{
   port: string
   index: number
   compact?: boolean
+  printing?: boolean
 }>()
 </script>
 
 <template>
-  <span class="plate" :class="[port, { compact }]" :aria-hidden="compact || undefined">
+  <span class="plate" :class="[port, { compact, printing }]" :aria-hidden="compact || undefined">
     <svg viewBox="0 0 360 112" fill="none" aria-hidden="true" preserveAspectRatio="none">
       <g stroke="currentColor">
         <path d="M0 88Q34 75 60 88T120 88T180 88T240 88T300 88T360 88" opacity=".5" />
@@ -31,11 +32,13 @@ defineProps<{
     </svg>
     <span v-if="plate" class="engraving">
       <template v-for="(text, position) in plate" :key="position">
-        <span v-if="position === 1">{{ text }}</span>
-        <bdi v-else-if="port === 'Signs' && index < 4" class="cells" dir="ltr">
+        <span v-if="position === 1" class="operator" :class="{ symbol: /^[→⇄]$/u.test(text) }">{{
+          text
+        }}</span>
+        <bdi v-else-if="port === 'Signs' && index < 4" class="operand cells" dir="ltr">
           <bdi v-for="(glyph, i) in text" :key="i">{{ glyph }}</bdi>
         </bdi>
-        <bdi v-else>
+        <bdi v-else class="operand">
           <template v-for="(piece, i) in pieces(text)" :key="i">
             <img
               v-if="isFlag(piece) && flagImage(piece)"
@@ -55,66 +58,76 @@ defineProps<{
 <style scoped>
 .plate {
   position: relative;
-  margin: 0;
-  color: #3c7376;
-  min-height: 130px;
   display: grid;
   align-items: center;
+  min-width: 0;
+  min-height: 104px;
+  margin: 0;
+  color: #3c7376;
+  container-type: inline-size;
 }
 .plate svg {
   position: absolute;
   width: 100%;
   height: 100%;
   inset: 0;
+  opacity: 0.55;
 }
 .engraving {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr max-content 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
-  padding: 8px 0 14px;
+  gap: clamp(4px, 1.8cqi, 12px);
+  padding: 12px 0;
 }
-.engraving bdi {
-  font:
-    700 clamp(19px, 4vw, 28px)/1.3 Georgia,
-    serif;
+.operand {
+  display: block;
+  min-width: 0;
+  padding: 9px 3px;
   text-align: center;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: #123543;
+  font:
+    600 clamp(13px, 5.3cqi, 26px)/1.45 Georgia,
+    'Segoe UI Emoji',
+    'Noto Color Emoji',
+    serif;
+  background: #fff1d5;
+  border: 1px solid #b7a071;
+  border-radius: 5px;
+  box-shadow: 0 2px #be996544;
 }
-.engraving span {
-  font: 700 13px/1.2 system-ui;
-  color: #835130;
+.operator {
+  max-width: 9em;
+  padding: 4px 2px;
+  background: #fff1d5;
+  color: #80522b;
+  font: 700 clamp(9px, 2.65cqi, 13px)/1.25 system-ui;
+  text-align: center;
+  text-wrap: balance;
 }
-.engraving span,
-.engraving bdi {
-  background: #fff0d3;
-  padding-block: 6px;
+.operator.symbol {
+  font-size: clamp(15px, 4.8cqi, 24px);
+  line-height: 1;
 }
-.Lights bdi,
-.Print bdi {
-  border: 1px solid #aa8553;
-  box-shadow: 0 3px #be9965;
-  border-radius: 4px;
+.Lights .operand,
+.Print .operand {
+  border-color: #aa8553;
 }
-.Bunting bdi,
-.Narrows bdi {
-  background: #d6e5d4;
-  padding: 8px 3px 20px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+.Bunting .operand,
+.Narrows .operand,
+.Radio .operand {
+  background: #dce9de;
+  border-color: #88a69a;
 }
-.Fleet bdi,
-.Registry bdi {
-  border-bottom: 5px solid #a34a34;
-  border-radius: 0 12px 10px 0;
+.Fleet .operand,
+.Registry .operand {
+  border-bottom: 3px solid #a34a34;
   background: #ffe5b6;
 }
-.Radio bdi {
-  background: #d4e4d7;
-  border: 1px solid #80aba0;
-}
-.Signs bdi {
+.Signs .operand {
   border-block: 2px solid #997156;
 }
 .cells {
@@ -124,63 +137,55 @@ defineProps<{
   gap: 1px;
 }
 .flag-art {
-  width: 1.3em;
+  width: 1.25em;
   height: auto;
-  margin-inline: 1px;
-  vertical-align: -0.1em;
+  margin-inline: 0.12em;
+  vertical-align: -0.08em;
 }
-.engraving .regional-code {
+.regional-code {
   font: inherit;
   color: inherit;
-  background: none;
-  padding: 0;
 }
 .cells bdi {
   border: none;
   padding: 0;
 }
-
 .compact {
-  min-height: 72px;
+  min-height: 64px;
   flex: 1;
 }
 .compact .engraving {
-  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   gap: 3px;
-  padding: 8px 0 9px;
+  padding: 6px 0;
 }
-.compact .engraving bdi {
-  font-size: clamp(12px, 2.1vw, 17px);
-  padding-block: 4px;
-  overflow-wrap: anywhere;
+.compact .operand {
+  font-size: clamp(10px, 8cqi, 17px);
+  padding: 4px 1px;
 }
-.compact .engraving span {
-  font-size: 10px;
-  padding-block: 4px;
+.compact .operator {
+  font-size: clamp(8px, 5cqi, 10px);
+  max-width: 5.5em;
 }
-.compact.Bunting bdi,
-.compact.Narrows bdi {
-  padding: 4px 2px 12px;
+.compact .operator.symbol {
+  font-size: 14px;
 }
-.compact.Fleet bdi,
-.compact.Registry bdi {
-  border-bottom-width: 3px;
+.printing {
+  width: 470px;
+  height: 86px;
+  min-height: 86px;
 }
-.compact .cells bdi {
-  padding: 0;
+.printing .engraving {
+  padding: 8px 0;
+  gap: 10px;
 }
-@media (max-width: 500px) {
-  .engraving bdi {
-    font-size: 19px;
-  }
-  .engraving span {
-    font-size: 11px;
-  }
-  .compact .engraving bdi {
-    font-size: 12px;
-  }
-  .compact .engraving span {
-    font-size: 9px;
-  }
+.printing .operand {
+  font-size: 24px;
+  line-height: 1.3;
+}
+.printing .operator {
+  font-size: 13px;
+}
+.printing .operator.symbol {
+  font-size: 24px;
 }
 </style>

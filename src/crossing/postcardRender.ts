@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import { printCoast } from './postcardCoast'
+import { printCoast, printLogbookPlate } from './postcardCoast'
 import { cardTitle, chapterForCard, minimums, type Postcard, stageForCard } from './postcards'
 import { storyProgress, stages, storyChapters } from './stages'
 import type { Stage } from './rules'
@@ -488,10 +488,26 @@ export async function renderPostcard(canvas: HTMLCanvasElement, card: Postcard, 
     const detail = logbookCards[stage.name]
     text(c, chapter?.name ?? '', 70, 572, 25, ink, sans, 650)
     const [left, operation, right] = detail.plate
-    await tokens(c, glyphs(left), 75, 657, 405, 50)
-    text(c, operation, 540, 657, 26, gold, sans, 750, 'center', 165)
-    await tokens(c, glyphs(right), 600, 657, 405, 50)
-    let y = 730
+    try {
+      const index = chapter?.stops.indexOf(stage) ?? 0
+      const plate = await printLogbookPlate(detail.plate, chapter?.name ?? '', index)
+      c.drawImage(plate, 70, 586, 940, 172)
+    } catch {
+      // Native browser shaping is preferable; retain a readable vector fallback.
+      const operand = async (value: string, x: number) => {
+        c.fillStyle = '#fff1d5'
+        c.fillRect(x, 615, 382, 86)
+        c.strokeStyle = '#b7a071'
+        c.lineWidth = 2
+        c.strokeRect(x, 615, 382, 86)
+        if (/\p{Regional_Indicator}/u.test(value)) await tokens(c, glyphs(value), x, 658, 382, 47)
+        else text(c, value, x + 191, 658, 48, ink, serif, 600, 'center', 358)
+      }
+      await operand(left, 70)
+      text(c, operation, 540, 658, 26, gold, sans, 750, 'center', 152)
+      await operand(right, 628)
+    }
+    let y = 766
     y += para(c, stage.fact ?? '', 74, y, 932, 32, ink, serif, 550)
     y += 20
     para(c, detail.note, 74, y, 932, 24, '#415c5c', sans, 500)

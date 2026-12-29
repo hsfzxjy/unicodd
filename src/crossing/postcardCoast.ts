@@ -1,6 +1,7 @@
 import { createApp, nextTick } from 'vue'
 import { toCanvas } from 'html-to-image'
 import Coast from './Coast.vue'
+import LogbookPlate from './LogbookPlate.vue'
 
 // Mount the actual game artwork at a fixed print viewport. No screenshot of
 // user state, network service, or permanent image is required.
@@ -68,6 +69,49 @@ export async function printCoast(
           colors.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])
       }
     if (colors.size < 30) throw Error('Empty harbour impression')
+    return image
+  } finally {
+    app.unmount()
+    host.remove()
+  }
+}
+
+// Print exactly the same typographic plate used in the Logbook. Let the browser
+// shape complete Unicode strings, including combining marks and emoji.
+export async function printLogbookPlate(
+  plate: [string, string, string],
+  port: string,
+  index: number,
+) {
+  const host = document.createElement('div')
+  host.setAttribute('aria-hidden', 'true')
+  Object.assign(host.style, {
+    position: 'fixed',
+    left: '-2000px',
+    top: '0',
+    width: '470px',
+    height: '86px',
+    pointerEvents: 'none',
+    zIndex: '-1',
+  })
+  document.body.append(host)
+  const app = createApp(LogbookPlate, { plate, port, index, printing: true })
+  app.mount(host)
+  try {
+    await nextTick()
+    const element = host.querySelector<HTMLElement>('.plate')!
+    await Promise.all(
+      Array.from(element.querySelectorAll('img'), (img) => img.decode().catch(() => {})),
+    )
+    const image = await toCanvas(element, {
+      width: 470,
+      height: 86,
+      pixelRatio: 2,
+      skipFonts: true,
+    })
+    const pixels = image.getContext('2d')!.getImageData(0, 0, image.width, image.height).data
+    if (!pixels.some((value, index) => index % 4 === 3 && value > 128))
+      throw Error('Empty logbook plate')
     return image
   } finally {
     app.unmount()

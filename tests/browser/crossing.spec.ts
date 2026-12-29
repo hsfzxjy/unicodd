@@ -1325,3 +1325,45 @@ test('mobile header uses three equally sized icon-only controls, desktop retains
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(tools.locator('button > span:visible')).toHaveText(['Logbook', 'Voyage'])
 })
+
+test('Voyage returns to the cover without losing completed or in-progress stops', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await start(page)
+  await dock(page, 0).click()
+  await dock(page, 1).click()
+  await page
+    .getByRole('dialog', { name: 'New card' })
+    .getByRole('button', { name: 'Sail on' })
+    .click()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await dock(page, 0).click()
+  await dock(page, 2).click()
+  const logs = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('unicodd.crossing.v3')!).logs,
+  )
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  const voyage = page.getByRole('dialog', { name: 'Voyage' })
+  await expect(voyage.getByRole('button', { name: 'Cover', exact: true })).toBeInViewport()
+  await voyage.getByRole('button', { name: 'Cover', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'UNICODD', exact: true })).toBeVisible()
+  await expect(voyage).toBeHidden()
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.crossing.v3')!).logs),
+  ).toEqual(logs)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'UNICODD', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await expect(voyage.getByRole('button', { name: 'Cover', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(voyage.getByRole('button', { name: /First light.*Completed/ })).toBeEnabled()
+  await voyage.getByRole('button', { name: /Crosswind.*Available/ }).click()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.crossing.v3')!).logs),
+  ).toEqual(logs)
+})

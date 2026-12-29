@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Anchor, Check, ChevronRight, Lock, MapPin, X } from '@lucide/vue'
+import { Anchor, Check, ChevronLeft, ChevronRight, Lock, MapPin, X } from '@lucide/vue'
 import type { Port } from './voyage'
 
 const props = defineProps<{ ports: Port[]; current: number; ending: boolean; preview?: boolean }>()
@@ -115,6 +115,13 @@ function requirements(item: Port) {
     <button aria-label="Close voyage" @click="emit('close')"><X :size="21" /></button>
   </div>
   <div class="overview" aria-label="Voyage overview">
+    <button
+      class="cover-return"
+      :aria-current="current === -1 ? 'page' : undefined"
+      @click="emit('visit', -1)"
+    >
+      <ChevronLeft :size="17" /> Cover
+    </button>
     <div
       class="route-map"
       :class="{ 'expert-map': expertView }"
@@ -512,6 +519,14 @@ function requirements(item: Port) {
   border: 0;
   border-radius: 3px;
   background: #f4c77d;
+}
+.cover-return {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  padding-inline: 0;
+  border-bottom: 1px solid #345564;
+  color: #ffda92;
 }
 .daybreak {
   justify-content: space-between;

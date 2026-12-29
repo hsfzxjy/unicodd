@@ -147,8 +147,8 @@ h2 {
   letter-spacing: -0.04em;
 }
 .intro .cover {
-  padding-top: 16px;
-  padding-bottom: clamp(20px, 7dvh, 56px);
+  padding-top: 8px;
+  padding-bottom: clamp(12px, 3dvh, 24px);
 }
 .intro .cover h1 {
   font-size: clamp(42px, 8.4vw, 88px);
@@ -163,7 +163,7 @@ h2 {
   letter-spacing: 0.045em;
 }
 .intro .cover p {
-  margin: 18px 0 25px;
+  margin: 12px 0 18px;
   max-width: 32em;
 }
 .cover .cover-verse {
@@ -185,6 +185,41 @@ h2 {
 .cover .primary {
   min-height: 52px;
   font-size: 16px;
+}
+.cover-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: clamp(10px, 2dvh, 20px);
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+.cover-links a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 28px;
+  color: #b5d7d4;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+.cover-links a:hover,
+.cover-links a:focus-visible {
+  color: #ffda90;
+  text-decoration: underline;
+}
+.cover-links a:focus-visible {
+  outline: 2px solid #93f4e3;
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+.cover-link-divider {
+  width: 1px;
+  height: 12px;
+  background: #557581;
 }
 .title {
   display: flex;
@@ -381,7 +416,11 @@ dialog [aria-current] {
 }
 @media (max-height: 590px) {
   .intro .cover {
-    padding-block: 8px 20px;
+    padding-block: 6px 10px;
+  }
+  .cover-links {
+    margin-top: 6px;
+    font-size: 12px;
   }
   .intro .cover h1 {
     font-size: clamp(36px, 6.5vw, 56px);
@@ -391,7 +430,7 @@ dialog [aria-current] {
   }
   .intro .cover p {
     font-size: 16px;
-    margin: 12px 0 17px;
+    margin: 8px 0 12px;
   }
   .cover .cover-verse {
     font-size: 16px;
@@ -443,7 +482,7 @@ dialog [aria-current] {
 
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .sea.intro {
-    --panorama-height: max(145px, 38dvh);
+    --panorama-height: max(145px, 35dvh);
   }
   .intro .cover {
     padding-bottom: 12px;

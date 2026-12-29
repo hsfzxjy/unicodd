@@ -14,6 +14,7 @@ import {
   BookOpen,
   Settings,
   Check,
+  ExternalLink,
 } from '@lucide/vue'
 import { sound, setSoundVolume } from './foley'
 import { setMusicVolume } from './music'
@@ -343,6 +344,15 @@ function replay() {
       <button v-else class="primary" @click="open(0)">
         Take the watch <ChevronRight :size="18" />
       </button>
+      <nav class="cover-links" aria-label="GitHub links">
+        <a href="https://github.com/hsfzxjy" target="_blank" rel="noopener noreferrer">
+          By hsfzxjy <ExternalLink :size="13" aria-hidden="true" />
+        </a>
+        <span class="cover-link-divider" aria-hidden="true"></span>
+        <a href="https://github.com/hsfzxjy/unicodd" target="_blank" rel="noopener noreferrer">
+          Project on GitHub <ExternalLink :size="13" aria-hidden="true" />
+        </a>
+      </nav>
     </section>
     <section v-else class="play">
       <div class="title">

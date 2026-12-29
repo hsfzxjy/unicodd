@@ -690,6 +690,15 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
   const name = page.locator('.ferry-name')
   await expect(cover.getByRole('heading', { name: 'UNICODD' })).toBeVisible()
   await expect(cover.locator('.cover-subtitle')).toHaveText('The Night Crossing')
+  const profile = cover.getByRole('link', { name: 'By hsfzxjy' })
+  const source = cover.getByRole('link', { name: 'Project on GitHub' })
+  await expect(profile).toHaveAttribute('href', 'https://github.com/hsfzxjy')
+  await expect(source).toHaveAttribute('href', 'https://github.com/hsfzxjy/unicodd')
+  for (const link of [profile, source]) {
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
   await expect(cover.locator('.cover-verse span')).toHaveText([
     'Last watch in the lighthouse.',
     'Last crossing for your sister Nell.',
@@ -779,6 +788,8 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
     await expect(entry).toBeVisible()
     const entryBox = await entry.boundingBox()
     expect(entryBox!.y + entryBox!.height).toBeLessThanOrEqual(height)
+    const linkBox = await cover.locator('.cover-links').boundingBox()
+    expect(linkBox!.y + linkBox!.height).toBeLessThanOrEqual(height)
     if (process.env.COVER_PREVIEW)
       await page.screenshot({
         path: testInfo.outputPath('cover-' + width + '.png'),

@@ -367,6 +367,20 @@ function replay() {
         <span class="speaker"><Radio :size="17" /> Nell</span>
         <span>{{ lit ? stage.reply : stage.radio }}</span>
       </div>
+      <div class="level-controls" role="group" aria-label="Level controls">
+        <button @click="keyDialog?.showModal()"><BookOpen :size="17" /> Rules</button>
+        <button :disabled="!log.cursor" @click="rewind(log.cursor - 1)">
+          <Undo2 :size="19" /> Undo
+        </button>
+        <button :disabled="log.cursor === log.steps.length" @click="rewind(log.cursor + 1)">
+          <Redo2 :size="19" /> Redo
+        </button>
+        <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
+        <button v-if="lit" class="primary" @click="proceed">
+          {{ proceedLabel }}
+          <ChevronRight :size="18" />
+        </button>
+      </div>
       <component
         :is="boardView"
         :key="revision"
@@ -385,20 +399,6 @@ function replay() {
           {{ announcement }} unlocked <ChevronRight :size="16" />
         </button>
       </div>
-      <footer>
-        <button @click="keyDialog?.showModal()"><BookOpen :size="17" /> Rules</button>
-        <button :disabled="!log.cursor" @click="rewind(log.cursor - 1)">
-          <Undo2 :size="19" /> Undo
-        </button>
-        <button :disabled="log.cursor === log.steps.length" @click="rewind(log.cursor + 1)">
-          <Redo2 :size="19" /> Redo
-        </button>
-        <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
-        <button v-if="lit" class="primary" @click="proceed">
-          {{ proceedLabel }}
-          <ChevronRight :size="18" />
-        </button>
-      </footer>
     </section>
     <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-heading">
       <div class="title">

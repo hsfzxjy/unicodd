@@ -269,7 +269,7 @@ h2 {
 .speaker svg {
   vertical-align: middle;
 }
-footer {
+.level-controls {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -277,10 +277,10 @@ footer {
   margin-top: 2px;
   flex-wrap: wrap;
 }
-footer button {
+.level-controls button {
   color: #dfefec;
 }
-footer .primary {
+.level-controls .primary {
   margin-left: 12px;
 }
 dialog {
@@ -386,30 +386,30 @@ dialog [aria-current] {
   .radio {
     margin-top: 7px;
   }
-  footer {
+  .level-controls {
     gap: 1px;
     margin-top: 2px;
   }
-  footer button {
+  .level-controls button {
     padding: 0 6px;
     font-size: 13px;
     gap: 4px;
   }
-  footer .primary {
+  .level-controls .primary {
     margin-left: 4px;
     padding: 0 10px;
   }
 }
 @media (min-width: 350px) and (max-width: 500px) {
-  footer {
+  .level-controls {
     gap: 0;
   }
-  footer button {
+  .level-controls button {
     padding-inline: 5px;
     font-size: 12px;
     gap: 3px;
   }
-  footer .primary {
+  .level-controls .primary {
     padding-inline: 8px;
     margin-left: 3px;
   }

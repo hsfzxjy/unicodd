@@ -946,6 +946,14 @@ for (const viewport of [
           scrollHeight: document.documentElement.scrollHeight,
         }
       })
+      if (stop < stages.length) {
+        const toolbar = page.getByRole('group', { name: 'Level controls' })
+        await expect(toolbar.getByRole('button', { name: 'Undo' })).toBeVisible()
+        const bounds = (await toolbar.boundingBox())!
+        const radio = (await page.locator('.radio').boundingBox())!
+        expect(bounds.y).toBeGreaterThanOrEqual(radio.y + radio.height - 1)
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height + 1)
+      }
       if (viewport.width <= 500) {
         const label = `${viewport.width}x${viewport.height}, stop ${stop}: ${stages[stop]?.name ?? 'Daybreak'}`
         expect(geometry.scrollHeight, label).toBeLessThanOrEqual(viewport.height + 2)

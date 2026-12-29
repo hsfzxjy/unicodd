@@ -16,19 +16,23 @@ defineProps<{
 
 <template>
   <span class="plate" :class="[port, { compact, printing }]" :aria-hidden="compact || undefined">
-    <svg viewBox="0 0 360 112" fill="none" aria-hidden="true" preserveAspectRatio="none">
+    <svg
+      class="plate-lines"
+      viewBox="0 0 360 112"
+      fill="none"
+      aria-hidden="true"
+      preserveAspectRatio="none"
+    >
       <g stroke="currentColor">
         <path d="M0 88Q34 75 60 88T120 88T180 88T240 88T300 88T360 88" opacity=".5" />
         <path d="M0 95Q30 84 60 95T120 95T180 95T240 95T300 95T360 95" opacity=".35" />
         <path d="M0 102Q30 91 60 102T120 102T180 102T240 102T300 102T360 102" opacity=".25" />
-        <path
-          d="M180 11L184 21L196 25L184 28L180 39L176 28L164 25L176 21Z"
-          fill="currentColor"
-          opacity=".35"
-        />
-        <circle cx="180" cy="25" r="20" opacity=".22" />
         <path d="M5 8H132M228 8H355" opacity=".38" />
       </g>
+    </svg>
+    <svg class="plate-compass" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+      <circle cx="22" cy="22" r="20" stroke="currentColor" opacity=".22" />
+      <path d="M22 6L26 18L38 22L26 26L22 38L18 26L6 22L18 18Z" fill="currentColor" opacity=".35" />
     </svg>
     <span v-if="plate" class="engraving">
       <template v-for="(text, position) in plate" :key="position">
@@ -66,11 +70,20 @@ defineProps<{
   color: #3c7376;
   container-type: inline-size;
 }
-.plate svg {
+.plate-lines {
   position: absolute;
   width: 100%;
   height: 100%;
   inset: 0;
+  opacity: 0.55;
+}
+.plate-compass {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 34px;
   opacity: 0.55;
 }
 .engraving {
@@ -102,7 +115,7 @@ defineProps<{
 .operator {
   max-width: 9em;
   padding: 4px 2px;
-  background: #fff1d5;
+  background: transparent;
   color: #80522b;
   font: 700 clamp(9px, 2.65cqi, 13px)/1.25 system-ui;
   text-align: center;
@@ -154,6 +167,10 @@ defineProps<{
   min-height: 64px;
   flex: 1;
 }
+.compact .plate-compass {
+  width: 20px;
+  height: 20px;
+}
 .compact .engraving {
   gap: 3px;
   padding: 6px 0;
@@ -173,6 +190,10 @@ defineProps<{
   width: 470px;
   height: 86px;
   min-height: 86px;
+}
+.printing .plate-compass {
+  width: 29px;
+  height: 29px;
 }
 .printing .engraving {
   padding: 8px 0;

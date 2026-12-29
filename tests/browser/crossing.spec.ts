@@ -496,19 +496,33 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
         ).toBe(true)
       }
   }
-  // On a shorter viewport the toolbar must seal the dialog's upper edge while scrolling.
+  // On a short viewport only the map scrolls; both outer bars remain in view.
   await page.setViewportSize({ width: 390, height: 568 })
-  await voyage.evaluate((el) => (el.scrollTop = 170))
+  const overview = voyage.locator('.overview')
+  const legend = voyage.locator('.legend')
+  const before = (await legend.boundingBox())!
+  await overview.evaluate((el) => (el.scrollTop = 170))
   const pinned = await voyage.evaluate((el) => {
     const toolbar = el.querySelector('.chart-toolbar')!.getBoundingClientRect()
+    const legend = el.querySelector('.legend')!.getBoundingClientRect()
+    const overview = el.querySelector('.overview')!
     const dialog = el.getBoundingClientRect()
-    return { scroll: el.scrollTop, gap: toolbar.top - dialog.top }
+    return {
+      scroll: overview.scrollTop,
+      dialogScroll: el.scrollTop,
+      topGap: toolbar.top - dialog.top,
+      bottomGap: dialog.bottom - legend.bottom,
+    }
   })
   expect(pinned.scroll).toBeGreaterThan(0)
-  expect(pinned.gap).toBeLessThanOrEqual(2)
+  expect(pinned.dialogScroll).toBe(0)
+  expect(pinned.topGap).toBeLessThanOrEqual(2)
+  expect(pinned.bottomGap).toBeLessThanOrEqual(2)
+  expect((await legend.boundingBox())!.y).toBeCloseTo(before.y, 1)
+  await expect(legend).toBeInViewport()
   if (process.env.VOYAGE_PREVIEW)
     await page.screenshot({ path: testInfo.outputPath('voyage-scrolled.png') })
-  await voyage.evaluate((el) => (el.scrollTop = 0))
+  await overview.evaluate((el) => (el.scrollTop = 0))
   await expect(voyage.locator('[data-port="Narrows"] .requirements')).toBeVisible()
   await expect(voyage.getByRole('button', { name: /Two flags/ })).toBeDisabled()
   await expect(voyage.locator('.stop-node')).toHaveCount(stages.length)

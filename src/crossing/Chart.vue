@@ -205,24 +205,22 @@ function requirements(item: Port) {
       </section>
     </div>
     <div class="readout"><MapPin :size="15" aria-hidden="true" />{{ readout }}</div>
-    <div class="legend" aria-hidden="true">
-      <span><i class="main-key"></i>Main voyage</span>
-      <span><i class="side-key"></i>Side passage</span>
-      <span><i class="current-key"></i>Current</span>
-      <span><Check :size="13" class="met" />Completed</span>
-      <span><Lock :size="12" />Locked</span>
-    </div>
     <button v-if="ending" class="daybreak" @click="emit('visit', total)">
       Daybreak <ChevronRight :size="17" />
     </button>
+  </div>
+  <div class="legend" aria-hidden="true">
+    <span><i class="main-key"></i>Main voyage</span>
+    <span><i class="side-key"></i>Side passage</span>
+    <span><i class="current-key"></i>Current</span>
+    <span><Check :size="13" class="met" />Completed</span>
+    <span><Lock :size="12" />Locked</span>
   </div>
 </template>
 
 <style scoped>
 .chart-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -252,6 +250,10 @@ function requirements(item: Port) {
   white-space: nowrap;
 }
 .overview {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   display: grid;
   gap: 9px;
   padding: 12px 18px 14px;
@@ -443,6 +445,10 @@ function requirements(item: Port) {
   flex: none;
 }
 .legend {
+  flex: none;
+  padding: 9px 12px 11px;
+  border-top: 1px solid #345564;
+  background: #102f40;
   display: flex;
   flex-wrap: wrap;
   gap: 7px 17px;
@@ -544,6 +550,10 @@ function requirements(item: Port) {
   }
   .chart-toolbar h2 {
     font-size: 24px;
+  }
+  .legend {
+    gap: 4px 12px;
+    padding: 7px 10px 9px;
   }
 }
 @media (max-width: 355px) {

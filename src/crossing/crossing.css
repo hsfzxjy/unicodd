@@ -500,6 +500,11 @@ dialog [aria-current] {
   width: min(96%, 860px);
   padding: 0;
 }
+.voyage-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .book-dialog {
   width: min(94%, 532px);
 }

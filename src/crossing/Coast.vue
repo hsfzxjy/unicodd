@@ -120,6 +120,7 @@ const glints = scatter(92, 83)
 const guideGlints = scatter(48, 19)
 const ferryGlints = scatter(58, 47)
 const towerGlints = scatter(31, 61)
+const shoreGlints = scatter(82, 117)
 const pines = scatter(66, 77)
 const birds = [
   [0, 0, 1],
@@ -183,20 +184,64 @@ const birds = [
       <div class="moon"></div>
       <div class="sun"></div>
       <svg class="landscape terrain" viewBox="0 0 1200 300" preserveAspectRatio="none">
+        <defs>
+          <path
+            id="far-ridge"
+            d="M0 139L93 131 107 144 137 143 164 153 197 155 243 166 293 169 339 181 385 185 405 195 460 199 487 207H0zM590 210L618 195 670 190 707 178 736 180 787 159 825 157 908 126 967 133 1023 105 1120 95 1200 78V210z"
+          />
+          <path
+            id="near-ridge"
+            d="M0 130L44 133 89 144 121 144 172 168 205 165 271 186 312 190 359 204 403 207H0zM744 205L799 190 849 186 916 162 986 161 1000 142 1067 122 1098 128 1152 93 1200 104V206z"
+          />
+          <linearGradient
+            id="mountain-water-fade"
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1="204"
+            x2="0"
+            y2="252"
+          >
+            <stop stop-color="white" stop-opacity=".6" />
+            <stop offset=".43" stop-color="white" stop-opacity=".28" />
+            <stop offset="1" stop-color="white" stop-opacity="0" />
+          </linearGradient>
+          <mask
+            id="mountain-water-mask"
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="204"
+            width="1200"
+            height="48"
+          >
+            <rect x="0" y="204" width="1200" height="48" fill="url(#mountain-water-fade)" />
+          </mask>
+          <linearGradient
+            id="shore-water-shadow"
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1="230"
+            x2="0"
+            y2="286"
+          >
+            <stop stop-color="#102c43" stop-opacity=".56" />
+            <stop offset=".5" stop-color="#102c43" stop-opacity=".23" />
+            <stop offset="1" stop-color="#102c43" stop-opacity="0" />
+          </linearGradient>
+        </defs>
         <g fill="#ffd7a3" class="horizon-light">
           <path
             d="M182 153L391 147 457 149 515 146 595 151 706 151 482 154 367 152zM614 162L791 157 848 164 727 161zM348 165L465 159 514 161 556 159 614 164 425 163z"
           />
         </g>
-        <path
-          fill="#675e7f"
-          d="M0 139L93 131 107 144 137 143 164 153 197 155 243 166 293 169 339 181 385 185 405 195 460 199 487 207H0zM590 210L618 195 670 190 707 178 736 180 787 159 825 157 908 126 967 133 1023 105 1120 95 1200 78V210z"
-        />
-        <path
-          fill="#41486e"
-          d="M0 130L44 133 89 144 121 144 172 168 205 165 271 186 312 190 359 204 403 207H0zM744 205L799 190 849 186 916 162 986 161 1000 142 1067 122 1098 128 1152 93 1200 104V206z"
-        />
+        <use href="#far-ridge" fill="#675e7f" />
+        <use href="#near-ridge" fill="#41486e" />
         <path fill="url(#coast-sea)" d="M0 204H1200V300H0z" />
+        <g class="mountain-reflection" mask="url(#mountain-water-mask)">
+          <g transform="translate(0 263.16) scale(1 -.29)" opacity=".48">
+            <use href="#far-ridge" fill="#4d4d66" />
+            <use href="#near-ridge" fill="#283a53" />
+          </g>
+        </g>
         <path
           class="horizon-light"
           fill="#dfad98"
@@ -224,6 +269,22 @@ const birds = [
             />
           </g>
         </g>
+        <g class="shore-reflection">
+          <path
+            fill="url(#shore-water-shadow)"
+            d="M0 220L98 223 168 218 245 222 298 235Q269 257 213 258T115 274Q57 282 0 280zM1200 218L1129 225 1054 222 986 228 934 239Q984 257 1055 261T1200 283z"
+          />
+          <g class="reflection-ripples" fill="none" stroke="#7fa5aa" stroke-linecap="round">
+            <path
+              v-for="(glint, i) in shoreGlints"
+              :key="i"
+              :transform="`translate(${i < 41 ? glint.x * 265 : 949 + glint.x * 235} ${(i < 41 ? 248 - glint.x * 10 : 240 + glint.x * 13) + glint.y * 29})`"
+              :d="`M0 0h${6 + glint.length * 23}`"
+              :opacity="(1 - glint.y) ** 1.6 * (0.14 + glint.opacity * 0.26)"
+              :stroke-width="0.65 + glint.length * 0.6"
+            />
+          </g>
+        </g>
         <g fill="#172c49">
           <path
             d="M0 98L25 106 54 112 74 129 103 130 127 150 179 158 188 171 215 174 224 189 257 191 278 205 302 210 309 219 254 222 208 216 181 227 131 220 107 226 76 211 0 221zM1200 114L1155 132 1128 139 1108 156 1070 158 1024 174 997 174 961 191 934 193 908 201 885 212 862 218 941 222 988 218 1039 227 1073 215 1122 224 1155 213 1200 231z"
@@ -243,11 +304,6 @@ const birds = [
         <g fill="#578298">
           <path
             d="M0 210L37 206 57 217 93 218 109 222 58 221 32 216zM147 225L207 216 224 223 249 228 179 224zM1091 218L1116 195 1143 189 1129 205 1188 201 1145 210 1133 216z"
-          />
-        </g>
-        <g fill="#c6d6c6" opacity=".7">
-          <path
-            d="M0 245L97 238 136 243 169 239 223 242 262 236 294 239 227 247 143 245 81 248zM1200 243L1109 246 1010 236 971 240 1026 243 1077 250 1167 251z"
           />
         </g>
       </svg>
@@ -898,6 +954,10 @@ const birds = [
 }
 .reflection-ripples {
   animation: reflection-shimmer 5.5s ease-in-out infinite;
+}
+.shore-reflection .reflection-ripples {
+  animation-duration: 9s;
+  animation-delay: -3s;
 }
 .tower-reflection .reflection-ripples {
   animation-delay: -2.1s;

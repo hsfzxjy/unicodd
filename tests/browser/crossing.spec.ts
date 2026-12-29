@@ -1367,3 +1367,29 @@ test('Voyage returns to the cover without losing completed or in-progress stops'
     await page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.crossing.v3')!).logs),
   ).toEqual(logs)
 })
+
+test('Nell and the dialogue share the same first-line baseline', async ({ page }) => {
+  await start(page)
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport)
+    const delta = await page.locator('.radio').evaluate((el) => {
+      const speaker = el.querySelector('.speaker')!
+      const name = [...speaker.childNodes].find(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.includes('Nell'),
+      )!
+      const message = el.querySelector('span:not(.speaker)')!.firstChild!
+      const range = document.createRange()
+      range.selectNodeContents(name)
+      const nameY = range.getBoundingClientRect().top
+      range.selectNodeContents(message)
+      const messageY = range.getClientRects()[0].top
+      return Math.abs(nameY - messageY)
+    })
+    expect(delta, viewport.width + 'px').toBeLessThanOrEqual(1)
+  }
+})

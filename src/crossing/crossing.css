@@ -305,22 +305,27 @@ h2 {
   text-wrap: balance;
 }
 .speaker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: inline-block;
+  vertical-align: baseline;
+  white-space: nowrap;
   color: #f8cc81;
   font-weight: 600;
-  margin-right: 10px;
+  margin-right: 0.5em;
 }
 .speaker::after {
   content: '';
-  margin-left: 5px;
-  width: 15px;
+  display: inline-block;
+  margin-left: 0.6em;
+  width: 1em;
   height: 1px;
+  vertical-align: 0.3em;
   background: #86a8b5;
 }
 .speaker svg {
-  vertical-align: middle;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 0.2em;
+  vertical-align: -0.17em;
 }
 .level-controls {
   display: flex;

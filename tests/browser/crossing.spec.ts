@@ -693,6 +693,12 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
     'Guide UNICODD through the night.',
   ])
   await expect(name).toHaveText('UNICODD')
+  await expect(page.locator('.ferry-reflection .reflection-ripples path')).toHaveCount(58)
+  await expect(page.locator('.tower-reflection .reflection-ripples path')).toHaveCount(31)
+  await expect(page.locator('.ferry-reflection .reflection-ripples')).not.toHaveCSS(
+    'animation-name',
+    'none',
+  )
   for (const [width, height] of [
     [1280, 844],
     [390, 844],

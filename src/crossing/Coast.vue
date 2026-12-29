@@ -118,6 +118,8 @@ const stars = scatter(104, 13)
 const waves = scatter(230, 29)
 const glints = scatter(92, 83)
 const guideGlints = scatter(48, 19)
+const ferryGlints = scatter(58, 47)
+const towerGlints = scatter(31, 61)
 const pines = scatter(66, 77)
 const birds = [
   [0, 0, 1],
@@ -319,7 +321,25 @@ const birds = [
             <stop offset=".35" stop-color="#ffb569" stop-opacity=".35" />
             <stop offset="1" stop-color="#ff9e59" stop-opacity="0" />
           </radialGradient>
+          <radialGradient id="tower-water-glow">
+            <stop stop-color="#f5c880" stop-opacity=".16" />
+            <stop offset=".55" stop-color="#e7ad69" stop-opacity=".06" />
+            <stop offset="1" stop-color="#e7ad69" stop-opacity="0" />
+          </radialGradient>
         </defs>
+        <g class="tower-reflection">
+          <ellipse cx="85" cy="172" rx="64" ry="8" fill="url(#tower-water-glow)" />
+          <g class="reflection-ripples" fill="none" stroke="#efc88e" stroke-linecap="round">
+            <path
+              v-for="(glint, i) in towerGlints"
+              :key="i"
+              :transform="`translate(${85 + (glint.x - 0.5) * (86 + glint.y * 28)} ${166 + glint.y * 11})`"
+              :d="`M0 0h${3 + glint.length * 10}`"
+              :opacity="(1 - glint.y) * (0.16 + glint.opacity * 0.45)"
+              :stroke-width="0.5 + glint.length * 0.55"
+            />
+          </g>
+        </g>
         <path
           fill="#122841"
           d="M0 156L19 142 29 144 41 130 53 131 64 119 100 118 116 130 131 129 153 149 170 157 147 162 118 160 110 166 84 163 66 168 31 163z"
@@ -354,12 +374,7 @@ const birds = [
           d="M69 29h3v18h-3zM82 29h3v18h-3zM98 29h3v18h-3zM63 29L82 17V11H88V17L107 29z"
         />
         <path fill="#f47154" d="M65 27L82 17H88L99 27z" />
-        <path
-          fill="none"
-          stroke="#ffd99d"
-          stroke-width="1.5"
-          d="M69 53L61 128M63 47H106M4 161l37 4m30 7 31-2m24-6 28-2"
-        />
+        <path fill="none" stroke="#ffd99d" stroke-width="1.5" d="M69 53L61 128M63 47H106" />
         <g fill="#0b2437">
           <path
             d="M135 130L141 108 137 108 143 98 140 98 147 78 152 98 149 98 156 109 152 109 160 130 149 127V145H145V127zM26 144L34 121 30 121 38 99 42 122 40 122 47 143 39 140V148H37V140z"
@@ -399,7 +414,27 @@ const birds = [
         </svg>
       </div>
       <div class="ferry">
-        <svg viewBox="0 0 238 120">
+        <svg class="ferry-reflection" viewBox="0 0 238 120">
+          <defs>
+            <radialGradient id="ferry-water-glow">
+              <stop stop-color="#f4ca86" stop-opacity=".19" />
+              <stop offset=".6" stop-color="#e8af72" stop-opacity=".08" />
+              <stop offset="1" stop-color="#e8af72" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="119" cy="110" rx="111" ry="11" fill="url(#ferry-water-glow)" />
+          <g class="reflection-ripples" fill="none" stroke="#efcb94" stroke-linecap="round">
+            <path
+              v-for="(glint, i) in ferryGlints"
+              :key="i"
+              :transform="`translate(${119 + (glint.x - 0.5) * (160 + glint.y * 32)} ${103 + glint.y * 16})`"
+              :d="`M0 0h${5 + glint.length * (18 - glint.y * 9)}`"
+              :opacity="(1 - glint.y) ** 1.3 * (0.16 + glint.opacity * 0.52)"
+              :stroke-width="0.6 + glint.length * 0.65"
+            />
+          </g>
+        </svg>
+        <svg class="ferry-art" viewBox="0 0 238 120">
           <path fill="#172d40" d="M6 80H182L199 77 236 73 221 97Q183 103 88 100L19 99z" />
           <path fill="#ffdb9c" d="M16 79H175L194 75 234 73 231 79 195 82 18 83z" />
           <path fill="#b94337" d="M19 94H224L221 97Q183 103 88 100L24 100z" />
@@ -436,14 +471,6 @@ const birds = [
             stroke="#f8dca0"
             stroke-width="1.6"
             d="M107 4V38M97 19H113M34 61H15L20 77M195 72H224L229 62H195M209 63V73M22 64V78M30 64V78M197 63V73M118 27L170 14 178 29M170 14V30"
-          />
-          <path
-            fill="#ffe9bf"
-            d="M0 102L65 104 104 103 163 106 233 102 231 106 188 109 150 108 83 110 65 107 20 108zM7 113L64 110 103 114 32 115zM170 113L214 110 235 114 207 116z"
-          />
-          <path
-            fill="#fbd279"
-            d="M39 110H67L84 112H53zM123 113H137L142 117H113zM83 105H91L107 109H75z"
           />
           <circle cx="206" cy="86" r="2" fill="#ffce78" />
           <circle cx="212" cy="86" r="2" fill="#ffce78" />
@@ -854,7 +881,32 @@ const birds = [
   width: 100%;
   height: auto;
   overflow: visible;
+}
+.ferry-art {
   animation: float 6s ease-in-out infinite;
+}
+.ferry-reflection {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  opacity: calc(0.92 - var(--dawn) * 0.5);
+  transition: opacity 1.6s ease-in-out;
+}
+.tower-reflection {
+  opacity: calc(0.22 + var(--lamp) * 0.7);
+  transition: opacity 1.6s ease-in-out;
+}
+.reflection-ripples {
+  animation: reflection-shimmer 5.5s ease-in-out infinite;
+}
+.tower-reflection .reflection-ripples {
+  animation-delay: -2.1s;
+}
+@keyframes reflection-shimmer {
+  50% {
+    opacity: 0.72;
+    transform: translateX(2px);
+  }
 }
 .ferry-name {
   font:
@@ -870,7 +922,7 @@ const birds = [
   --ferry-left: 50%;
   --ferry-bottom: 6%;
 }
-.intro .ferry svg {
+.intro .ferry-art {
   animation-duration: 8s;
 }
 @keyframes float {

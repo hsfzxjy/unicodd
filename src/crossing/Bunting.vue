@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Anchor, Check, Flag, Link2, Unlink2, Wrench } from '@lucide/vue'
-import { bands, buntingMove, observe } from './bunting'
+import { bands, buntingMove, type Lookout } from './bunting'
 import type { Board, Normalize, Stage } from './rules'
 
 const props = defineProps<{ stage: Stage; board: Board; lit: boolean; norm: Normalize }>()
@@ -41,16 +41,46 @@ const gaps = computed(() =>
     return { index, result, allowed: result && !('error' in result) }
   }),
 )
-const preview = computed(() => {
+const previewBoard = computed(() => {
   const result = gaps.value.find((gap) => gap.index === hoverGap.value)?.result
-  if (!result || 'error' in result) return
-  return spec.value.views.map((view) => observe(result.board, view))
+  return result && !('error' in result) ? result.board : undefined
 })
+const preview = computed(() => previewBoard.value && bands(spec.value, previewBoard.value))
+const shownBoard = computed(() => previewBoard.value ?? props.board)
+function cutPosition(view: Lookout) {
+  if (view.unit !== 'utf16') return view.cut
+  let remaining = view.cut
+  for (const [index, piece] of shownBoard.value.entries()) {
+    if (remaining <= piece.length) return index + remaining / piece.length
+    remaining -= piece.length
+  }
+  return shownBoard.value.length
+}
+function highlightStyle(piece: { start: number; end: number }) {
+  const item = highlighted.value
+  if (!item || preview.value) return {}
+  const start = Math.max(item.start, piece.start)
+  const end = Math.min(item.end, piece.end)
+  if (start >= end) return {}
+  const size = piece.end - piece.start
+  return {
+    '--covered-start': ((start - piece.start) * 100) / size + '%',
+    '--covered-width': ((end - start) * 100) / size + '%',
+  }
+}
+function overlap(piece: { start: number; end: number }) {
+  const item = highlighted.value
+  return !!item && !preview.value && item.start < piece.end && item.end > piece.start
+}
+function fullyCovered(piece: { start: number; end: number }) {
+  const item = highlighted.value
+  return overlap(piece) && item!.start <= piece.start && item!.end >= piece.end
+}
 const camera = computed(() => spec.value.views.find((v) => v.unit === 'utf16'))
 const cuts = computed(() => {
   const cut = camera.value?.cut ?? 0
   let offset = 0
-  return props.board.map((piece) =>
+  return shownBoard.value.map((piece) =>
     Array.from({ length: piece.length }, () => {
       offset++
       return { hidden: offset <= cut, edge: offset === cut }
@@ -136,60 +166,82 @@ function release(e: PointerEvent) {
 
 <template>
   <div class="bunting" @keydown.esc="reset">
-    <div class="rig">
-      <div v-for="({ view, sight, pieces }, row) in model.rows" :key="view.name" class="view">
+    <div
+      class="rig"
+      :class="{ dual: model.rows.length > 1, previewing: preview }"
+      :style="{ '--pieces': board.length }"
+    >
+      <div
+        v-for="({ view, sight, pieces }, row) in model.rows"
+        :key="view.name"
+        class="view"
+        :class="{ lower: row > 0, inactive: held && line !== row + 1 }"
+      >
         <div class="caption">
           <strong>{{ view.name }}</strong>
           <span v-if="view.cut">−{{ view.cut }} {{ view.unit ? 'UTF-16 units' : 'piece' }}</span>
-          <span v-if="preview" class="preview">After move</span>
           <Check v-if="sight.matched && view.flags.some(Boolean)" :size="16" aria-label="Matched" />
         </div>
         <div
           class="hung"
           :aria-label="view.name + ' sees'"
           role="group"
-          :style="{ '--pieces': board.length }"
+          :style="{ '--cut': (100 * cutPosition(view)) / board.length + '%' }"
         >
-          <span v-if="sight.error" class="error">{{ sight.error }}</span>
-          <button
-            v-for="(piece, i) in pieces"
-            :key="piece.id"
-            class="pennant"
-            :style="{ gridColumn: piece.start + 1 + ' / ' + (piece.end + 1) }"
-            :class="{
-              related:
-                highlighted && highlighted.start < piece.end && highlighted.end > piece.start,
-            }"
-            :data-flag="piece.id"
-            :disabled="
-              lit || spec.fixed?.some((index) => index >= piece.start && index < piece.end)
-            "
-            :aria-pressed="selected === piece.id"
-            :aria-label="view.name + ' flag ' + (i + 1) + ', ' + label(piece.text)"
-            @pointerenter="hovered = piece.id"
-            @pointerleave="hovered = undefined"
-            @focus="hovered = piece.id"
-            @blur="hovered = undefined"
-            @click="lift(piece.id)"
+          <span v-if="view.cut" class="cropped" aria-hidden="true"></span>
+          <span v-if="(preview?.rows[row].sight ?? sight).error" class="error">{{
+            (preview?.rows[row].sight ?? sight).error
+          }}</span>
+          <template
+            v-for="(group, layer) in [pieces, preview?.rows[row].pieces ?? []]"
+            :key="layer"
           >
-            <span v-if="isFlag(piece.text)" class="country" :data-country="code(piece.text)">{{
-              code(piece.text)
-            }}</span>
-            <Link2 v-else-if="piece.text === join" :size="17" aria-label="Zero-width joiner" />
-            <Unlink2 v-else-if="piece.text === space" :size="17" aria-label="Zero-width space" />
-            <Wrench
-              v-else-if="piece.text === '🔧' || piece.text === '🔧' + join"
-              :size="19"
-              aria-hidden="true"
-            />
-            <span v-else-if="looseTone(piece.text)" class="toned" aria-hidden="true">
-              <template v-for="(part, index) in piece.text.split('🏽')" :key="index">
-                <span v-if="index" class="swatch"></span>
-                <bdi v-if="part">{{ part }}</bdi>
-              </template>
-            </span>
-            <bdi v-else>{{ piece.text }}</bdi>
-          </button>
+            <component
+              :is="layer === 0 ? 'button' : 'span'"
+              v-for="(piece, i) in group"
+              :key="piece.id"
+              class="pennant"
+              :style="{
+                gridColumn: piece.start + 1 + ' / ' + (piece.end + 1),
+                ...highlightStyle(piece),
+              }"
+              :class="{
+                ghost: layer === 1,
+                related: layer === 0 && fullyCovered(piece),
+                partial: layer === 0 && overlap(piece) && !fullyCovered(piece),
+              }"
+              :data-flag="layer === 0 ? piece.id : undefined"
+              :aria-hidden="layer === 1 ? true : undefined"
+              :disabled="
+                lit || spec.fixed?.some((index) => index >= piece.start && index < piece.end)
+              "
+              :aria-pressed="layer === 0 ? selected === piece.id : undefined"
+              :aria-label="view.name + ' flag ' + (i + 1) + ', ' + label(piece.text)"
+              @pointerenter="hovered = piece.id"
+              @pointerleave="hovered = undefined"
+              @focus="hovered = piece.id"
+              @blur="hovered = undefined"
+              @click="lift(piece.id)"
+            >
+              <span v-if="isFlag(piece.text)" class="country" :data-country="code(piece.text)">{{
+                code(piece.text)
+              }}</span>
+              <Link2 v-else-if="piece.text === join" :size="17" aria-label="Zero-width joiner" />
+              <Unlink2 v-else-if="piece.text === space" :size="17" aria-label="Zero-width space" />
+              <Wrench
+                v-else-if="piece.text === '🔧' || piece.text === '🔧' + join"
+                :size="19"
+                aria-hidden="true"
+              />
+              <span v-else-if="looseTone(piece.text)" class="toned" aria-hidden="true">
+                <template v-for="(part, index) in piece.text.split('🏽')" :key="index">
+                  <span v-if="index" class="swatch"></span>
+                  <bdi v-if="part">{{ part }}</bdi>
+                </template>
+              </span>
+              <bdi v-else>{{ piece.text }}</bdi>
+            </component>
+          </template>
           <template v-if="line === row + 1 && held">
             <button
               v-for="gap in gaps"
@@ -210,97 +262,103 @@ function release(e: PointerEvent) {
             </button>
           </template>
         </div>
-        <div
-          v-if="view.flags.some(Boolean)"
-          class="targets"
-          role="group"
-          :aria-label="view.name + ' targets'"
-        >
-          <strong><Flag :size="14" /> Goal</strong>
-          <span
-            v-for="(flag, i) in view.flags"
-            :key="i"
-            :class="{
-              met: sight.flags?.[i] !== undefined && (flag === null || flag === sight.flags[i]),
-            }"
+        <div class="targets" role="group" :aria-label="view.name + ' targets'">
+          <strong><Flag :size="14" /> {{ view.name }} goal</strong>
+          <span v-if="!view.flags.some(Boolean)" class="count-goal" :class="{ met: sight.matched }"
+            >{{ view.flags.length }} flags</span
           >
-            <span v-if="flag === null" aria-label="Any flag">—</span>
-            <span v-else-if="isFlag(flag)">{{ code(flag) }}</span>
-            <Unlink2 v-else-if="flag === space" :size="16" aria-label="Zero-width space" />
-            <Link2 v-else-if="flag === join" :size="16" aria-label="Zero-width joiner" />
-            <Wrench v-else-if="flag === '🔧'" :size="18" aria-label="Wrench" />
-            <bdi v-else>{{ flag }}</bdi>
-          </span>
+          <template v-else>
+            <span
+              v-for="(flag, i) in view.flags"
+              :key="i"
+              :class="{
+                met: sight.flags?.[i] !== undefined && (flag === null || flag === sight.flags[i]),
+                wildcard: flag === null,
+              }"
+            >
+              <span v-if="flag === null" aria-label="Any flag">Any</span>
+              <span v-else-if="isFlag(flag)">{{ code(flag) }}</span>
+              <Unlink2 v-else-if="flag === space" :size="16" aria-label="Zero-width space" />
+              <Link2 v-else-if="flag === join" :size="16" aria-label="Zero-width joiner" />
+              <Wrench v-else-if="flag === '🔧'" :size="18" aria-label="Wrench" />
+              <bdi v-else>{{ flag }}</bdi>
+            </span>
+          </template>
         </div>
       </div>
-      <div
-        class="rail"
-        ref="rope"
-        :class="{ locked: spec.flagsOnly }"
-        :style="{ '--pieces': board.length }"
-        @pointermove="track"
-        @pointerup="release"
-        @pointercancel="reset"
-      >
-        <component
-          :is="spec.flagsOnly ? 'span' : 'button'"
-          v-for="(piece, i) in board"
-          :key="i"
-          class="piece"
-          :class="{ tied: spec.fixed?.includes(i), related: covers(i) }"
-          :aria-label="
-            'Piece ' + (i + 1) + ', ' + label(piece) + (spec.fixed?.includes(i) ? ', tied' : '')
-          "
-          :aria-pressed="selected === i"
-          :disabled="lit || spec.flagsOnly"
-          :data-piece="spec.flagsOnly ? undefined : i"
-          @pointerenter="hovered = i"
-          @pointerleave="hovered = undefined"
-          @focus="hovered = i"
-          @blur="hovered = undefined"
-          @pointerdown="!spec.flagsOnly && start($event, i)"
-          @click="!spec.flagsOnly && $event.detail === 0 && lift(i)"
+      <div class="rope-axis">
+        <div class="caption axis-caption">
+          <strong>{{ model.rows.length > 1 ? 'Shared rope' : 'Rope' }}</strong>
+        </div>
+        <div
+          class="rail"
+          ref="rope"
+          :class="{ locked: spec.flagsOnly }"
+          :style="{ '--pieces': board.length }"
+          @pointermove="track"
+          @pointerup="release"
+          @pointercancel="reset"
         >
-          <span v-if="isFlag(piece)">{{ code(piece) }}</span>
-          <span v-else-if="piece === '🏽'" class="swatch" aria-hidden="true"></span>
-          <Link2 v-else-if="piece === join" :size="19" aria-hidden="true" />
-          <Unlink2 v-else-if="piece === space" :size="19" aria-hidden="true" />
-          <Wrench v-else-if="piece === '🔧'" :size="19" aria-hidden="true" />
-          <bdi v-else>{{ piece }}</bdi>
-          <span v-if="camera" class="stitches" aria-hidden="true">
-            <i v-for="(stitch, n) in cuts[i]" :key="n" :class="stitch"></i>
-          </span>
-          <Anchor v-if="spec.fixed?.includes(i)" class="lock" :size="14" aria-hidden="true" />
-        </component>
-        <template v-if="line === 0 && !spec.flagsOnly">
-          <button
-            v-for="gap in gaps"
-            :key="gap.index"
-            class="gap"
-            :class="{ allowed: gap.allowed, hover: hoverGap === gap.index }"
-            :style="{ left: (100 * gap.index) / board.length + '%' }"
-            :disabled="selected === undefined || lit"
-            :data-gap="gap.index"
-            :aria-label="'Gap ' + (gap.index + 1)"
-            @pointerenter="hoverGap = gap.index"
-            @pointerleave="hoverGap = undefined"
-            @focus="hoverGap = gap.index"
-            @blur="hoverGap = undefined"
-            @click="place(gap.index)"
+          <component
+            :is="spec.flagsOnly ? 'span' : 'button'"
+            v-for="(piece, i) in shownBoard"
+            :key="i"
+            class="piece"
+            :class="{
+              tied: spec.fixed?.includes(i),
+              related: !preview && covers(i),
+              ghost: preview,
+            }"
+            :aria-label="
+              'Piece ' + (i + 1) + ', ' + label(piece) + (spec.fixed?.includes(i) ? ', tied' : '')
+            "
+            :aria-pressed="selected === i"
+            :disabled="lit || spec.flagsOnly"
+            :data-piece="spec.flagsOnly ? undefined : i"
+            @pointerenter="hovered = i"
+            @pointerleave="hovered = undefined"
+            @focus="hovered = i"
+            @blur="hovered = undefined"
+            @pointerdown="!spec.flagsOnly && start($event, i)"
+            @click="!spec.flagsOnly && $event.detail === 0 && lift(i)"
           >
-            <span aria-hidden="true"></span>
-          </button>
-        </template>
+            <span v-if="isFlag(piece)">{{ code(piece) }}</span>
+            <span v-else-if="piece === '🏽'" class="swatch" aria-hidden="true"></span>
+            <Link2 v-else-if="piece === join" :size="19" aria-hidden="true" />
+            <Unlink2 v-else-if="piece === space" :size="19" aria-hidden="true" />
+            <Wrench v-else-if="piece === '🔧'" :size="19" aria-hidden="true" />
+            <bdi v-else>{{ piece }}</bdi>
+            <span v-if="camera" class="stitches" aria-hidden="true">
+              <i v-for="(stitch, n) in cuts[i]" :key="n" :class="stitch"></i>
+            </span>
+            <Anchor v-if="spec.fixed?.includes(i)" class="lock" :size="14" aria-hidden="true" />
+          </component>
+          <template v-if="line === 0 && !spec.flagsOnly">
+            <button
+              v-for="gap in gaps"
+              :key="gap.index"
+              class="gap"
+              :class="{ allowed: gap.allowed, hover: hoverGap === gap.index }"
+              :style="{ left: (100 * gap.index) / board.length + '%' }"
+              :disabled="selected === undefined || lit"
+              :data-gap="gap.index"
+              :aria-label="'Gap ' + (gap.index + 1)"
+              @pointerenter="hoverGap = gap.index"
+              @pointerleave="hoverGap = undefined"
+              @focus="hoverGap = gap.index"
+              @blur="hoverGap = undefined"
+              @click="place(gap.index)"
+            >
+              <span aria-hidden="true"></span>
+            </button>
+          </template>
+        </div>
       </div>
     </div>
     <div class="feedback" aria-live="polite">
       <span v-if="lit" class="fact">{{ stage.fact }}</span>
       <span v-else-if="error" class="error">{{ error }}</span>
-      <span v-else-if="preview" class="preview">
-        <span v-for="(sight, i) in preview" :key="i">
-          {{ spec.views[i].name }} {{ sight.flags?.map(label).join(' · ') ?? sight.error }}
-        </span>
-      </span>
+      <span v-else-if="preview" class="preview">After move</span>
       <span v-else-if="held"
         >{{ label(held.text) }} · Choose a gap on
         {{ line ? spec.views[line - 1].name : 'the rope' }}.</span
@@ -321,12 +379,77 @@ function release(e: PointerEvent) {
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: clamp(10px, 1.6dvh, 25px);
+  gap: 8px;
   flex: 1;
   padding: 8px 0 4px;
 }
 .view {
-  width: min(calc(100% - 24px), 540px);
+  width: min(calc(100% - 24px), calc(var(--pieces) * 63px), 540px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  order: 0;
+}
+.view.lower {
+  order: 2;
+}
+.rope-axis {
+  order: 1;
+  width: min(calc(100% - 24px), calc(var(--pieces) * 63px), 540px);
+}
+.axis-caption {
+  margin-bottom: 5px;
+}
+.axis-caption strong {
+  color: #a7ced1;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.dual .hung,
+.dual .rail {
+  background-image:
+    repeating-linear-gradient(90deg, #7dabb32b 0 1px, transparent 1px calc(100% / var(--pieces))),
+    linear-gradient(transparent 3px, #b49164 3px 5px, transparent 5px);
+}
+.dual .rail {
+  background-image:
+    repeating-linear-gradient(90deg, #7dabb32b 0 1px, transparent 1px calc(100% / var(--pieces))),
+    linear-gradient(transparent 48%, #c8a576 48% 54%, transparent 54%);
+}
+.cropped {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cut);
+  height: 46px;
+  background: repeating-linear-gradient(135deg, #a5b4b015 0 3px, transparent 3px 9px);
+  border-right: 2px solid #e3aa75;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 1;
+}
+.view.inactive .pennant:not(.related, .partial, .ghost) {
+  opacity: 0.78;
+}
+.previewing .pennant:not(.ghost) {
+  visibility: hidden;
+}
+.pennant.ghost {
+  opacity: 0.92;
+  background: #d3ebe3;
+  box-shadow: none;
+  border: 2px dashed #65b3a5;
+  animation: none;
+  pointer-events: none;
+}
+.piece.ghost {
+  transform: none;
+  background: #173c48;
+  border: 1px dashed #7acbbf;
+  color: #bde8df;
+  box-shadow: none;
+  transition: none;
 }
 .caption {
   display: flex;
@@ -352,18 +475,21 @@ function release(e: PointerEvent) {
 }
 .hung {
   background: linear-gradient(transparent 3px, #b49164 3px 5px, transparent 5px);
-  min-height: 48px;
+  min-height: 62px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--pieces), minmax(0, 1fr));
   gap: 0;
-  width: min(100%, calc(var(--pieces) * 63px));
+  width: 100%;
   margin: 0 auto;
-  padding-bottom: 20px;
+  padding-bottom: 16px;
 }
 .hung .error {
   grid-column: 1 / -1;
+  grid-row: 1;
   padding-top: 10px;
+  padding-left: var(--cut);
+  font-size: 12px;
 }
 .hung .gap {
   top: calc(100% - 26px);
@@ -390,6 +516,7 @@ function release(e: PointerEvent) {
 }
 .pennant {
   display: grid;
+  grid-row: 1;
   place-items: center;
   font:
     600 22px/1 Georgia,
@@ -400,20 +527,26 @@ function release(e: PointerEvent) {
   min-width: 0;
   margin-inline: 2px;
   height: 46px;
-  background: #f7e0b4;
+  background: #c9e2d9;
   color: #143747;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
-  box-shadow: inset 0 4px #d4ae73;
+  box-shadow: inset 0 4px #71a9a9;
   transform-origin: center top;
   animation: hoist 0.33s ease-out;
-}
-.pennant:nth-child(even) {
-  background: #b6e0d5;
-  box-shadow: inset 0 4px #71a9a9;
 }
 .pennant.related {
   background: #91e8d8;
   box-shadow: inset 0 4px #49b7a9;
+}
+.pennant.partial::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--covered-start);
+  width: var(--covered-width);
+  height: 7px;
+  background: #23ae9d;
+  pointer-events: none;
 }
 .pennant[aria-pressed='true'] {
   transform: translateY(-5px);
@@ -447,7 +580,7 @@ function release(e: PointerEvent) {
     padding-block: 0;
   }
   .hung {
-    min-height: 42px;
+    min-height: 58px;
   }
   .pennant {
     height: 42px;
@@ -480,13 +613,18 @@ function release(e: PointerEvent) {
   background: linear-gradient(#fff5db 50%, #5696c9 50%);
 }
 .targets {
-  margin: 2px auto 0;
+  margin: 0 auto 8px;
+  order: -1;
   padding: 4px 8px;
   width: fit-content;
   background: #ffda92;
   color: #10283a;
   border-radius: 6px;
   box-shadow: 0 2px #946939;
+}
+.view.lower .targets {
+  order: 1;
+  margin: 2px auto 0;
 }
 .targets strong {
   display: flex;
@@ -511,15 +649,24 @@ function release(e: PointerEvent) {
   background: #fff3d4;
   box-shadow: inset 0 -3px #4e908b;
 }
+.targets > span.wildcard {
+  border-style: dashed;
+  color: #674d31;
+  font-size: 12px;
+}
+.targets > .count-goal {
+  min-width: 62px;
+  font-size: 12px;
+}
 .targets bdi {
   font-size: 19px;
 }
 .rail {
   display: grid;
   grid-template-columns: repeat(var(--pieces), minmax(0, 1fr));
-  width: min(calc(100% - 24px), calc(var(--pieces) * 63px), 540px);
+  width: 100%;
   position: relative;
-  margin-block: 4px 26px;
+  margin-block: 0 20px;
   background: linear-gradient(transparent 48%, #c8a576 48% 54%, transparent 54%);
 }
 .piece {
@@ -695,7 +842,7 @@ function release(e: PointerEvent) {
 }
 @media (max-width: 500px) {
   .rig {
-    gap: 15px;
+    gap: 6px;
   }
   .piece {
     font-size: 18px;
@@ -713,6 +860,11 @@ function release(e: PointerEvent) {
   }
   .targets {
     gap: 4px;
+    padding-inline: 5px;
+  }
+  .targets strong {
+    font-size: 11px;
+    white-space: nowrap;
   }
   .targets > span {
     min-width: 29px;

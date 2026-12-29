@@ -1,5 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  bands,
+  buntingInitial,
+  buntingMove,
+  buntingSolved,
+  buntingStages,
+  type BuntingSpec,
+} from '../../src/crossing/bunting.ts'
+import { stages } from '../../src/crossing/stages.ts'
+import { boardKind } from '../../src/crossing/rules.ts'
+import {
   cableInitial,
   cableMove,
   cableSolved,
@@ -435,4 +445,158 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
   await voyage.locator('[data-port="Radio"]').click()
   await radio.getByRole('button', { name: /Broken bearing/ }).click()
   await expect(page.getByRole('heading', { name: 'Broken bearing' })).toBeVisible()
+})
+
+test('Bunting aligns both views with one rope and previews the actual resulting groups', async ({
+  page,
+  browser,
+}, testInfo) => {
+  function prove(spec: BuntingSpec) {
+    const initial = buntingInitial(spec)
+    const queue: { board: string[]; steps: [number, number][] }[] = [{ board: initial, steps: [] }]
+    const seen = new Set([initial.join('')])
+    for (const { board, steps } of queue) {
+      if (buntingSolved(spec, board)) return steps
+      const { rope, rows } = bands(spec, board)
+      for (const line of [rope, ...rows.map((row) => row.pieces)]) {
+        const gaps = [...line.map((piece) => piece.start), board.length]
+        for (const { id } of line) {
+          for (const gap of gaps) {
+            const result = buntingMove(spec, board, id, gap)
+            if ('error' in result || seen.has(result.board.join(''))) continue
+            seen.add(result.board.join(''))
+            queue.push({ board: result.board, steps: [...steps, [id, gap]] })
+          }
+        }
+      }
+    }
+    throw new Error('Bunting is not solvable')
+  }
+  const saved = {
+    chart: JSON.stringify(
+      stages.map((stage) => {
+        const kind = boardKind(stage)
+        return kind === 'lights' ? [stage.docks, stage.routes] : [kind, stage[kind]]
+      }),
+    ),
+    current: stages.indexOf(buntingStages[2]),
+    logs: stages.map((stage) => ({
+      steps: [],
+      cursor: 0,
+      ...(stage.bunting && buntingStages.indexOf(stage) < buntingStages.length - 1
+        ? { proof: prove(stage.bunting) }
+        : {}),
+    })),
+  }
+  await page.addInitScript(
+    (data) => localStorage.setItem('unicodd.crossing.v3', JSON.stringify(data)),
+    saved,
+  )
+  await page.goto('/crossing.html')
+  async function visit(name: string) {
+    await page.getByRole('button', { name: 'Voyage' }).click()
+    await page.locator('[data-port="Bunting"]').click()
+    await page.getByRole('button', { name: new RegExp(name) }).click()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+  }
+  await expect(page.getByRole('heading', { name: 'Loose ends' })).toBeVisible()
+  const board = buntingInitial(buntingStages[2].bunting!)
+  const rows = page.locator('.bunting .view')
+  const deck = rows.nth(0)
+  const bow = rows.nth(1)
+  const rope = page.locator('.bunting .rope-axis')
+  const rail = rope.locator('.rail')
+  const source = deck.locator('[data-flag="100"]')
+  const gap = deck.locator('[data-gap="6"]')
+  await expect(deck.locator('.targets')).toContainText('Deck goal')
+  await expect(bow.locator('.targets')).toContainText('3 flags')
+  await expect(bow.locator('.cropped')).toBeVisible()
+
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const top = await deck.boundingBox()
+    const mid = await rope.boundingBox()
+    const bottom = await bow.boundingBox()
+    expect(top!.y + top!.height).toBeLessThan(mid!.y)
+    expect(mid!.y + mid!.height).toBeLessThan(bottom!.y)
+    const railBox = await rail.boundingBox()
+    for (const row of [deck, bow]) {
+      const rowBox = await row.locator('.hung').boundingBox()
+      expect(Math.abs(rowBox!.x - railBox!.x)).toBeLessThan(1)
+      expect(Math.abs(rowBox!.width - railBox!.width)).toBeLessThan(1)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (process.env.BUNTING_PREVIEW)
+      await page.screenshot({ path: testInfo.outputPath('bunting-' + width + '.png') })
+  }
+  await page.setViewportSize({ width: 1280, height: 844 })
+  await source.click()
+  await expect(rail.locator('.related')).toHaveCount(2)
+  await expect(bow.locator('.partial')).toHaveCount(1)
+  await expect(bow.locator('.related')).toHaveCount(0)
+  await expect(bow.locator('[data-gap]')).toHaveCount(0)
+  await gap.hover()
+  const result = buntingMove(buntingStages[2].bunting!, board, 100, 6)
+  expect('board' in result).toBe(true)
+  if (!('board' in result)) throw new Error('Expected legal move')
+  const next = bands(buntingStages[2].bunting!, result.board)
+  const flagText = (text: string) =>
+    [...text].map((c) => String.fromCharCode(c.codePointAt(0)! - 0x1f1e6 + 65)).join('')
+  for (const [i, row] of next.rows.entries())
+    expect(await rows.nth(i).locator('.pennant.ghost .country').allTextContents()).toEqual(
+      row.pieces.map((piece) => flagText(piece.text)),
+    )
+  await expect(rail.locator('.piece.ghost').first()).toHaveText(flagText(result.board[0]))
+  if (process.env.BUNTING_PREVIEW)
+    await page.screenshot({ path: testInfo.outputPath('bunting-preview.png') })
+  await gap.click()
+  await expect(page.locator('.bunting .ghost')).toHaveCount(0)
+  await expect(rail.locator('.piece').first()).toHaveText(flagText(result.board[0]))
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(rail.locator('.piece').first()).toHaveText(flagText(board[0]))
+  await source.focus()
+  await source.press('Enter')
+  await gap.focus()
+  await expect(deck.locator('.pennant.ghost')).toHaveCount(next.rows[0].pieces.length)
+  await expect(deck.locator('.pennant.ghost[aria-pressed="true"]')).toHaveCount(0)
+  await gap.press('Escape')
+  await expect(page.locator('.bunting .ghost')).toHaveCount(0)
+
+  for (const name of ['From the bow', 'Invisible knot', 'Dress ship']) {
+    await visit(name)
+    await page.setViewportSize({ width: 320, height: 844 })
+    await expect(rows).toHaveCount(2)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+    if (process.env.BUNTING_PREVIEW)
+      await page.screenshot({ path: testInfo.outputPath(name.replaceAll(' ', '-') + '-320.png') })
+    await page.setViewportSize({ width: 1280, height: 844 })
+    if (process.env.BUNTING_PREVIEW)
+      await page.screenshot({ path: testInfo.outputPath(name.replaceAll(' ', '-') + '-1280.png') })
+  }
+  const touch = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  try {
+    await touch.addInitScript(
+      (data) => localStorage.setItem('unicodd.crossing.v3', JSON.stringify(data)),
+      saved,
+    )
+    const phone = await touch.newPage()
+    await phone.goto(page.url())
+    await expect(phone.getByRole('heading', { name: 'Loose ends' })).toBeVisible()
+    await phone.locator('[data-flag="100"]').tap()
+    await expect(phone.locator('[data-flag="100"]')).toHaveAttribute('aria-pressed', 'true')
+    await phone.locator('.view:not(.lower) [data-gap="6"]').tap()
+    await expect(phone.locator('.rail .piece').first()).toHaveText(flagText(result.board[0]))
+    await expect(phone.locator('.bunting .ghost')).toHaveCount(0)
+    await phone.getByRole('button', { name: 'Voyage' }).tap()
+    await phone.locator('[data-port="Bunting"]').tap()
+    await phone.getByRole('button', { name: /Invisible knot/ }).tap()
+    const loose = phone.locator('[data-piece="0"]')
+    await loose.tap()
+    await expect(loose).toHaveAttribute('aria-pressed', 'true')
+    await phone.locator('.rail [data-gap="2"]').tap()
+    await expect(loose).toHaveAttribute('aria-pressed', 'false')
+    await expect(phone.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  } finally {
+    await touch.close()
+  }
 })

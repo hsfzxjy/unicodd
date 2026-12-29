@@ -13,7 +13,7 @@ const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const light = computed(() => harbourLight(crossing.value, props.ending))
 const boatPosition = computed(() => 15 + crossing.value * 55)
 const lightingStyle = computed(() => ({
-  '--boat-position': boatPosition.value + '%',
+  '--boat-progress': crossing.value,
   '--twilight': light.value.twilight,
   '--dawn': light.value.dawn,
   '--stars': light.value.stars,
@@ -49,9 +49,6 @@ function aimLight() {
   beamStyle.value = {
     '--beam-height': ray.height.toFixed(2) + 'px',
     '--beam-shear': ray.shear.toFixed(6) + 'rad',
-    '--beam-width': ray.width.toFixed(2) + 'px',
-    '--spot-width': ray.spotWidth.toFixed(2) + 'px',
-    '--spot-height': ray.spotHeight.toFixed(2) + 'px',
   }
 }
 function paintBeamTexture() {
@@ -488,17 +485,24 @@ const birds = [
   --tower-height: 70%;
   --tower-base: 16%;
   --ferry-width: min(22vw, 220px, calc(var(--height) * 0.72));
-  --ferry-left: var(--boat-position);
+  --ferry-start: 15%;
+  --ferry-end: min(
+    70%,
+    calc(100% - var(--ferry-width) * 0.5 - var(--beam-lead) - var(--footprint-width) * 0.5 - 4px)
+  );
+  --ferry-left: calc(
+    var(--ferry-start) + (var(--ferry-end) - var(--ferry-start)) * var(--boat-progress)
+  );
   --ferry-bottom: 11%;
   /* The lamp is centred at (85,37) in the tower drawing. Leave open water ahead of the
      shared ferry's bow at its waterline, regardless of responsive size. */
   --lamp-y: calc(100% - var(--tower-base) - var(--tower-height) * 0.792);
-  --beam-x: min(
-    96%,
-    calc(var(--ferry-left) + var(--ferry-width) * 0.53 + clamp(40px, 10vw, 150px))
-  );
+  /* Keep the visible footprint and the water gap constant throughout the voyage.
+     Only the angle from the lantern changes. */
+  --footprint-width: clamp(76px, 18vw, 290px);
+  --beam-lead: calc(var(--footprint-width) * 0.42 + clamp(9px, 1.2vw, 20px));
+  --beam-x: calc(var(--ferry-left) + var(--ferry-width) * 0.5 + var(--beam-lead));
   --beam-y: calc(100% - var(--ferry-bottom) - var(--ferry-width) * 0.085);
-  --spot-width: clamp(38px, 8vw, 110px);
 }
 .sky,
 .twilight,
@@ -735,7 +739,7 @@ const birds = [
   position: absolute;
   left: 83%;
   top: var(--lamp-y);
-  width: var(--beam-width, 0px);
+  width: var(--footprint-width);
   height: var(--beam-height, 0px);
   transform-origin: 50% 0;
   transform: translateX(-50%) skewX(var(--beam-shear, 0rad));
@@ -753,8 +757,8 @@ const birds = [
   position: absolute;
   left: 50%;
   top: 100%;
-  width: var(--spot-width);
-  height: var(--spot-height, 14px);
+  width: var(--footprint-width);
+  height: clamp(12px, calc(var(--footprint-width) * 0.065), 24px);
   border-radius: 50%;
   /* The spot is the bottom cross-section of the cone, counter-sheared so
      the footprint and broken reflection lines stay horizontal. */
@@ -853,6 +857,9 @@ const birds = [
     sans-serif;
   letter-spacing: 0.1em;
 }
+.ending .panorama {
+  --ferry-left: 70%;
+}
 .intro .panorama {
   --ferry-width: min(54vw, 520px, calc(var(--height) * 1.3));
   --ferry-left: 50%;
@@ -884,7 +891,7 @@ const birds = [
   }
   .panorama {
     --ferry-width: clamp(120px, 43vw, 175px);
-    --ferry-left: clamp(22%, var(--boat-position), 76%);
+    --ferry-start: 22%;
     --ferry-bottom: 13%;
   }
   .intro .panorama {

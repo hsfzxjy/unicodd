@@ -34,25 +34,17 @@ export function harbourLight(progress: number, ending: boolean) {
 
 type Point = [number, number]
 
-// The horizontal surface slice is the base of the cone. At a grazing angle
-// the same angular spread makes a longer footprint on the water. A shear
-// maps horizontal cross-sections of the normalized light texture from the
-// lantern to the water without tilting the bottom edge.
+// Map horizontal cross-sections of the fixed-width light texture from
+// the lantern to the water without tilting the bottom edge.
 export function guideRay(origin: Point, target: Point) {
   const dx = target[0] - origin[0]
   const dy = target[1] - origin[1]
   const length = Math.hypot(dx, dy)
-  const grazing = length > 0 ? Math.abs(dy / length) : 1
-  const axisWidth = Math.min(85, Math.max(31, length * 0.085))
-  const width = Math.min(390, Math.max(76, axisWidth / Math.max(0.24, grazing)))
   return {
     length,
     angle: Math.atan2(dy, dx),
     height: Math.max(0, dy),
     shear: Math.atan2(dx, Math.max(1, dy)),
-    width,
-    spotWidth: width,
-    spotHeight: Math.min(24, Math.max(12, width * 0.13)),
   }
 }
 

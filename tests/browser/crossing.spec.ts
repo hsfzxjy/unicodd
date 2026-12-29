@@ -803,6 +803,61 @@ test('Logbook opens a chapter-grouped thumbnail gallery and returns to the chose
   await expect(gallery).toBeVisible()
 })
 
+test('guiding light keeps a fixed size and lead throughout the voyage', async ({ page }) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+  await page.goto('/')
+  for (const width of [1600, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    let first: { lead: number; width: number; bow: number } | undefined
+    for (const stop of [0, 12, 30, stages.length - 1]) {
+      await page.evaluate(
+        (n) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(n)),
+        stop,
+      )
+      await page.reload()
+      await expect(page.locator('.beam-spot')).toBeVisible()
+      // Freeze the small sway at the same point; it is intentionally independent of progress.
+      await page.locator('.guiding-light').evaluate((guide) => {
+        for (const animation of guide.getAnimations()) {
+          animation.pause()
+          animation.currentTime = 1700
+        }
+      })
+      // On mounting, the ray animates to the calculated target.
+      await expect
+        .poll(() =>
+          page.locator('.panorama').evaluate((p) => {
+            const spot = p.querySelector('.beam-spot')!.getBoundingClientRect()
+            const target = p.querySelector('.beam-marker.target')!.getBoundingClientRect()
+            return Math.abs(spot.left + spot.width / 2 - target.left)
+          }),
+        )
+        .toBeLessThan(2)
+      const geometry = await page.locator('.panorama').evaluate((p) => {
+        const ferry = p.querySelector('.ferry')!.getBoundingClientRect()
+        const spot = p.querySelector('.beam-spot')!
+        const r = spot.getBoundingClientRect()
+        return {
+          lead: r.left + r.width / 2 - ferry.right,
+          width: parseFloat(getComputedStyle(spot).width),
+          bow: ferry.right,
+          edge: r.right,
+          screen: p.getBoundingClientRect().right,
+        }
+      })
+      expect(geometry.lead).toBeGreaterThan(30)
+      expect(geometry.edge).toBeLessThanOrEqual(geometry.screen + 2)
+      if (first) {
+        expect(Math.abs(geometry.lead - first.lead)).toBeLessThan(3)
+        expect(geometry.width).toBeCloseTo(first.width, 1)
+        expect(geometry.bow).toBeGreaterThan(first.bow)
+      } else {
+        first = geometry
+      }
+    }
+  }
+})
+
 test('dev preview unlocks every stop and Daybreak without altering the regular save', async ({
   page,
 }) => {

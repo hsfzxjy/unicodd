@@ -50,19 +50,15 @@ describe('guiding beam geometry and scattered light', () => {
       const ray = guideRay(origin, target)
       expect(origin[0] + ray.length * Math.cos(ray.angle)).toBeCloseTo(target[0])
       expect(origin[1] + ray.length * Math.sin(ray.angle)).toBeCloseTo(target[1])
-      expect(ray.spotWidth).toBeGreaterThan(ray.spotHeight)
-      expect(ray.width).toBeGreaterThanOrEqual(55)
     }
   })
 
-  it('projects horizontal cross-sections onto the water and shares their width with the footprint', () => {
+  it('projects horizontal cross-sections onto the water', () => {
     const origin: [number, number] = [1300, 85]
     const target: [number, number] = [320, 290]
     const ray = guideRay(origin, target)
     expect(origin[0] + ray.height * Math.tan(ray.shear)).toBeCloseTo(target[0])
     expect(origin[1] + ray.height).toBeCloseTo(target[1])
-    expect(ray.spotWidth).toBe(ray.width)
-    expect(ray.width).toBeGreaterThan(250)
     // The air texture has no pixels beyond its horizontal surface slice.
     expect(beamRadiance(1.01, 0)).toBe(0)
   })

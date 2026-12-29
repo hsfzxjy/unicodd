@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { ArrowLeft, ChevronLeft, ChevronRight, X } from '@lucide/vue'
+import { ArrowLeft, ChevronLeft, ChevronRight, Share2, X } from '@lucide/vue'
 import type { Port } from './voyage'
 import LogbookPlate from './LogbookPlate.vue'
 import { hasLogbookCard, logbookCards } from './logbookCards'
 
 const props = defineProps<{ ports: Port[]; initial: number; continueLabel?: string }>()
-const emit = defineEmits<{ close: []; proceed: []; margin: [] }>()
+const emit = defineEmits<{ close: []; proceed: []; margin: []; postcard: [id: string] }>()
 const current = ref(props.initial)
 const groups = computed(() =>
   props.ports.map((port) => {
@@ -84,6 +84,9 @@ const detail = computed(() => card.value && logbookCards[card.value.stage.name])
           ⁂
         </button>
       </article>
+      <button class="card-share" @click="emit('postcard', card.stage.name)">
+        <Share2 :size="16" /> Share card
+      </button>
       <div v-if="continueLabel" class="reward-actions">
         <button class="primary" autofocus @click="emit('proceed')">
           {{ continueLabel }} <ChevronRight :size="18" />
@@ -218,6 +221,13 @@ h3 span {
 .printer-mark:hover,
 .printer-mark:focus-visible {
   color: #5b3923;
+}
+.card-share {
+  min-height: 32px;
+  display: flex;
+  margin: 5px auto 0;
+  color: #b5d7d4;
+  font-size: 12px;
 }
 .turn {
   margin-top: 8px;

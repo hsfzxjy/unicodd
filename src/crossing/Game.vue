@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, reactive, ref, toRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  provide,
+  reactive,
+  ref,
+  toRef,
+  watch,
+} from 'vue'
 import {
   Map,
   Radio,
@@ -15,6 +25,7 @@ import {
   Settings,
   Check,
   ExternalLink,
+  Image as ImageIcon,
 } from '@lucide/vue'
 import { sound, setSoundVolume } from './foley'
 import { setMusicVolume } from './music'
@@ -24,6 +35,19 @@ import Logbook from './Logbook.vue'
 import { hasLogbookCard } from './logbookCards'
 import Coast from './Coast.vue'
 import Margin from './Margin.vue'
+import Postcards from './Postcards.vue'
+import SharedStop from './SharedStop.vue'
+import {
+  collectCard,
+  collectVoyage,
+  loadPostcards,
+  minimums,
+  postcardKey,
+  savePostcards,
+  sharedDestination,
+  today,
+  type Postcard,
+} from './postcards'
 import { unusualBerth } from './margin'
 import RuleGuide from './RuleGuide.vue'
 import Board from './Board.vue'
@@ -73,6 +97,74 @@ function persistVoyage() {
 }
 const stage = computed(() => stages[state.current])
 const acts = computed(() => chart(stages, state.logs, chapters, development && preview.value))
+const postcards = reactive(loadPostcards())
+const trueLogs = normalSnapshot?.logs ?? state.logs
+if (collectVoyage(postcards, chart(stages, trueLogs, chapters), trueLogs)) savePostcards(postcards)
+const postcardDialog = ref<HTMLDialogElement>()
+const postcardRevision = ref(0)
+const postcardsOpen = ref(false)
+const openingPostcard = ref<Postcard>()
+const sharedDialog = ref<HTMLDialogElement>()
+const sharedIndex = ref<number>()
+const sharedRevision = ref(0)
+function showPostcards(card?: Postcard) {
+  cancelReward()
+  openingPostcard.value =
+    card && (postcards.find((c) => postcardKey(c) === postcardKey(card)) ?? card)
+  postcardRevision.value++
+  postcardsOpen.value = true
+  nextTick(() => {
+    if (!postcardDialog.value?.open) postcardDialog.value?.showModal()
+  })
+}
+function closePostcards() {
+  postcardsOpen.value = false
+  clearShareHash('knowledge')
+}
+function guestCompleted(moves: number) {
+  if (sharedIndex.value === undefined) return
+  const id = stages[sharedIndex.value].name
+  if (
+    Object.hasOwn(minimums, id) &&
+    collectCard(postcards, { kind: 'challenge', id, moves, date: today() })
+  )
+    savePostcards(postcards)
+}
+function guestPostcard() {
+  if (sharedIndex.value !== undefined) {
+    const id = stages[sharedIndex.value].name
+    const card = postcards.find((c) => c.kind === 'challenge' && c.id === id)
+    if (card) showPostcards(card)
+  }
+}
+function clearShareHash(kind: 'challenge' | 'knowledge' | 'voyage') {
+  if (sharedDestination(location.hash)?.kind === kind) {
+    history.replaceState(history.state, '', location.pathname + location.search)
+  }
+}
+function handleShared() {
+  const destination = sharedDestination(location.hash)
+  if (!destination) return
+  if (destination.kind === 'voyage') {
+    showVoyage()
+    return
+  }
+  if (destination.kind === 'knowledge') {
+    showPostcards({ kind: 'knowledge', id: stages[destination.index].name })
+    return
+  }
+  cancelReward()
+  sharedIndex.value = destination.index
+  sharedRevision.value++
+  nextTick(() => {
+    if (!sharedDialog.value?.open) sharedDialog.value?.showModal()
+  })
+}
+onMounted(() => {
+  handleShared()
+  window.addEventListener('hashchange', handleShared)
+})
+onBeforeUnmount(() => window.removeEventListener('hashchange', handleShared))
 const act = computed(() => {
   if (state.current === stages.length) return acts.value.find((port) => port.name === 'Fleet')!
   return acts.value.find((port) => port.stops.includes(stage.value)) ?? acts.value[0]
@@ -137,6 +229,12 @@ function cancelReward() {
 }
 onBeforeUnmount(cancelReward)
 const hasCard = computed(() => !!stage.value && hasLogbookCard(stage.value.name))
+const currentPostcard = computed(
+  () =>
+    !preview.value &&
+    stage.value &&
+    postcards.find((c) => c.kind === 'challenge' && c.id === stage.value.name),
+)
 const earned = computed(() =>
   acts.value.reduce(
     (sum, port) => sum + port.completedStops.filter((stop) => hasLogbookCard(stop.name)).length,
@@ -232,6 +330,19 @@ function sail(from: number, to: number, board: Position) {
       .filter((port) => acts.value.find((p) => p.name === port.name)?.unlocked)
       .map((port) => port.name)
       .join(' · ')
+  }
+  if (lit.value && !preview.value) {
+    const date = today()
+    let changed = collectVoyage(postcards, acts.value, state.logs, date)
+    if (act.value.expertOf)
+      changed =
+        collectCard(postcards, {
+          kind: 'challenge',
+          id: stage.value.name,
+          moves: entry.cursor,
+          date,
+        }) || changed
+    if (changed) savePostcards(postcards)
   }
   sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
   persistVoyage()
@@ -357,6 +468,9 @@ function replay() {
         >
           <BookMarked :size="18" /><span>Logbook</span>
         </button>
+        <button aria-label="Postcards" title="Postcards" @click="showPostcards()">
+          <ImageIcon :size="18" /><span>Postcards</span>
+        </button>
         <button class="voyage" aria-label="Voyage" title="Voyage" @click="showVoyage">
           <Map :size="18" /><span>Voyage</span>
         </button>
@@ -441,9 +555,16 @@ function replay() {
         @sail="sail"
         @lift="sound('lift')"
       />
-      <div v-if="lit && (hasCard || announcement)" class="rewards" aria-live="polite">
+      <div
+        v-if="lit && (hasCard || announcement || currentPostcard)"
+        class="rewards"
+        aria-live="polite"
+      >
         <button v-if="hasCard" class="earned" @click="showBook(state.current, freshCard)">
           <BookMarked :size="17" /> {{ freshCard ? 'New card' : 'Read card' }}
+        </button>
+        <button v-if="currentPostcard" class="earned" @click="showPostcards(currentPostcard)">
+          <ImageIcon :size="17" /> Postcard
         </button>
         <button v-if="announcement" class="unlocked" @click="showVoyage">
           {{ announcement }} unlocked <ChevronRight :size="16" />
@@ -517,7 +638,12 @@ function replay() {
       </div>
       <RuleGuide :stage="stage" />
     </dialog>
-    <dialog ref="dialog" class="voyage-dialog" aria-labelledby="voyage-heading">
+    <dialog
+      ref="dialog"
+      class="voyage-dialog"
+      aria-labelledby="voyage-heading"
+      @close="clearShareHash('voyage')"
+    >
       <Chart
         :key="chartRevision"
         :ports="acts"
@@ -542,6 +668,37 @@ function replay() {
         @close="book?.close()"
         @proceed="proceedFromCard"
         @margin="showMargin"
+        @postcard="(id) => showPostcards({ kind: 'knowledge', id })"
+      />
+    </dialog>
+    <dialog
+      ref="postcardDialog"
+      class="postcard-dialog"
+      aria-labelledby="postcards-heading"
+      @close="closePostcards"
+    >
+      <Postcards
+        v-if="postcardsOpen"
+        :key="postcardRevision"
+        :cards="postcards"
+        :selected="openingPostcard"
+        @close="postcardDialog?.close()"
+      />
+    </dialog>
+    <dialog
+      ref="sharedDialog"
+      class="shared-dialog"
+      aria-labelledby="shared-heading"
+      @close="clearShareHash('challenge')"
+    >
+      <SharedStop
+        v-if="sharedIndex !== undefined"
+        :key="sharedRevision"
+        :index="sharedIndex"
+        :norm="norm"
+        @close="sharedDialog?.close()"
+        @solved="guestCompleted"
+        @postcard="guestPostcard"
       />
     </dialog>
     <dialog

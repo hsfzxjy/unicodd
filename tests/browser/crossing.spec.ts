@@ -1298,7 +1298,7 @@ test('GitHub profile and project remain accessible in the game header', async ({
   }
 })
 
-test('mobile header uses three equally sized icon-only controls, desktop retains labels', async ({
+test('mobile header uses equally sized icon-only controls, desktop retains labels', async ({
   page,
 }) => {
   await start(page)
@@ -1309,13 +1309,13 @@ test('mobile header uses three equally sized icon-only controls, desktop retains
   ]) {
     await page.setViewportSize(viewport)
     const buttons = tools.getByRole('button')
-    await expect(buttons).toHaveCount(3)
+    await expect(buttons).toHaveCount(4)
     await expect(tools.locator('button > span:visible')).toHaveCount(0)
-    for (const name of ['Settings', 'Logbook', 'Voyage']) {
+    for (const name of ['Settings', 'Logbook', 'Postcards', 'Voyage']) {
       const button = tools.getByRole('button', { name })
       await expect(button).toBeInViewport()
       const { width, height } = (await button.boundingBox())!
-      expect(width).toBe(42)
+      expect(width).toBe(viewport.width <= 355 ? 38 : 42)
       expect(height).toBeGreaterThanOrEqual(42)
     }
   }
@@ -1323,7 +1323,11 @@ test('mobile header uses three equally sized icon-only controls, desktop retains
   await expect(page.getByRole('dialog', { name: 'Voyage' })).toBeVisible()
   await page.getByRole('button', { name: 'Close voyage' }).click()
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(tools.locator('button > span:visible')).toHaveText(['Logbook', 'Voyage'])
+  await expect(tools.locator('button > span:visible')).toHaveText([
+    'Logbook',
+    'Postcards',
+    'Voyage',
+  ])
 })
 
 test('Voyage returns to the cover without losing completed or in-progress stops', async ({

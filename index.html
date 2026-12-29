@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="refresh" content="0; url=./crossing.html" />
+    <script>
+      location.replace(new URL('./crossing.html' + location.search + location.hash, location.href))
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=./crossing.html" /></noscript>
     <title>UNICODD — The Night Crossing</title>
   </head>
   <body>

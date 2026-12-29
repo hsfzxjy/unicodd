@@ -4,6 +4,8 @@
 
 Open **Voyage** to visit any of six ports. New routes to **Narrows** and **Registry** appear as you work across ports. The 47 voyage puzzles reveal 27 illustrated discoveries in your **Logbook**. For a harder challenge, use **Expert** in the voyage map: completing a chapter opens its three optional expert puzzles (24 in total). Play with touch, mouse or keyboard.
 
+Collect voyage postcards, expert challenge records and illustrated knowledge cards in **Postcards**. Export a high-resolution PNG or share a direct link. Each card prints a QR code for the site you are playing on; shared challenges are separate from your saved voyage.
+
 Open the site in a modern browser with `Intl.Segmenter` and international collation support. Progress is saved locally. Music starts on interaction; music and sound effects have separate controls.
 
 ## Development
@@ -28,4 +30,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Unicode normalization, folding and skeleton transforms use the pinned Rust/WASM engine. See [Unicode data](crates/unicodd-core/data/README.md), [Unicode license](public/UNICODE-LICENSE.txt), [Lucide license](public/LUCIDE-LICENSE.txt), and [flag-icons license](public/FLAG-ICONS-LICENSE.txt).
+Unicode normalization, folding and skeleton transforms use the pinned Rust/WASM engine. See [Unicode data](crates/unicodd-core/data/README.md), [Unicode license](public/UNICODE-LICENSE.txt), [Lucide license](public/LUCIDE-LICENSE.txt), and [flag-icons license](public/FLAG-ICONS-LICENSE.txt), and [QR encoder notices](public/QRCODE-LICENSE.txt).

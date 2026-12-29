@@ -1,0 +1,175 @@
+import { chapters, stages, storyChapters } from './stages.ts'
+import { hasLogbookCard } from './logbookCards.ts'
+import type { Port } from './voyage.ts'
+
+export type PostcardKind = 'voyage' | 'challenge' | 'knowledge'
+export type Postcard = { kind: PostcardKind; id: string; date?: string; moves?: number }
+export type SharedDestination =
+  { kind: 'challenge' | 'knowledge'; index: number } | { kind: 'voyage' }
+
+const storageKey = 'unicodd.crossing.postcards.v1'
+export const minimums: Record<string, number> = {
+  'Borrowed Lamp': 12,
+  'Narrow Passage': 13,
+  'Double Lock': 21,
+  'Measured Echo': 11,
+  'Thin Channel': 12,
+  'Choked Signal': 14,
+  'Three Watches': 4,
+  'Camera Blind': 5,
+  'Crossed Flags': 5,
+  'Broken Compass': 7,
+  'Mixed Bearings': 7,
+  'Two Windows': 7,
+  'Last Impression': 5,
+  'Thin Brass': 6,
+  'Final Ink': 6,
+  'One Free Berth': 7,
+  'Dotted Mooring': 9,
+  'The Bottleneck': 10,
+  'Broken Pennant': 8,
+  'Measure Twice': 11,
+  'Flag Relay': 12,
+  'Number Ledger': 7,
+  'Dotted Ledger': 9,
+  'The Last Register': 9,
+}
+
+export const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+export const postcardKey = (card: Postcard) => card.kind + ':' + card.id
+export const stageForCard = (card: Postcard) => stages.find((s) => s.name === card.id)
+export const chapterForCard = (card: Postcard) =>
+  card.kind === 'voyage'
+    ? chapters.find((c) => c.name === card.id)
+    : chapters.find((c) => c.stops.some((s) => s.name === card.id))
+
+export function cardTitle(card: Postcard) {
+  if (card.id === 'crossing') return 'Daybreak'
+  if (card.id === 'all-stops') return 'Every light'
+  const chapter = chapterForCard(card)
+  return card.kind === 'voyage' && chapter?.expertOf ? chapter.expertOf + ' · Expert' : card.id
+}
+
+function valid(card: Postcard) {
+  if (card.kind === 'voyage')
+    return (
+      card.id === 'crossing' || card.id === 'all-stops' || chapters.some((c) => c.name === card.id)
+    )
+  if (card.kind === 'knowledge') return !!stageForCard(card) && hasLogbookCard(card.id)
+  return (
+    card.kind === 'challenge' &&
+    Object.hasOwn(minimums, card.id) &&
+    Number.isSafeInteger(card.moves) &&
+    card.moves! >= minimums[card.id] &&
+    card.moves! <= 10000
+  )
+}
+
+export function loadPostcards(): Postcard[] {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+    if (!Array.isArray(data)) return []
+    const cards: Postcard[] = []
+    for (const item of data) {
+      if (!item || typeof item.id !== 'string' || !valid(item)) continue
+      collectCard(cards, {
+        kind: item.kind,
+        id: item.id,
+        ...(typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+          ? { date: item.date }
+          : {}),
+        ...(item.kind === 'challenge' ? { moves: item.moves } : {}),
+      })
+    }
+    return cards
+  } catch {
+    return []
+  }
+}
+
+export function savePostcards(cards: Postcard[]) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(cards))
+  } catch {
+    // The collection remains available during this session.
+  }
+}
+
+export function today() {
+  const date = new Date()
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
+export function collectCard(cards: Postcard[], card: Postcard) {
+  if (!valid(card)) return false
+  const previous = cards.find((c) => postcardKey(c) === postcardKey(card))
+  if (!previous) {
+    cards.push(card)
+    return true
+  }
+  if (card.kind === 'challenge' && card.moves! < previous.moves!) {
+    previous.moves = card.moves
+    previous.date = card.date
+    return true
+  }
+  return false
+}
+
+export function collectVoyage(
+  cards: Postcard[],
+  ports: Port[],
+  logs: { proof?: unknown[] }[],
+  date?: string,
+) {
+  let changed = false
+  function add(card: Postcard) {
+    changed = collectCard(cards, date ? { ...card, date } : card) || changed
+  }
+  for (const port of ports) {
+    for (const stage of port.completedStops) {
+      if (hasLogbookCard(stage.name)) add({ kind: 'knowledge', id: stage.name })
+      if (port.expertOf) {
+        const proof = logs[stages.indexOf(stage)]?.proof
+        if (proof) add({ kind: 'challenge', id: stage.name, moves: proof.length })
+      }
+    }
+    if (port.completed === port.stops.length) add({ kind: 'voyage', id: port.name })
+  }
+  const complete = (name: string) =>
+    ports.some((p) => p.name === name && p.completed === p.stops.length)
+  if (storyChapters.filter((c) => !c.requires).every((c) => complete(c.name)))
+    add({ kind: 'voyage', id: 'crossing' })
+  if (chapters.every((c) => complete(c.name))) add({ kind: 'voyage', id: 'all-stops' })
+  return changed
+}
+
+export function shareURL(card: Postcard, base: string) {
+  const url = new URL(base)
+  if (!['http:', 'https:'].includes(url.protocol)) return ''
+  url.search = ''
+  url.hash = ''
+  if (card.kind === 'knowledge') url.hash = 'card=' + slug(card.id)
+  else if (card.kind === 'challenge') url.hash = 'challenge=' + slug(card.id)
+  else {
+    const chapter = chapterForCard(card)
+    url.hash = chapter ? 'challenge=' + slug(chapter.stops[0].name) : 'voyage'
+  }
+  return url.href
+}
+
+export function sharedDestination(hash: string): SharedDestination | undefined {
+  if (hash === '#voyage') return { kind: 'voyage' }
+  const match = /^#(challenge|card)=([a-z0-9-]+)$/.exec(hash)
+  if (!match) return
+  const index = stages.findIndex((s) => slug(s.name) === match[2])
+  if (index < 0 || (match[1] === 'card' && !hasLogbookCard(stages[index].name))) return
+  return { kind: match[1] === 'card' ? 'knowledge' : 'challenge', index }
+}

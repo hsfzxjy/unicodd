@@ -772,3 +772,23 @@ dialog [aria-current] {
   margin: -16px 0 15px;
   color: #ffe3ad;
 }
+
+.postcard-dialog {
+  width: min(94%, 740px);
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: 12px 18px 16px;
+}
+.shared-dialog {
+  width: min(96%, 790px);
+  max-height: 94dvh;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+@media (max-width: 355px) {
+  .tools button,
+  .tools button:last-child {
+    min-width: 38px;
+    width: 38px;
+  }
+}

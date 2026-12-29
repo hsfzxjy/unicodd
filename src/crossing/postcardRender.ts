@@ -1,8 +1,9 @@
 import QRCode from 'qrcode'
 import { printSpecial } from './specialArt'
+import { printVoyage } from './voyageArt'
 import { printCoast, printLogbookPlate } from './postcardCoast'
 import { cardTitle, chapterForCard, minimums, type Postcard, stageForCard } from './postcards'
-import { storyProgress, stages, storyChapters } from './stages'
+import { storyProgress, stages } from './stages'
 import type { Stage } from './rules'
 import { logbookCards } from './logbookCards'
 import { flagImage, isFlag, regionalCode } from './flagArt'
@@ -520,38 +521,16 @@ export async function renderPostcard(canvas: HTMLCanvasElement, card: Postcard, 
     y += 20
     para(c, detail.note, 74, y, 932, 24, '#415c5c', sans, 500)
   } else {
-    const count =
-      card.id === 'all-stops'
-        ? stages.length
-        : card.id === 'crossing'
-          ? storyChapters.filter((c) => !c.requires).reduce((n, c) => n + c.stops.length, 0)
-          : (chapter?.stops.length ?? 0)
-    text(c, 'COMPLETED', 70, 582, 28, gold, sans, 750)
-    text(c, String(count), 75, 692, 131, ink, serif, 500)
-    text(c, 'STOPS', 235, 709, 32, ink, sans, 700)
-    const caption = final
-      ? card.id === 'all-stops'
-        ? 'Every route, every passage.'
-        : 'Across the night, into the morning.'
-      : 'The ' + (chapter?.expertOf ?? chapter?.name ?? '') + ' passage is charted.'
-    para(c, caption, 74, 800, 935, 42, ink, serif, 500)
-    const stations = final
-      ? storyChapters.filter((c) => !c.requires).map((c) => c.name)
-      : Array.from({ length: count }, (_, i) => String(i + 1))
-    const step = Math.min(120, 860 / Math.max(1, stations.length - 1)),
-      start = 540 - ((stations.length - 1) * step) / 2
-    line(c, start, 968, start + (stations.length - 1) * step, 968, '#779c93', 3)
-    stations.forEach((name, i) => {
-      const x = start + i * step
-      circle(c, x, 968, 15, '#255c58')
-      text(c, '✓', x, 968, 20, paper, sans, 750, 'center')
-      text(c, name, x, 1008, 18, ink, sans, 650, 'center', step - 5)
-    })
+    printVoyage(c, card, chapter)
   }
   line(c, 70, 1038, 1010, 1038, '#c7ab79', 2)
   text(
     c,
-    card.kind === 'challenge' ? 'Can you beat my crossing?' : 'A keepsake from the voyage.',
+    card.kind === 'challenge'
+      ? 'Can you beat my crossing?'
+      : card.kind === 'voyage'
+        ? 'From the harbour log.'
+        : 'A keepsake from the voyage.',
     70,
     1108,
     36,

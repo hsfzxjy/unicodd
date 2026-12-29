@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { printCoast } from './postcardCoast'
 import { cardTitle, chapterForCard, minimums, type Postcard, stageForCard } from './postcards'
 import { storyProgress, stages, storyChapters } from './stages'
 import type { Stage } from './rules'
@@ -450,7 +451,19 @@ export async function renderPostcard(canvas: HTMLCanvasElement, card: Postcard, 
     chapter = chapterForCard(card)
   const final = card.id === 'crossing' || card.id === 'all-stops'
   const stop = stage ?? chapter?.stops.at(-1)
-  scene(c, final ? 1 : stop ? storyProgress(stages.indexOf(stop)) : 0, final)
+  const progress = final ? 1 : stop ? storyProgress(stages.indexOf(stop)) : 0
+  try {
+    const artwork = await printCoast(
+      progress,
+      final,
+      chapter?.expertOf ?? chapter?.name ?? 'Fleet',
+      W,
+      354,
+    )
+    c.drawImage(artwork, 0, 0, W, 354)
+  } catch {
+    scene(c, progress, final)
+  }
   text(c, 'UNICODD', 58, 42, 26, '#ffecd2', sans, 800)
   text(c, 'THE NIGHT CROSSING', 1020, 42, 21, '#ffecd2', sans, 650, 'right')
   c.strokeStyle = '#bf9860'

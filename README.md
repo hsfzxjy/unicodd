@@ -30,4 +30,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Unicode normalization, folding and skeleton transforms use the pinned Rust/WASM engine. See [Unicode data](crates/unicodd-core/data/README.md), [Unicode license](public/UNICODE-LICENSE.txt), [Lucide license](public/LUCIDE-LICENSE.txt), and [flag-icons license](public/FLAG-ICONS-LICENSE.txt), and [QR encoder notices](public/QRCODE-LICENSE.txt).
+Unicode normalization, folding and skeleton transforms use the pinned Rust/WASM engine. See [Unicode data](crates/unicodd-core/data/README.md), [Unicode license](public/UNICODE-LICENSE.txt), [Lucide license](public/LUCIDE-LICENSE.txt), and [flag-icons license](public/FLAG-ICONS-LICENSE.txt), and [QR encoder notices](public/QRCODE-LICENSE.txt), and [html-to-image license](public/HTML-TO-IMAGE-LICENSE.txt).

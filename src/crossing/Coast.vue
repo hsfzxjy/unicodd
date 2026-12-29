@@ -10,6 +10,7 @@ const props = defineProps<{
   intro: boolean
   ghost?: boolean
   veteran?: boolean
+  printing?: boolean
 }>()
 const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const light = computed(() => harbourLight(crossing.value, props.ending))
@@ -158,7 +159,7 @@ const birds = [
     class="coast"
     :class="[
       act,
-      { lit, ending, intro, signalling: signal !== null, 'signal-on': signal === true },
+      { lit, ending, intro, printing, signalling: signal !== null, 'signal-on': signal === true },
     ]"
     :style="lightingStyle"
     aria-hidden="true"
@@ -643,7 +644,7 @@ const birds = [
       />
     </svg>
   </div>
-  <div v-if="!ending" class="tower-hit-region">
+  <div v-if="!ending && !printing" class="tower-hit-region">
     <button class="tower-target" aria-label="Lighthouse" @click="tapTower"></button>
   </div>
 </template>
@@ -1274,5 +1275,50 @@ const birds = [
     --tower-height: min(56%, 28vw, max(42px, calc(100% - 62px)));
     --tower-base: 19%;
   }
+}
+
+/* The postcard is a stationary impression of the actual scene, at a fixed
+   print viewport rather than the size or motion settings of the device. */
+.printing {
+  --height: 100%;
+}
+.printing *,
+.printing *::before,
+.printing *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.printing .panorama {
+  --tower-height: 66%;
+  --tower-base: 16%;
+  --ferry-width: 235px;
+  --ferry-start: 15%;
+  --ferry-bottom: 11%;
+  --footprint-max: 220px;
+  --footprint-min: 57px;
+  --beam-gap: 15px;
+}
+.printing .moon {
+  height: 22%;
+}
+.printing .sun {
+  height: 31%;
+}
+.printing .village {
+  height: 26%;
+  top: 48%;
+  bottom: auto;
+}
+.printing .gulls {
+  height: 10%;
+}
+.printing .trawlers svg {
+  width: 64px;
+  right: 158px;
+}
+.printing .trawlers svg + svg {
+  width: 48px;
+  right: 112px;
+  bottom: 5px;
 }
 </style>

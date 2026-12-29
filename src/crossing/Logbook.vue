@@ -10,12 +10,10 @@ const emit = defineEmits<{ close: []; proceed: [] }>()
 const current = ref(props.initial)
 const cards = computed(() =>
   props.ports.flatMap((port) =>
-    port.stops.slice(0, port.completed).map((stage, index) => ({
-      stage,
-      port,
-      index,
-      id: port.start + index,
-    })),
+    port.completedStops.map((stage) => {
+      const index = port.stops.indexOf(stage)
+      return { stage, port, index, id: port.start + index }
+    }),
   ),
 )
 const card = computed(() => cards.value.find((item) => item.id === current.value))
@@ -91,19 +89,21 @@ const detail = computed(() => card.value && logbookCards[card.value.stage.name])
         </h3>
         <div class="leaves">
           <button
-            v-for="(stage, i) in port.stops.slice(0, port.completed)"
+            v-for="stage in port.completedStops"
             :key="stage.name"
-            :data-card="port.start + i"
+            :data-card="port.start + port.stops.indexOf(stage)"
             :aria-label="stage.name"
             class="thumbnail"
-            @click="read(port.start + i)"
+            @click="read(port.start + port.stops.indexOf(stage))"
           >
-            <span class="thumbnail-number">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="thumbnail-number">{{
+              String(port.stops.indexOf(stage) + 1).padStart(2, '0')
+            }}</span>
             <span class="thumbnail-title">{{ stage.name }}</span>
             <LogbookPlate
               :plate="logbookCards[stage.name]?.plate"
               :port="port.name"
-              :index="i"
+              :index="port.stops.indexOf(stage)"
               compact
             />
           </button>

@@ -38,8 +38,41 @@ import { available, chart, voyage, save } from './voyage'
 
 const props = defineProps<{ norm: Normalize }>()
 const state = reactive(voyage(stages, props.norm, chapters))
+// The developer preview uses a temporary copy of the verified voyage. Neither
+// an arbitrary selection nor a preview solve is ever written to the real save.
+const development = import.meta.env.DEV
+const preview = ref(false)
+const previewKey = 'unicodd.crossing.dev-preview'
+let normalSnapshot: ReturnType<typeof voyage> | undefined
+function enterPreview(index = state.current) {
+  normalSnapshot = JSON.parse(JSON.stringify(state))
+  preview.value = true
+  state.current = index
+}
+if (development) {
+  try {
+    const saved = sessionStorage.getItem(previewKey)
+    const index = Number(saved)
+    if (saved !== null && Number.isInteger(index) && index >= -1 && index <= stages.length) {
+      enterPreview(index)
+    }
+  } catch {
+    // Preview can still be used without session storage.
+  }
+}
+function persistVoyage() {
+  if (development && preview.value) {
+    try {
+      sessionStorage.setItem(previewKey, String(state.current))
+    } catch {
+      // The temporary copy remains usable without storage.
+    }
+    return
+  }
+  save(state, stages)
+}
 const stage = computed(() => stages[state.current])
-const acts = computed(() => chart(stages, state.logs, chapters))
+const acts = computed(() => chart(stages, state.logs, chapters, development && preview.value))
 const act = computed(() => {
   if (state.current === stages.length) return acts.value.find((port) => port.name === 'Fleet')!
   return acts.value.find((port) => port.stops.includes(stage.value)) ?? acts.value[0]
@@ -113,6 +146,28 @@ watch(
 )
 watch(preferences, () => savePreferences(preferences))
 const settingsDialog = ref<HTMLDialogElement>()
+function togglePreview() {
+  if (!development) return
+  cancelReward()
+  announcement.value = ''
+  freshCard.value = false
+  rewardMode.value = false
+  if (preview.value) {
+    if (normalSnapshot) Object.assign(state, normalSnapshot)
+    normalSnapshot = undefined
+    preview.value = false
+    try {
+      sessionStorage.removeItem(previewKey)
+    } catch {
+      // No stored preview to clear.
+    }
+  } else {
+    enterPreview()
+    persistVoyage()
+  }
+  revision.value++
+}
+
 function showSettings() {
   cancelReward()
   settingsDialog.value?.showModal()
@@ -150,7 +205,7 @@ function open(index: number) {
   announcement.value = ''
   freshCard.value = false
   revision.value++
-  save(state, stages)
+  persistVoyage()
   nextTick(() => {
     heading.value?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
@@ -172,7 +227,7 @@ function sail(from: number, to: number, board: Position) {
       .join(' · ')
   }
   sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
-  save(state, stages)
+  persistVoyage()
   if (newlyEarned) {
     const completed = state.current
     cancelReward()
@@ -195,7 +250,7 @@ function rewind(cursor: number) {
   cancelReward()
   log.value.cursor = cursor
   revision.value++
-  save(state, stages)
+  persistVoyage()
 }
 const finalBonus = computed(() => !!act.value.requires && stage.value === act.value.stops.at(-1))
 const proceedLabel = computed(() =>
@@ -381,6 +436,21 @@ function replay() {
           <span>Reduce motion</span>
           <span class="toggle-track" aria-hidden="true"><i></i></span>
         </button>
+        <div v-if="development" class="dev-setting">
+          <button
+            class="motion-toggle"
+            role="switch"
+            :aria-checked="preview"
+            aria-describedby="dev-preview-note"
+            @click="togglePreview"
+          >
+            <span>Unlock all stops (dev)</span>
+            <span class="toggle-track" aria-hidden="true"><i></i></span>
+          </button>
+          <small id="dev-preview-note"
+            >Preview all chapters and Daybreak. Progress is temporary.</small
+          >
+        </div>
       </div>
       <div class="settings-footer">
         <button class="primary" @click="settingsDialog?.close()">Done <Check :size="18" /></button>
@@ -398,7 +468,8 @@ function replay() {
         :key="chartRevision"
         :ports="acts"
         :current="state.current"
-        :ending="available(stages, state.logs, stages.length, chapters)"
+        :ending="(development && preview) || available(stages, state.logs, stages.length, chapters)"
+        :preview="development && preview"
         @visit="open"
         @close="dialog?.close()"
       />

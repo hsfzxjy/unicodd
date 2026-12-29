@@ -36,20 +36,30 @@ export function available(stages: Stage[], logs: Log[], index: number, chapters:
 export type Port = Chapter & {
   start: number
   completed: number
+  completedStops: Stage[]
   available: Stage[]
   unlocked: boolean
 }
 
-export function chart(stages: Stage[], logs: Log[], chapters: Chapter[]): Port[] {
+export function chart(
+  stages: Stage[],
+  logs: Log[],
+  chapters: Chapter[],
+  unlockAll = false,
+): Port[] {
   return chapters.map((chapter) => {
     const start = chapter.stops.length ? stages.indexOf(chapter.stops[0]) : stages.length
-    const stops = chapter.stops.filter((_, i) => available(stages, logs, start + i, chapters))
+    const stops = unlockAll
+      ? chapter.stops
+      : chapter.stops.filter((_, i) => available(stages, logs, start + i, chapters))
+    const completedStops = chapter.stops.filter((_, i) => logs[start + i]?.proof)
     return {
       ...chapter,
       start,
       available: stops,
       unlocked: stops.length > 0,
-      completed: chapter.stops.filter((_, i) => logs[start + i]?.proof).length,
+      completed: completedStops.length,
+      completedStops,
     }
   })
 }

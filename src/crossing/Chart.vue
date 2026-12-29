@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { Anchor, ArrowLeft, Check, ChevronRight, Lock, MapPin, X } from '@lucide/vue'
 import type { Port } from './voyage'
 
-const props = defineProps<{ ports: Port[]; current: number; ending: boolean }>()
+const props = defineProps<{ ports: Port[]; current: number; ending: boolean; preview?: boolean }>()
 const emit = defineEmits<{ visit: [index: number]; close: [] }>()
 const selected = ref('')
 const port = computed(() => props.ports.find((item) => item.name === selected.value))
@@ -48,6 +48,7 @@ function placement(name: string) {
   return { '--x': x + '%', '--y': y + '%', '--mobile-x': mx + '%', '--mobile-y': my + '%' }
 }
 function connected(from: string, to: string) {
+  if (props.preview) return true
   const source = props.ports.find((item) => item.name === from)!
   const target = props.ports.find((item) => item.name === to)!
   return source.completed >= target.requires![from]
@@ -85,6 +86,7 @@ function requirements(item: Port) {
       <ArrowLeft :size="17" /> Chart
     </button>
     <h2 id="voyage-heading">{{ port?.name ?? 'Voyage' }}</h2>
+    <span v-if="preview" class="preview-badge">DEV</span>
     <span class="summary" v-if="!port">{{ completed }} / {{ total }}</span>
     <span class="summary" v-else>{{ port.completed }} / {{ port.stops.length }}</span>
     <button aria-label="Close voyage" @click="emit('close')"><X :size="21" /></button>
@@ -193,7 +195,7 @@ function requirements(item: Port) {
         <button
           :disabled="!port.available.includes(stop)"
           :aria-current="current === port.start + i ? 'step' : undefined"
-          :class="{ solved: i < port.completed }"
+          :class="{ solved: port.completedStops.includes(stop) }"
           @click="emit('visit', port.start + i)"
         >
           <span class="number">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -204,7 +206,12 @@ function requirements(item: Port) {
             :size="16"
             aria-label="Current stop"
           />
-          <Check v-if="i < port.completed" class="met" :size="18" aria-label="Complete" />
+          <Check
+            v-if="port.completedStops.includes(stop)"
+            class="met"
+            :size="18"
+            aria-label="Complete"
+          />
           <Lock v-else-if="!port.available.includes(stop)" :size="16" aria-label="Locked" />
           <ChevronRight v-else :size="17" aria-hidden="true" />
         </button>
@@ -232,6 +239,13 @@ function requirements(item: Port) {
 }
 .back {
   color: #bce1dc;
+}
+.preview-badge {
+  font: 700 10px/1 system-ui;
+  color: #ffda92;
+  border: 1px solid #a57942;
+  border-radius: 4px;
+  padding: 3px 5px;
 }
 .summary {
   font: 600 13px/1.2 system-ui;
@@ -562,6 +576,13 @@ function requirements(item: Port) {
   }
   .port-status {
     width: 13px;
+  }
+  .preview-badge {
+    font: 700 10px/1 system-ui;
+    color: #ffda92;
+    border: 1px solid #a57942;
+    border-radius: 4px;
+    padding: 3px 5px;
   }
   .summary {
     font-size: 11px;

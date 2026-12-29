@@ -782,3 +782,89 @@ test('Logbook opens a chapter-grouped thumbnail gallery and returns to the chose
   await page.getByRole('button', { name: 'Logbook' }).click()
   await expect(gallery).toBeVisible()
 })
+
+test('dev preview unlocks every stop and Daybreak without altering the regular save', async ({
+  page,
+}) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only switch')
+  await start(page)
+  const regularSave = await page.evaluate(() => localStorage.getItem('unicodd.crossing.v3'))
+  expect(regularSave).not.toBeNull()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const unlock = page.getByRole('switch', { name: 'Unlock all stops (dev)' })
+  await expect(unlock).toHaveAttribute('aria-checked', 'false')
+  await unlock.click()
+  await expect(unlock).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  const chart = page.getByRole('dialog', { name: 'Voyage' })
+  for (const name of [
+    'Lights',
+    'Radio',
+    'Bunting',
+    'Signs',
+    'Print',
+    'Fleet',
+    'Narrows',
+    'Registry',
+  ]) {
+    await chart.locator('[data-port="' + name + '"]').click()
+    const stops = page.locator('.trail button')
+    expect(await stops.count()).toBeGreaterThan(0)
+    await expect(page.locator('.trail button:disabled')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Chart' }).click()
+  }
+  await expect(chart.getByRole('button', { name: 'Daybreak' })).toBeEnabled()
+  await chart.locator('[data-port="Lights"]').click()
+  await page.getByRole('button', { name: /Crosswind/ }).click()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+
+  // Solving a normally locked stop is only a preview achievement.
+  for (const [from, to] of [
+    [0, 2],
+    [1, 0],
+    [2, 1],
+  ]) {
+    await dock(page, from).click()
+    await dock(page, to).click()
+  }
+  const reward = page.getByRole('dialog', { name: 'New card' })
+  await expect(reward).toContainText('Crosswind')
+  await reward.getByRole('button', { name: 'Close logbook' }).click()
+  await page.getByRole('button', { name: 'Logbook' }).click()
+  await expect(page.locator('.thumbnail')).toHaveCount(1)
+  await expect(page.locator('.thumbnail')).toHaveAttribute('data-card', '1')
+  await page.getByRole('button', { name: 'Close logbook' }).click()
+  expect(await page.evaluate(() => localStorage.getItem('unicodd.crossing.v3'))).toBe(regularSave)
+
+  // Reload restores only the preview's location, not its temporary achievements.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await page.getByRole('button', { name: 'Daybreak' }).click()
+  await expect(page.getByRole('heading', { name: 'Daybreak' })).toBeVisible()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(unlock).toHaveAttribute('aria-checked', 'true')
+  await unlock.click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('unicodd.crossing.v3'))).toBe(regularSave)
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await page.locator('[data-port="Lights"]').click()
+  await expect(page.getByRole('button', { name: /Crosswind/ })).toBeDisabled()
+})
+
+test('production ignores the developer preview setting', async ({ page }) => {
+  test.skip(!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Production-build check')
+  await page.addInitScript(() => sessionStorage.setItem('unicodd.crossing.dev-preview', '47'))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'UNICODD', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('switch', { name: 'Unlock all stops (dev)' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await expect(page.getByRole('button', { name: 'Daybreak' })).toHaveCount(0)
+  await page.locator('[data-port="Lights"]').click()
+  await expect(page.getByRole('button', { name: /Crosswind/ })).toBeDisabled()
+})

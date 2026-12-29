@@ -616,6 +616,14 @@ dialog [aria-current] {
   justify-self: end;
   background: #b8ffef;
 }
+.dev-setting {
+  display: grid;
+  gap: 4px;
+}
+.dev-setting small {
+  font-size: 12px;
+  color: #b1d5d5;
+}
 .settings-footer {
   display: flex;
   justify-content: flex-end;

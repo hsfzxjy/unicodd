@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>UNICODD lighthouse compass</title>
+  <rect x="1" y="1" width="62" height="62" rx="12" fill="#102b3c"/>
+  <circle cx="32" cy="30" r="24" fill="none" stroke="#38616a" stroke-width="1.4"/>
+  <path d="M32 4L36 17L57 24L36 28L32 38L28 28L7 24L28 17Z" fill="#e5b86e"/>
+  <path d="M32 9L35 19L55 24L35 25L32 32L29 25L9 24L29 19Z" fill="#ffdd95"/>
+  <path d="M23 27H41L46 51H18Z" fill="#ffebbe"/>
+  <path d="M21.4 35H42.6L44.2 43H19.8Z" fill="#bf5a4c"/>
+  <path d="M35 27H41L46 51H40Z" fill="#b48465" opacity=".34"/>
+  <path d="M24 17H40V27H24Z" fill="#ffe2a0" stroke="#102b3c" stroke-width="2"/>
+  <path d="M21 17L32 9L43 17Z" fill="#c65e4f" stroke="#102b3c" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M32 18V25" stroke="#ad8455" stroke-width="1.5"/>
+  <path d="M29 51V47Q32 42 35 47V51Z" fill="#102b3c"/>
+  <path d="M12 52H52" stroke="#e4b978" stroke-width="2" stroke-linecap="round"/>
+  <path d="M18 56H46" stroke="#61a4a8" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

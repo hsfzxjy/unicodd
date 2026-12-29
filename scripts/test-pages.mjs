@@ -45,6 +45,15 @@ try {
   await page.goto(url)
   await page.getByRole('button', { name: 'Take the watch' }).click()
   assert.equal(new URL(page.url()).pathname, base + 'crossing.html')
+  const icons = await page
+    .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+    .evaluateAll((links) => links.map((link) => link.href))
+  assert.equal(icons.length, 3)
+  for (const icon of icons) {
+    assert.ok(icon.startsWith(url))
+    assert.ok((await page.request.get(icon)).ok(), 'Missing icon: ' + icon)
+  }
+
   await page.locator('[data-dock="0"]').click()
   await page.locator('[data-dock="1"]').click()
   await page

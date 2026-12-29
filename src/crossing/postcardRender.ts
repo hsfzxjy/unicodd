@@ -7,6 +7,7 @@ import { flagImage, isFlag, regionalCode } from './flagArt'
 import { observe } from './bunting'
 import { pierName } from './fleet'
 import { mirrorInitial, proof, wrap } from './mirror'
+import { routeGeometry } from './routeGeometry'
 
 const W = 1080
 const H = 1350
@@ -331,14 +332,30 @@ async function puzzlePreview(c: Ctx, stage: Stage) {
   if (!stage.fleet && !stage.cable && !stage.bunting && !stage.print && !stage.mirror) {
     for (const [side, left] of [70, 550].entries()) {
       const points = stage.docks.map((d) => [left + 95 + d.x * 122, 815 + d.y * 86])
-      for (const [a, b] of stage.routes)
-        line(
-          c,
-          ...(points[a] as [number, number]),
-          ...(points[b] as [number, number]),
-          '#8fa6a0',
-          3,
+      for (const [a, b, kind] of stage.routes) {
+        const route = routeGeometry(
+          points.map(([x, y]) => ({ x, y })),
+          a,
+          b,
+          38,
         )
+        c.strokeStyle = '#8fa6a0'
+        c.lineWidth = 3
+        c.setLineDash(kind === 'swell' ? [6, 5] : [])
+        c.stroke(new Path2D(route.path))
+        c.setLineDash([])
+        if (kind === 'swell')
+          text(c, '≈', route.center.x, route.center.y, 24, ink, serif, 750, 'center')
+        if (kind === 'oneway') {
+          const pa = points[a],
+            pb = points[b]
+          c.save()
+          c.translate(route.center.x, route.center.y)
+          c.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]))
+          text(c, '→', 0, 0, 23, ink, serif, 750, 'center')
+          c.restore()
+        }
+      }
       for (const [i, d] of stage.docks.entries()) {
         const [x, y] = points[i]
         circle(c, x, y, 31, side ? '#f0d294' : '#e1e0c9')

@@ -1397,3 +1397,40 @@ test('Nell and the dialogue share the same first-line baseline', async ({ page }
     expect(delta, viewport.width + 'px').toBeLessThanOrEqual(1)
   }
 })
+
+test('direct routes bypass intermediate docks visibly without changing legal moves', async ({
+  page,
+}) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Take the watch' })).toBeVisible()
+  for (const name of ['Undertow', 'Borrowed Lamp', 'Double Lock']) {
+    const index = stages.findIndex((s) => s.name === name)
+    await page.evaluate(
+      (i) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(i)),
+      index,
+    )
+    await page.reload()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    const bypass = page.locator('[data-route="6-5"] path')
+    await expect(bypass).toHaveClass('bypass')
+    const midpoint = await bypass.evaluate(
+      (e: SVGPathElement) => e.getPointAtLength(e.getTotalLength() / 2).x,
+    )
+    expect(midpoint).toBeGreaterThan(110)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  }
+  const index = stages.findIndex((s) => s.name === 'Undertow')
+  await page.evaluate(
+    (i) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(i)),
+    index,
+  )
+  await page.reload()
+  await dock(page, 5).click()
+  const direct = page.locator('[data-route="6-5"]')
+  await expect(direct).toHaveClass('open')
+  await expect(page.locator('[data-route="4-5"]')).toHaveClass('open')
+  await dock(page, 6).click()
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
+})

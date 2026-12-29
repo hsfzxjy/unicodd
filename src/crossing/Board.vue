@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { routeGeometry } from './routeGeometry'
 import { Flag, Check, ArrowDown, X } from '@lucide/vue'
 import { cargo, isMark, matched, move, type Board, type Normalize, type Stage } from './rules'
 
@@ -28,11 +29,31 @@ const positions = computed(() =>
     y: span.value.height ? ((y - span.value.y) / span.value.height) * 100 : 50,
   })),
 )
+const map = ref<HTMLElement>()
+const mapWidth = ref(240)
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  if (!map.value) return
+  const update = () => {
+    if (map.value) mapWidth.value = map.value.clientWidth || 240
+  }
+  update()
+  observer = new ResizeObserver(update)
+  observer.observe(map.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
 const routes = computed(() =>
   props.stage.routes.map(([from, to, kind]) => {
     const a = positions.value[from]
     const b = positions.value[to]
-    return { a, b, kind, from, to, center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
+    return {
+      a,
+      b,
+      kind,
+      from,
+      to,
+      ...routeGeometry(positions.value, from, to, Math.min(16, 3900 / mapWidth.value)),
+    }
   }),
 )
 const outcomes = computed(() =>
@@ -156,23 +177,18 @@ function release(e: PointerEvent) {
     @pointerup="release"
     @pointercancel="reset"
   >
-    <div class="map" :style="{ '--columns': span.width, '--rows': span.height }">
+    <div ref="map" class="map" :style="{ '--columns': span.width, '--rows': span.height }">
       <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <g
           v-for="(r, i) in routes"
           :key="i"
+          :data-route="r.from + '-' + r.to"
           :class="{
             open:
               (selected === r.from && reachable(r.to)) || (selected === r.to && reachable(r.from)),
           }"
         >
-          <line
-            :x1="r.a.x"
-            :y1="r.a.y"
-            :x2="r.b.x"
-            :y2="r.b.y"
-            vector-effect="non-scaling-stroke"
-          />
+          <path :d="r.path" :class="{ bypass: r.bypass }" vector-effect="non-scaling-stroke" />
         </g>
       </svg>
       <span
@@ -305,13 +321,14 @@ function release(e: PointerEvent) {
   height: 100%;
   overflow: visible;
 }
-.lines line {
+.lines path {
+  fill: none;
   stroke: #84a8ac;
   stroke-width: 2;
   stroke-dasharray: 4 6;
   stroke-linecap: round;
 }
-.lines .open line {
+.lines .open path {
   stroke: #f1d390;
   stroke-width: 3;
 }

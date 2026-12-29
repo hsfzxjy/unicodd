@@ -61,7 +61,9 @@ export function beamRadiance(distance: number, lateral: number) {
   const sigma = 0.035 + 0.4 * distance
   const core = Math.exp(-0.5 * (lateral / sigma) ** 2)
   const haze = Math.exp(-0.5 * (lateral / (sigma * 1.7)) ** 2)
-  const along = fade(0, 0.025, distance) * (1 - fade(0.98, 1, distance))
+  // Fade across a substantial depth near the surface, not just the last
+  // few texture rows, so no horizontal seam survives the projection.
+  const along = fade(0, 0.025, distance) * (1 - fade(0.87, 1, distance))
   const edge = 1 - fade(0.78, 1, Math.abs(lateral))
   return (0.24 * core + 0.034 * haze) * (1 - 0.32 * distance) * along * edge
 }

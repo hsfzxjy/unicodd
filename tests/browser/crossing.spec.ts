@@ -713,7 +713,7 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
         reflection: getComputedStyle(spot).opacity,
       }
     }
-    return { start: sample(0), middle: sample(600), end: sample(1620) }
+    return { start: sample(0), middle: sample(600), contact: sample(800), end: sample(1200) }
   })
   expect(arrival.start.maskPosition).toContain('100%')
   expect(arrival.middle.maskPosition).not.toBe(arrival.start.maskPosition)
@@ -724,6 +724,8 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
   expect(arrival.middle.angle).toBe(arrival.end.angle)
   expect(arrival.start.reflection).toBe('0')
   expect(arrival.middle.reflection).toBe('0')
+  expect(Number(arrival.contact.reflection)).toBeGreaterThan(0)
+  expect(Number(arrival.contact.reflection)).toBeLessThan(1)
   expect(arrival.end.reflection).toBe('1')
   await expect(page.locator('.guiding-light')).toHaveCSS('animation-name', 'none')
   if (process.env.COVER_PREVIEW) {
@@ -733,8 +735,13 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
     })
     await page.screenshot({ path: testInfo.outputPath('cover-light-midway.png') })
     await page.locator('.guiding-light').evaluate((guide) => {
-      guide.querySelector('.beam')!.getAnimations()[0].currentTime = 1620
-      guide.querySelector('.beam-spot')!.getAnimations()[0].currentTime = 1620
+      guide.querySelector('.beam')!.getAnimations()[0].currentTime = 800
+      guide.querySelector('.beam-spot')!.getAnimations()[0].currentTime = 800
+    })
+    await page.screenshot({ path: testInfo.outputPath('cover-light-contact.png') })
+    await page.locator('.guiding-light').evaluate((guide) => {
+      guide.querySelector('.beam')!.getAnimations()[0].currentTime = 1200
+      guide.querySelector('.beam-spot')!.getAnimations()[0].currentTime = 1200
     })
   }
   await expect(page.locator('.ferry-reflection .reflection-ripples path')).toHaveCount(58)

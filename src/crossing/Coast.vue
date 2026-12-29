@@ -895,7 +895,10 @@ const birds = [
   animation: beam-arrival 1.2s cubic-bezier(0.25, 0.55, 0.45, 1) both;
 }
 .intro .guiding-light.ready .beam-spot {
-  animation: reflected-arrival 0.42s 1.2s ease-out both;
+  /* The eased mask first reaches the water at about 0.65s. Crossfade the
+     footprint with the descending light instead of waiting for the mask
+     animation to finish and leaving an unlit seam. */
+  animation: reflected-arrival 0.56s 0.64s ease-out both;
 }
 @keyframes beam-arrival {
   from {

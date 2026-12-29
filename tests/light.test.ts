@@ -71,5 +71,8 @@ describe('guiding beam geometry and scattered light', () => {
     expect(beamRadiance(0.6, 0.3)).toBeGreaterThan(beamRadiance(0.6, 0.8))
     expect(beamRadiance(0.6, 0.2)).toBeCloseTo(beamRadiance(0.6, -0.2))
     expect(beamRadiance(0.95, 0)).toBeGreaterThan(0)
+    expect(beamRadiance(0.95, 0)).toBeLessThan(beamRadiance(0.88, 0) * 0.5)
+    expect(beamRadiance(0.98, 0)).toBeLessThan(beamRadiance(0.88, 0) * 0.15)
+    expect(beamRadiance(0.995, 0)).toBeLessThan(0.002)
   })
 })

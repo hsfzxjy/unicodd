@@ -508,7 +508,7 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
   const rail = rope.locator('.rail')
   const source = deck.locator('[data-flag="100"]')
   const gap = deck.locator('[data-gap="6"]')
-  await expect(deck.locator('.targets')).toContainText('Deck goal')
+  for (const row of [deck, bow]) await expect(row.locator('.targets strong')).toHaveText('Goal')
   await expect(bow.locator('.targets')).toContainText('3 flags')
   await expect(bow.locator('.cropped')).toBeVisible()
   await expect(rope.locator('.axis-caption')).toHaveCount(0)
@@ -524,9 +524,26 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
     const bowFlags = await bow.locator('.hung').boundingBox()
     const bowLabel = await bow.locator('.caption').boundingBox()
     const bowGoal = await bow.locator('.targets').boundingBox()
-    expect(bowFlags!.y + bowFlags!.height).toBeLessThan(bowLabel!.y)
-    expect(bowLabel!.y + bowLabel!.height).toBeLessThan(bowGoal!.y)
+    expect(bowFlags!.y + bowFlags!.height).toBeLessThanOrEqual(bowGoal!.y)
+    expect(bowGoal!.y + bowGoal!.height).toBeLessThan(bowLabel!.y)
+    const deckLabel = await deck.locator('.caption').boundingBox()
+    const deckGoal = await deck.locator('.targets').boundingBox()
+    const deckFlags = await deck.locator('.hung').boundingBox()
+    expect(deckLabel!.y + deckLabel!.height).toBeLessThan(deckGoal!.y)
+    expect(deckGoal!.y + deckGoal!.height).toBeLessThan(deckFlags!.y)
     const railBox = await rail.boundingBox()
+    // Compare the three visible rows after the hoist animation has settled.
+    await expect
+      .poll(async () => {
+        const a = await deck.locator('.pennant').first().boundingBox()
+        const b = await rail.boundingBox()
+        const c = await bow.locator('.pennant').first().boundingBox()
+        const upperGap = b!.y - a!.y - a!.height
+        const lowerGap = c!.y - b!.y - b!.height
+        return Math.abs(upperGap - lowerGap)
+      })
+      .toBeLessThanOrEqual(1)
+
     for (const row of [deck, bow]) {
       const rowBox = await row.locator('.hung').boundingBox()
       expect(Math.abs(rowBox!.x - railBox!.x)).toBeLessThan(1)

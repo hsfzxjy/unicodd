@@ -280,7 +280,7 @@ function release(e: PointerEvent) {
           </template>
         </div>
         <div class="targets" role="group" :aria-label="view.name + ' targets'">
-          <strong><Flag :size="14" /> {{ view.name }} goal</strong>
+          <strong><Flag :size="14" /> Goal</strong>
           <span v-if="!view.flags.some(Boolean)" class="count-goal" :class="{ met: sight.matched }"
             >{{ view.flags.length }} flags</span
           >
@@ -413,9 +413,12 @@ function release(e: PointerEvent) {
 .view.lower {
   order: 2;
 }
+.view:not(.lower) .caption {
+  order: -2;
+}
 .view.lower .caption {
-  order: 1;
-  margin-block: 8px 5px;
+  order: 2;
+  margin-block: 7px 0;
 }
 .rope-axis {
   order: 1;
@@ -429,6 +432,18 @@ function release(e: PointerEvent) {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.05em;
+}
+.dual {
+  --rope-clearance: 20px;
+}
+.dual .view:not(.lower) .hung {
+  padding-bottom: var(--rope-clearance);
+}
+.dual .rope-axis {
+  padding-bottom: var(--rope-clearance);
+}
+.dual .rope-axis .rail {
+  margin-block: 0;
 }
 .dual .hung,
 .dual .rail {
@@ -649,9 +664,12 @@ function release(e: PointerEvent) {
   border-radius: 6px;
   box-shadow: 0 2px #946939;
 }
+.dual .view:not(.lower) .targets {
+  margin-bottom: 16px;
+}
 .view.lower .targets {
-  order: 2;
-  margin: 2px auto 0;
+  order: 1;
+  margin: 0 auto;
 }
 .targets strong {
   display: flex;

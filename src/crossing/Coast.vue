@@ -490,10 +490,13 @@ const birds = [
   --ferry-width: min(22vw, 220px, calc(var(--height) * 0.72));
   --ferry-left: var(--boat-position);
   --ferry-bottom: 11%;
-  /* The lamp is centred at (85,37) in the tower drawing. Aim just past the
+  /* The lamp is centred at (85,37) in the tower drawing. Leave open water ahead of the
      shared ferry's bow at its waterline, regardless of responsive size. */
   --lamp-y: calc(100% - var(--tower-base) - var(--tower-height) * 0.792);
-  --beam-x: min(96%, calc(var(--ferry-left) + var(--ferry-width) * 0.53 + 1.5%));
+  --beam-x: min(
+    96%,
+    calc(var(--ferry-left) + var(--ferry-width) * 0.53 + clamp(40px, 10vw, 150px))
+  );
   --beam-y: calc(100% - var(--ferry-bottom) - var(--ferry-width) * 0.085);
   --spot-width: clamp(38px, 8vw, 110px);
 }

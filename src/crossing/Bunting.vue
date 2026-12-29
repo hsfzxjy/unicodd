@@ -190,7 +190,7 @@ function release(e: PointerEvent) {
       >
         <div class="caption">
           <strong>{{ view.name }}</strong>
-          <span v-if="view.cut">−{{ view.cut }} {{ view.unit ? 'UTF-16 units' : 'piece' }}</span>
+          <span v-if="view.cut && view.unit">−{{ view.cut }} UTF-16 units</span>
           <Check v-if="sight.matched && view.flags.some(Boolean)" :size="16" aria-label="Matched" />
         </div>
         <div
@@ -307,8 +307,8 @@ function release(e: PointerEvent) {
         </div>
       </div>
       <div class="rope-axis">
-        <div class="caption axis-caption">
-          <strong>{{ model.rows.length > 1 ? 'Shared rope' : 'Rope' }}</strong>
+        <div v-if="model.rows.length === 1" class="caption axis-caption">
+          <strong>Rope</strong>
         </div>
         <div
           class="rail"
@@ -412,6 +412,10 @@ function release(e: PointerEvent) {
 }
 .view.lower {
   order: 2;
+}
+.view.lower .caption {
+  order: 1;
+  margin-block: 8px 5px;
 }
 .rope-axis {
   order: 1;
@@ -646,7 +650,7 @@ function release(e: PointerEvent) {
   box-shadow: 0 2px #946939;
 }
 .view.lower .targets {
-  order: 1;
+  order: 2;
   margin: 2px auto 0;
 }
 .targets strong {

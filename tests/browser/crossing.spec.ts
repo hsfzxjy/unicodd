@@ -511,6 +511,8 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
   await expect(deck.locator('.targets')).toContainText('Deck goal')
   await expect(bow.locator('.targets')).toContainText('3 flags')
   await expect(bow.locator('.cropped')).toBeVisible()
+  await expect(rope.locator('.axis-caption')).toHaveCount(0)
+  await expect(bow.locator('.caption')).toHaveText('Bow')
 
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
@@ -519,6 +521,11 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
     const bottom = await bow.boundingBox()
     expect(top!.y + top!.height).toBeLessThan(mid!.y)
     expect(mid!.y + mid!.height).toBeLessThan(bottom!.y)
+    const bowFlags = await bow.locator('.hung').boundingBox()
+    const bowLabel = await bow.locator('.caption').boundingBox()
+    const bowGoal = await bow.locator('.targets').boundingBox()
+    expect(bowFlags!.y + bowFlags!.height).toBeLessThan(bowLabel!.y)
+    expect(bowLabel!.y + bowLabel!.height).toBeLessThan(bowGoal!.y)
     const railBox = await rail.boundingBox()
     for (const row of [deck, bow]) {
       const rowBox = await row.locator('.hung').boundingBox()

@@ -243,6 +243,10 @@ const birds = [
             <stop offset=".64" stop-color="#102a3d" />
             <stop offset="1" stop-color="#173848" />
           </linearGradient>
+          <linearGradient id="right-shore-rock" x2="0" y2="1">
+            <stop stop-color="#345267" stop-opacity=".64" />
+            <stop offset="1" stop-color="#233c50" stop-opacity=".22" />
+          </linearGradient>
         </defs>
         <g fill="#ffd7a3" class="horizon-light">
           <path
@@ -321,7 +325,12 @@ const birds = [
         </g>
         <g fill="#426276" opacity=".6">
           <path
-            d="M5 212L29 205 43 211 38 215 15 217zM49 218L66 211 82 217 72 220zM153 225L174 217 191 219 183 225zM196 221L208 216 219 222 208 225zM1096 212L1117 197 1133 193 1128 205 1113 214zM1144 210L1164 202 1178 205 1167 211z"
+            d="M5 212L29 205 43 211 38 215 15 217zM49 218L66 211 82 217 72 220zM153 225L174 217 191 219 183 225zM196 221L208 216 219 222 208 225z"
+          />
+        </g>
+        <g fill="url(#right-shore-rock)">
+          <path
+            d="M1096 212L1117 198 1130 195 1126 205 1114 212zM1147 208L1161 202 1172 204 1164 209z"
           />
         </g>
       </svg>
@@ -395,6 +404,11 @@ const birds = [
             <stop offset=".35" stop-color="#ffb569" stop-opacity=".35" />
             <stop offset="1" stop-color="#ff9e59" stop-opacity="0" />
           </radialGradient>
+          <linearGradient id="tower-rock-face" x2="0" y2="1">
+            <stop stop-color="#3a546a" stop-opacity=".78" />
+            <stop offset=".54" stop-color="#2c465c" stop-opacity=".62" />
+            <stop offset="1" stop-color="#122841" stop-opacity=".12" />
+          </linearGradient>
           <radialGradient id="tower-water-glow">
             <stop stop-color="#f5c880" stop-opacity=".16" />
             <stop offset=".55" stop-color="#e7ad69" stop-opacity=".06" />
@@ -419,8 +433,8 @@ const birds = [
           d="M0 156L19 142 29 144 41 130 53 131 64 119 100 118 116 130 131 129 153 149 170 157 147 162 118 160 110 166 84 163 66 168 31 163z"
         />
         <path
-          fill="#497389"
-          d="M7 155L21 142 31 142 21 153zM27 150L42 129 63 126 56 135 38 139zM55 150L73 127 83 126 75 140zM106 133L130 129 137 138 119 136z"
+          fill="url(#tower-rock-face)"
+          d="M10 154L21 142 29 144 33 139 30 147 23 151zM32 147L42 131 53 131 61 125 57 134 45 140zM58 148L72 128 81 126 77 134 69 141zM106 131L116 130 131 129 135 136 124 135z"
         />
         <path fill="#cda592" d="M49 130V117L57 111 71 116V130zM99 130V115L120 115V130z" />
         <path fill="#a84744" d="M45 118L55 108H74V117zM97 116L106 106 122 114V117z" />

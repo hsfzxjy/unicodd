@@ -11,7 +11,8 @@
     "format:check": "prettier --check --ignore-unknown . && cargo fmt --all -- --check",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:pages": "node scripts/test-pages.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.73.0",

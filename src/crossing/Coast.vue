@@ -488,7 +488,7 @@ const birds = [
   --ferry-start: 15%;
   --ferry-end: min(
     70%,
-    calc(100% - var(--ferry-width) * 0.5 - var(--beam-lead) - var(--footprint-width) * 0.5 - 4px)
+    calc(100% - var(--ferry-width) * 0.5 - var(--beam-gap) - var(--footprint-min) * 0.92 - 4px)
   );
   --ferry-left: calc(
     var(--ferry-start) + (var(--ferry-end) - var(--ferry-start)) * var(--boat-progress)
@@ -497,10 +497,15 @@ const birds = [
   /* The lamp is centred at (85,37) in the tower drawing. Leave open water ahead of the
      shared ferry's bow at its waterline, regardless of responsive size. */
   --lamp-y: calc(100% - var(--tower-base) - var(--tower-height) * 0.792);
-  /* Keep the visible footprint and the water gap constant throughout the voyage.
-     Only the angle from the lantern changes. */
-  --footprint-width: clamp(76px, 18vw, 290px);
-  --beam-lead: calc(var(--footprint-width) * 0.42 + clamp(9px, 1.2vw, 20px));
+  /* The illuminated patch contracts as the ferry approaches the lantern.
+     Anchor its visible near edge, rather than its centre, ahead of the bow. */
+  --footprint-max: clamp(76px, 18vw, 290px);
+  --footprint-min: clamp(36px, 6vw, 76px);
+  --footprint-width: calc(
+    var(--footprint-max) + (var(--footprint-min) - var(--footprint-max)) * var(--boat-progress)
+  );
+  --beam-gap: clamp(9px, 1.2vw, 20px);
+  --beam-lead: calc(var(--footprint-width) * 0.42 + var(--beam-gap));
   --beam-x: calc(var(--ferry-left) + var(--ferry-width) * 0.5 + var(--beam-lead));
   --beam-y: calc(100% - var(--ferry-bottom) - var(--ferry-width) * 0.085);
 }
@@ -758,7 +763,7 @@ const birds = [
   left: 50%;
   top: 100%;
   width: var(--footprint-width);
-  height: clamp(12px, calc(var(--footprint-width) * 0.065), 24px);
+  height: clamp(6px, calc(var(--footprint-width) * 0.13), 24px);
   border-radius: 50%;
   /* The spot is the bottom cross-section of the cone, counter-sheared so
      the footprint and broken reflection lines stay horizontal. */

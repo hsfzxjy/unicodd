@@ -34,7 +34,7 @@ export function harbourLight(progress: number, ending: boolean) {
 
 type Point = [number, number]
 
-// Map horizontal cross-sections of the fixed-width light texture from
+// Map horizontal cross-sections of the light texture from
 // the lantern to the water without tilting the bottom edge.
 export function guideRay(origin: Point, target: Point) {
   const dx = target[0] - origin[0]

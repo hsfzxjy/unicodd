@@ -33,6 +33,10 @@ const wires = computed(() =>
       source.value === undefined || active ? undefined : packet(props.board[source.value], gate)
     const result = preview ? cableMove(spec.value, props.board, source.value!, row) : undefined
     const incoming = result && 'board' in result ? result.board[row] : ''
+    const currentGroups = groups(text)
+    const shownGroups = incoming ? groups(incoming) : currentGroups
+    let stable = 0
+    while (stable < currentGroups.length && currentGroups[stable] === shownGroups[stable]) stable++
     const unitBytes = gate.encoding === 'UTF-8' ? 1 : gate.encoding === 'UTF-16' ? 2 : 4
     const form = gate.form === 'NFC' ? 'Press' : gate.form === 'NFD' ? 'Split' : ''
     const width = gate.encoding === 'Grapheme' ? '1 group' : gate.width + ' × ' + unitBytes + 'B'
@@ -46,6 +50,8 @@ const wires = computed(() =>
       text,
       result,
       incoming,
+      shownGroups,
+      stable,
       width,
       form,
       taken,
@@ -110,6 +116,7 @@ function choose(row: number) {
           active: wire.active,
           ready: wire.incoming,
           empty: !wire.text && source === undefined,
+          blocked: wire.result && 'error' in wire.result,
         }"
         :disabled="lit"
         @click="choose(row)"
@@ -125,6 +132,7 @@ function choose(row: number) {
           <span v-if="wire.form" class="form">{{ wire.form }}</span>
           <X v-if="wire.active" :size="17" />
           <ArrowRight v-else-if="wire.incoming" :size="17" />
+          <X v-else-if="wire.result && 'error' in wire.result" :size="17" />
         </span>
         <span
           class="queue"
@@ -132,21 +140,21 @@ function choose(row: number) {
           @animationend="arrival = undefined"
         >
           <span
-            v-for="(group, i) in groups(wire.text)"
+            v-for="(group, i) in wire.shownGroups"
             :key="i"
             class="group"
-            :class="{ joined: [...group].length > 1 }"
+            :class="{ joined: [...group].length > 1, 'ghost-group': i >= wire.stable }"
           >
             <span
               v-for="(letter, j) in [...group]"
               :key="j"
               class="cell"
-              :class="{ front: i === 0 && j === 0 }"
+              :class="{ front: i === 0 && j === 0 && i < wire.stable, ghost: i >= wire.stable }"
             >
               <bdi>{{ glyph(letter) }}</bdi>
             </span>
           </span>
-          <span v-if="!wire.text" class="vacant">—</span>
+          <span v-if="!wire.shownGroups.length" class="vacant">—</span>
         </span>
         <span class="goal">
           <span class="pennant">
@@ -165,38 +173,12 @@ function choose(row: number) {
             <span v-if="!wire.gate.goal">—</span>
           </span>
         </span>
-        <span v-if="wire.result" class="ruler" aria-hidden="true">
-          <span v-if="'board' in wire.result" class="changed">
-            <ArrowRight :size="16" />
-            <span
-              v-for="(group, i) in groups(wire.incoming)"
-              :key="i"
-              class="group"
-              :class="{ joined: [...group].length > 1 }"
-            >
-              <span v-for="(letter, j) in [...group]" :key="j" class="cell">
-                <bdi>{{ glyph(letter) }}</bdi>
-              </span>
-            </span>
-          </span>
-          <span v-else class="blocked">{{ wire.result.error }}</span>
-        </span>
-        <span v-else-if="wire.active" class="ruler active-note">
-          <ArrowRight :size="16" /> Choose a receiver
-        </span>
-        <span v-else class="ruler idle" aria-hidden="true">
-          <span v-if="wire.gate.encoding === 'Grapheme'">One outlined group per trip</span>
-          <span v-else
-            >{{ wire.gate.width }} {{ wire.gate.encoding === 'UTF-8' ? 'bytes' : 'units' }} per
-            trip</span
-          >
-        </span>
       </button>
     </div>
     <div class="feedback" aria-live="polite">
       <span v-if="lit" class="fact">{{ stage.fact }}</span>
       <span v-else-if="error" class="error">{{ error }}</span>
-      <span v-else-if="source !== undefined">The arrow shows each queue after arrival.</span>
+      <span v-else-if="source !== undefined">Dashed pieces show each queue after arrival.</span>
       <span v-else>{{ stage.instruction ?? 'Choose a queue, then a receiver.' }}</span>
     </div>
   </div>
@@ -220,7 +202,7 @@ function choose(row: number) {
 .wire {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  grid-template-rows: 18px 34px 38px;
+  grid-template-rows: 18px 34px;
   gap: 3px 8px;
   background: #102c3e;
   color: #e7f2ef;
@@ -248,8 +230,6 @@ function choose(row: number) {
 .queue,
 .pennant,
 .target,
-.ruler,
-.changed,
 .socket {
   display: flex;
   align-items: center;
@@ -279,8 +259,7 @@ function choose(row: number) {
   padding: 1px 5px;
 }
 .queue,
-.target,
-.changed {
+.target {
   font:
     600 23px/1 Georgia,
     'Segoe UI Symbol',
@@ -289,6 +268,8 @@ function choose(row: number) {
 }
 .queue {
   gap: 3px;
+  max-width: 100%;
+  min-width: 0;
   color: #fff9eb;
 }
 .cell,
@@ -304,6 +285,10 @@ function choose(row: number) {
 .group {
   display: inline-flex;
   gap: 2px;
+}
+.queue .group,
+.queue .cell {
+  min-width: 0;
 }
 .cell.front {
   border-color: #90e9db;
@@ -371,15 +356,13 @@ function choose(row: number) {
   box-shadow: 0 0 0 2px #9e7139;
 }
 .grouped .queue,
-.grouped .target,
-.grouped .changed {
+.grouped .target {
   gap: 6px;
 }
 .grouped .queue .group.joined {
   box-shadow: 0 0 0 2px #78c5c6;
 }
-.grouped .queue .group.joined .cell,
-.grouped .changed .group.joined .cell {
+.grouped .queue .group.joined .cell {
   background-color: #163f4f;
 }
 .grouped .active .queue .group.joined .cell {
@@ -391,47 +374,34 @@ function choose(row: number) {
 .grouped .target .group.joined > bdi:last-child {
   box-shadow: none;
 }
-.ruler {
-  grid-column: 1 / -1;
-  gap: 8px;
-  width: 100%;
-  height: 38px;
-  font-size: 13px;
-  color: #b2d8de;
-}
 .socket {
   gap: 2px;
   justify-content: center;
 }
 .socket i {
-  width: 5px;
-  height: 5px;
-  border-radius: 1px;
-  background: currentColor;
-}
-.socket i {
   width: 8px;
   height: 8px;
+  border-radius: 1px;
   background: transparent;
   border: 1px solid #74b6b5;
 }
 .socket i.filled {
   background: #8ceadc;
 }
-.changed {
-  gap: 3px;
-  color: #caf4eb;
+.queue .cell.ghost {
+  border: 1px dashed #74b6b5;
+  background: transparent;
+  color: #b6dada;
 }
-.changed > svg {
-  flex: none;
-  color: #74dacc;
-  margin-right: 3px;
+.grouped .queue .group.joined.ghost-group {
+  box-shadow: none;
+  outline: 1px dashed #74b6b5;
 }
-.changed .cell {
-  background: #163f4f;
-  border-color: #67b9b8;
+.grouped .queue .group.joined.ghost-group .cell {
+  border: 0;
+  background: transparent;
 }
-.blocked,
+.wire.blocked .station svg:last-child,
 .error {
   color: #ffbda0;
 }
@@ -468,13 +438,12 @@ function choose(row: number) {
   .wire {
     padding: 6px 7px;
     gap: 1px 5px;
-    grid-template-rows: 18px 32px 36px;
+    grid-template-rows: 18px 32px;
   }
   .station {
     font-size: 12px;
   }
-  .queue,
-  .changed {
+  .queue {
     font-size: 20px;
   }
   .cell {
@@ -493,9 +462,6 @@ function choose(row: number) {
   .feedback {
     font-size: 14px;
   }
-  .ruler {
-    gap: 5px;
-  }
 }
 @media (max-width: 360px) {
   .grouped .station {
@@ -503,8 +469,7 @@ function choose(row: number) {
     font-size: 11px;
   }
   .grouped .queue,
-  .grouped .target,
-  .grouped .changed {
+  .grouped .target {
     gap: 4px;
   }
   .grouped .target bdi {

@@ -7,7 +7,7 @@ export type CableSpec = { lines: (Gate & { start: string; goal: string })[] }
 
 export const cableRules = [
   'Choose a queue, then a different receiver. The front travels first.',
-  'Each gate takes as many whole characters as fit. The arrow shows the receiving queue after delivery.',
+  'Each gate takes as many whole characters as fit. Dashed pieces preview the receiving queue after delivery.',
   'The packet joins the back of the receiving queue.',
   'Match the gold queues exactly. Each queue holds up to six pieces.',
 ]

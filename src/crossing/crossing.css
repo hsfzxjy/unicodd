@@ -613,14 +613,20 @@ dialog [aria-current] {
   color: #81deca;
 }
 @media (max-width: 610px) {
-  .tools .logbook span {
+  .tools button > span {
     display: none;
   }
-  .tools button {
-    padding-inline: 8px;
-  }
+  .tools button,
   .tools button:last-child {
-    padding-right: 0;
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+  .tools button svg {
+    width: 20px;
+    height: 20px;
   }
 }
 @media (max-width: 480px) {
@@ -633,28 +639,12 @@ dialog [aria-current] {
     gap: 5px;
     letter-spacing: 0.16em;
   }
-  .tools button {
-    padding-inline: 7px;
-  }
-  .tools button:last-child {
-    padding-right: 0;
-  }
 }
 
 @media (max-width: 430px) {
   .brand {
     gap: 5px;
     letter-spacing: 0.14em;
-  }
-  .tools button {
-    padding-inline: 5px;
-    min-width: 34px;
-  }
-  .tools button:last-child {
-    padding-right: 0;
-  }
-  .tools .voyage {
-    gap: 4px;
   }
 }
 

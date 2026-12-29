@@ -1297,3 +1297,31 @@ test('GitHub profile and project remain accessible in the game header', async ({
     await page.screenshot({ path: testInfo.outputPath('github-header-' + viewport.width + '.png') })
   }
 })
+
+test('mobile header uses three equally sized icon-only controls, desktop retains labels', async ({
+  page,
+}) => {
+  await start(page)
+  const tools = page.locator('header .tools')
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    const buttons = tools.getByRole('button')
+    await expect(buttons).toHaveCount(3)
+    await expect(tools.locator('button > span:visible')).toHaveCount(0)
+    for (const name of ['Settings', 'Logbook', 'Voyage']) {
+      const button = tools.getByRole('button', { name })
+      await expect(button).toBeInViewport()
+      const { width, height } = (await button.boundingBox())!
+      expect(width).toBe(42)
+      expect(height).toBeGreaterThanOrEqual(42)
+    }
+  }
+  await tools.getByRole('button', { name: 'Voyage' }).click()
+  await expect(page.getByRole('dialog', { name: 'Voyage' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close voyage' }).click()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(tools.locator('button > span:visible')).toHaveText(['Logbook', 'Voyage'])
+})

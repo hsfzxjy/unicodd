@@ -320,7 +320,9 @@ function replay() {
         >
           <BookMarked :size="18" /><span>Logbook</span>
         </button>
-        <button class="voyage" @click="showVoyage"><Map :size="18" /> Voyage</button>
+        <button class="voyage" aria-label="Voyage" title="Voyage" @click="showVoyage">
+          <Map :size="18" /><span>Voyage</span>
+        </button>
       </div>
     </header>
     <section v-if="state.current < 0 || ending" class="cover">

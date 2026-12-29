@@ -371,6 +371,36 @@ dialog [aria-current] {
 .book-dialog {
   width: min(94%, 532px);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .book-dialog.reward-opening[open] {
+    animation: reward-card-pop 340ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+  .book-dialog.reward-opening[open]::backdrop {
+    animation: reward-backdrop 220ms ease-out both;
+  }
+  @keyframes reward-card-pop {
+    0% {
+      opacity: 0;
+      transform: translateY(26px) scale(0.86);
+    }
+    72% {
+      opacity: 1;
+      transform: translateY(-2px) scale(1.025);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes reward-backdrop {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
 .tools .silenced {
   opacity: 0.44;
 }

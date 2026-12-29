@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import {
   Map,
   Radio,
@@ -72,15 +72,28 @@ const bookRevision = ref(0)
 const chartRevision = ref(0)
 const announcement = ref('')
 const freshCard = ref(false)
+const rewardMode = ref(false)
+let rewardTimer: ReturnType<typeof setTimeout> | undefined
+function cancelReward() {
+  if (rewardTimer !== undefined) clearTimeout(rewardTimer)
+  rewardTimer = undefined
+}
+onBeforeUnmount(cancelReward)
 const earned = computed(() => acts.value.reduce((sum, port) => sum + port.completed, 0))
 function showVoyage() {
+  cancelReward()
   chartRevision.value++
   nextTick(() => dialog.value?.showModal())
 }
-function showBook(index = -1) {
+function showBook(index = -1, reward = false) {
+  cancelReward()
   cardIndex.value = index
+  rewardMode.value = reward
+  if (index === state.current) freshCard.value = false
   bookRevision.value++
-  nextTick(() => book.value?.showModal())
+  nextTick(() => {
+    if (!book.value?.open) book.value?.showModal()
+  })
 }
 const keyDialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
@@ -142,6 +155,7 @@ const legend = computed(() => {
   return items
 })
 function open(index: number) {
+  cancelReward()
   if (index !== state.current) sound('sail')
   dialog.value?.close()
   state.current = index
@@ -159,7 +173,8 @@ function sail(from: number, to: number, board: Position) {
   entry.steps.splice(entry.cursor, Infinity, [from, to])
   entry.frames.splice(entry.cursor + 1, Infinity, board)
   entry.cursor++
-  if (lit.value && !entry.proof) {
+  const newlyEarned = lit.value && !entry.proof
+  if (newlyEarned) {
     const locked = acts.value.filter((port) => !port.unlocked)
     entry.proof = entry.steps.slice(0, entry.cursor)
     freshCard.value = true
@@ -170,16 +185,41 @@ function sail(from: number, to: number, board: Position) {
   }
   sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
   save(state, stages)
+  if (newlyEarned) {
+    const completed = state.current
+    cancelReward()
+    // Let the bell strike and the solved board register before showing the card.
+    rewardTimer = setTimeout(() => {
+      rewardTimer = undefined
+      if (
+        state.current === completed &&
+        lit.value &&
+        !dialog.value?.open &&
+        !book.value?.open &&
+        !keyDialog.value?.open
+      )
+        showBook(completed, true)
+    }, 420)
+  }
 }
 function rewind(cursor: number) {
+  cancelReward()
   log.value.cursor = cursor
   revision.value++
   save(state, stages)
 }
 const finalBonus = computed(() => !!act.value.requires && stage.value === act.value.stops.at(-1))
+const proceedLabel = computed(() =>
+  finalBonus.value ? 'Chart' : stage.value === home ? 'Dock' : 'Sail on',
+)
 function proceed() {
+  cancelReward()
   if (finalBonus.value) showVoyage()
   else open(stage.value === home ? stages.length : state.current + 1)
+}
+function proceedFromCard() {
+  book.value?.close()
+  if (lit.value) proceed()
 }
 function replay() {
   for (const entry of state.logs) {
@@ -285,7 +325,7 @@ function replay() {
         @lift="sound('lift')"
       />
       <div v-if="lit" class="rewards" aria-live="polite">
-        <button class="earned" @click="showBook(state.current)">
+        <button class="earned" @click="showBook(state.current, freshCard)">
           <BookMarked :size="17" /> {{ freshCard ? 'New card' : 'Read card' }}
         </button>
         <button v-if="announcement" class="unlocked" @click="showVoyage">
@@ -302,7 +342,7 @@ function replay() {
         </button>
         <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
         <button v-if="lit" class="primary" @click="proceed">
-          {{ finalBonus ? 'Chart' : stage === home ? 'Dock' : 'Sail on' }}
+          {{ proceedLabel }}
           <ChevronRight :size="18" />
         </button>
       </footer>
@@ -324,8 +364,20 @@ function replay() {
         @close="dialog?.close()"
       />
     </dialog>
-    <dialog ref="book" class="book-dialog" aria-labelledby="logbook-heading">
-      <Logbook :key="bookRevision" :ports="acts" :initial="cardIndex" @close="book?.close()" />
+    <dialog
+      ref="book"
+      class="book-dialog"
+      :class="{ 'reward-opening': rewardMode }"
+      aria-labelledby="logbook-heading"
+    >
+      <Logbook
+        :key="bookRevision"
+        :ports="acts"
+        :initial="cardIndex"
+        :continue-label="rewardMode ? proceedLabel : undefined"
+        @close="book?.close()"
+        @proceed="proceedFromCard"
+      />
     </dialog>
   </main>
 </template>

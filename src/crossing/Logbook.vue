@@ -3,8 +3,8 @@ import { computed, nextTick, ref } from 'vue'
 import { ArrowLeft, ChevronLeft, ChevronRight, BookOpen, X } from '@lucide/vue'
 import type { Port } from './voyage'
 
-const props = defineProps<{ ports: Port[]; initial: number }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ ports: Port[]; initial: number; continueLabel?: string }>()
+const emit = defineEmits<{ close: []; proceed: [] }>()
 const current = ref(props.initial)
 const cards = computed(() =>
   props.ports.flatMap((port) =>
@@ -171,9 +171,11 @@ const plate = computed(() => card.value && plates[card.value.port.name][card.val
 <template>
   <div ref="book" class="book">
     <div class="toolbar">
-      <button v-if="card" ref="focus" @click="closeCard"><ArrowLeft :size="17" /> Index</button>
-      <h2 id="logbook-heading">Logbook</h2>
-      <span class="count">{{ cards.length }} / {{ total }}</span>
+      <button v-if="card && !continueLabel" ref="focus" @click="closeCard">
+        <ArrowLeft :size="17" /> Index
+      </button>
+      <h2 id="logbook-heading">{{ continueLabel ? 'New card' : 'Logbook' }}</h2>
+      <span v-if="!continueLabel" class="count">{{ cards.length }} / {{ total }}</span>
       <button aria-label="Close logbook" @click="emit('close')"><X :size="21" /></button>
     </div>
     <template v-if="card">
@@ -214,7 +216,12 @@ const plate = computed(() => card.value && plates[card.value.port.name][card.val
         <p>{{ card.stage.fact }}</p>
         <p class="note">{{ notes[card.port.name][card.index] }}</p>
       </article>
-      <div class="turn">
+      <div v-if="continueLabel" class="reward-actions">
+        <button class="primary" autofocus @click="emit('proceed')">
+          {{ continueLabel }} <ChevronRight :size="18" />
+        </button>
+      </div>
+      <div v-else class="turn">
         <button :disabled="number === 0" @click="read(cards[number - 1].id)">
           <ChevronLeft :size="17" /> Previous
         </button>
@@ -385,6 +392,11 @@ figure svg {
 .turn button {
   padding-inline: 4px;
 }
+.reward-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
 .blank {
   padding-block: 26px;
 }
@@ -420,6 +432,9 @@ section h3 {
 @media (max-width: 500px) {
   .toolbar h2 {
     font-size: 26px;
+  }
+  .reward-actions .primary {
+    width: 100%;
   }
   .toolbar {
     gap: 4px;

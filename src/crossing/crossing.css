@@ -280,8 +280,8 @@ h2 {
 .level-controls button {
   color: #dfefec;
 }
-.level-controls .primary {
-  margin-left: 12px;
+.level-controls .proceed {
+  color: #ffda92;
 }
 dialog {
   padding: 18px 22px;
@@ -395,10 +395,6 @@ dialog [aria-current] {
     font-size: 13px;
     gap: 4px;
   }
-  .level-controls .primary {
-    margin-left: 4px;
-    padding: 0 10px;
-  }
 }
 @media (min-width: 350px) and (max-width: 500px) {
   .level-controls {
@@ -408,10 +404,6 @@ dialog [aria-current] {
     padding-inline: 5px;
     font-size: 12px;
     gap: 3px;
-  }
-  .level-controls .primary {
-    padding-inline: 8px;
-    margin-left: 3px;
   }
 }
 @media (max-height: 590px) {

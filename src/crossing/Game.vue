@@ -376,7 +376,7 @@ function replay() {
           <Redo2 :size="19" /> Redo
         </button>
         <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
-        <button v-if="lit" class="primary" @click="proceed">
+        <button v-if="lit" class="proceed" @click="proceed">
           {{ proceedLabel }}
           <ChevronRight :size="18" />
         </button>

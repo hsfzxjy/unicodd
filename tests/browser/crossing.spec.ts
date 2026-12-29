@@ -86,6 +86,16 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await reward.getByRole('button', { name: 'Close logbook' }).click()
   const next = page.getByRole('button', { name: 'Sail on' })
   await expect(next).toBeVisible()
+  await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(next).toHaveCSS('box-shadow', 'none')
+  await expect(next).toHaveCSS('color', 'rgb(255, 218, 146)')
+  const undo = page.getByRole('button', { name: 'Undo' })
+  const viewport = page.viewportSize()!
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect((await next.boundingBox())!.height).toBe((await undo.boundingBox())!.height)
+  }
+  await page.setViewportSize(viewport)
   await expect(dock(page, 1)).toBeDisabled()
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(next).toHaveCount(0)

@@ -707,21 +707,36 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
       spotAnimation.currentTime = time
       return {
         angle: getComputedStyle(ray).transform,
+        maskPosition: getComputedStyle(beam).maskPosition,
+        maskImage: getComputedStyle(beam).maskImage,
         clip: getComputedStyle(beam).clipPath,
         reflection: getComputedStyle(spot).opacity,
       }
     }
     return { start: sample(0), middle: sample(600), end: sample(1620) }
   })
-  expect(arrival.start.clip).toContain('100%')
-  expect(arrival.middle.clip).not.toBe(arrival.start.clip)
-  expect(arrival.end.clip).not.toBe(arrival.middle.clip)
+  expect(arrival.start.maskPosition).toContain('100%')
+  expect(arrival.middle.maskPosition).not.toBe(arrival.start.maskPosition)
+  expect(arrival.end.maskPosition).not.toBe(arrival.middle.maskPosition)
+  expect(arrival.middle.maskImage).toContain('linear-gradient')
+  expect(arrival.middle.clip).toBe('none')
   expect(arrival.start.angle).toBe(arrival.middle.angle)
   expect(arrival.middle.angle).toBe(arrival.end.angle)
   expect(arrival.start.reflection).toBe('0')
   expect(arrival.middle.reflection).toBe('0')
   expect(arrival.end.reflection).toBe('1')
   await expect(page.locator('.guiding-light')).toHaveCSS('animation-name', 'none')
+  if (process.env.COVER_PREVIEW) {
+    await page.locator('.guiding-light').evaluate((guide) => {
+      guide.querySelector('.beam')!.getAnimations()[0].currentTime = 600
+      guide.querySelector('.beam-spot')!.getAnimations()[0].currentTime = 600
+    })
+    await page.screenshot({ path: testInfo.outputPath('cover-light-midway.png') })
+    await page.locator('.guiding-light').evaluate((guide) => {
+      guide.querySelector('.beam')!.getAnimations()[0].currentTime = 1620
+      guide.querySelector('.beam-spot')!.getAnimations()[0].currentTime = 1620
+    })
+  }
   await expect(page.locator('.ferry-reflection .reflection-ripples path')).toHaveCount(58)
   await expect(page.locator('.tower-reflection .reflection-ripples path')).toHaveCount(31)
   await expect(page.locator('.mountain-reflection use')).toHaveCount(2)

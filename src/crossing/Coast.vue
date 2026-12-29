@@ -879,6 +879,19 @@ const birds = [
   transition: none;
 }
 .intro .guiding-light.ready .beam {
+  /* Move a feathered alpha edge along the already-shaped cone. The oversized
+     mask is fully clear at the start and fully opaque at the end. */
+  mask-image: linear-gradient(
+    to bottom,
+    #000 44%,
+    #000e 45%,
+    #0008 47%,
+    #0001 49%,
+    transparent 50%
+  );
+  mask-size: 100% 240%;
+  mask-repeat: no-repeat;
+  mask-position: 0 0;
   animation: beam-arrival 1.2s cubic-bezier(0.25, 0.55, 0.45, 1) both;
 }
 .intro .guiding-light.ready .beam-spot {
@@ -886,10 +899,10 @@ const birds = [
 }
 @keyframes beam-arrival {
   from {
-    clip-path: inset(0 0 100% 0);
+    mask-position: 0 100%;
   }
   to {
-    clip-path: inset(0 0 0 0);
+    mask-position: 0 0;
   }
 }
 @keyframes reflected-arrival {

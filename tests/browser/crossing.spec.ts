@@ -78,13 +78,13 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await page.reload()
   await expect(dock(page, 2)).toHaveAccessibleName(/acute/)
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Lights"]').click()
+
   await page.getByRole('button', { name: /First light/ }).click()
   await expect(next).toBeVisible()
   await page.getByRole('button', { name: 'Restart' }).click()
   await page.reload()
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Lights"]').click()
+
   await page.getByRole('button', { name: /Crosswind/ }).click()
   await expect(dock(page, 2)).toHaveAccessibleName(/acute/)
 })
@@ -123,7 +123,7 @@ test('chapter entry preserves skipped stages and independently restores a solved
 }) => {
   await page.goto('/crossing.html')
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Signs"]').click()
+
   await page.getByRole('button', { name: /The other way/ }).click()
   await page.locator('[data-gap="1"]').click()
   const reward = page.getByRole('dialog', { name: 'New card' })
@@ -135,12 +135,12 @@ test('chapter entry preserves skipped stages and independently restores a solved
   await page.getByRole('button', { name: 'Voyage' }).click()
   await expect(page.locator('[data-port="Lights"]')).toContainText('0 / 8')
   await expect(page.locator('[data-port="Signs"]')).toContainText('1 / 6')
-  await page.locator('[data-port="Signs"]').click()
+
   await page.getByRole('button', { name: /Seat twelve/ }).click()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Seat twelve' })).toBeVisible()
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Fleet"]').click()
+
   await page.getByRole('button', { name: /Last in line/ }).click()
   await page.reload()
   await expect(page.locator('[data-fleet="0"]')).toBeVisible()
@@ -162,11 +162,11 @@ test('keeps an earned card through undo and reload and shows port requirements',
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Sail on' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Close logbook' }).click()
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Narrows"]').click()
+
   await expect(page.getByRole('dialog')).toContainText('Lights 1 / 3')
   await expect(page.getByRole('button', { name: /Two flags/ })).toBeDisabled()
-  await page.getByRole('button', { name: 'Chart' }).click()
-  await expect(page.locator('[data-port="Narrows"]')).toBeFocused()
+  await page.getByRole('button', { name: 'Close voyage' }).click()
+  await expect(page.getByRole('button', { name: 'Voyage' })).toBeFocused()
 })
 
 test.describe('touch play', () => {
@@ -197,7 +197,7 @@ test.describe('touch play', () => {
 test('Radio previews each receiver’s complete resulting queue', async ({ page }) => {
   await page.goto('/crossing.html')
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Radio"]').click()
+
   await page.getByRole('button', { name: /Broken bearing/ }).click()
   await expect(page.locator('.radio')).toContainText(cableStages[0].radio)
   const a = page.locator('[data-wire="0"]')
@@ -272,7 +272,7 @@ test('Radio shows transformed arrivals and fits the narrow viewport', async ({ p
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/crossing.html')
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Radio"]').click()
+
   await page.getByRole('button', { name: /Broken bearing/ }).click()
   for (const stage of cableStages.slice(0, 5)) {
     for (const [from, to] of solveCable(stage.cable!)) {
@@ -417,6 +417,8 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
     const bounds = await map.boundingBox()
     const ports = await voyage.locator('[data-port]').all()
     const rects = await Promise.all(ports.map((port) => port.boundingBox()))
+    if (process.env.VOYAGE_PREVIEW)
+      await page.screenshot({ path: testInfo.outputPath(`voyage-${width}.png`) })
     for (const item of ports) {
       expect(
         await item.evaluate((element) => {
@@ -425,11 +427,10 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
           const range = document.createRange()
           range.selectNodeContents(name)
           const text = range.getBoundingClientRect()
-          const status = heading.querySelector('.port-status')
-          return (
-            text.right <=
-            (status?.getBoundingClientRect().left ?? heading.getBoundingClientRect().right) + 1
-          )
+          const count = heading.querySelector('.count')!.getBoundingClientRect()
+          const header = heading.getBoundingClientRect()
+          const sameRow = text.top < count.bottom && count.top < text.bottom
+          return text.right <= (sameRow ? count.left : header.right) + 1
         }),
       ).toBe(true)
     }
@@ -450,22 +451,12 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
             b.y + b.height <= a.y,
         ).toBe(true)
       }
-    if (process.env.VOYAGE_PREVIEW)
-      await page.screenshot({ path: testInfo.outputPath(`voyage-${width}.png`) })
   }
-  await voyage.locator('[data-port="Narrows"]').click()
-  const branch = page.getByRole('dialog', { name: 'Narrows' })
-  await expect(branch.getByRole('heading', { name: 'Unlock passage' })).toBeVisible()
-  await expect(branch.getByRole('button', { name: /Two flags/ })).toBeDisabled()
-  if (process.env.VOYAGE_PREVIEW)
-    await page.screenshot({ path: testInfo.outputPath('voyage-locked-320.png') })
-  await branch.getByRole('button', { name: /Radio 0 \/ 3/ }).click()
-  const radio = page.getByRole('dialog', { name: 'Radio' })
-  await expect(radio.getByRole('button', { name: /Broken bearing/ })).toBeEnabled()
-  await radio.getByRole('button', { name: 'Chart' }).click()
-  await expect(voyage.locator('[data-port="Radio"]')).toBeFocused()
-  await voyage.locator('[data-port="Radio"]').click()
-  await radio.getByRole('button', { name: /Broken bearing/ }).click()
+  await expect(voyage.locator('[data-port="Narrows"] .requirements')).toBeVisible()
+  await expect(voyage.getByRole('button', { name: /Two flags/ })).toBeDisabled()
+  await expect(voyage.locator('.stop-node')).toHaveCount(stages.length)
+  await expect(voyage.getByRole('button', { name: /Broken bearing/ })).toBeEnabled()
+  await voyage.getByRole('button', { name: /Broken bearing/ }).click()
   await expect(page.getByRole('heading', { name: 'Broken bearing' })).toBeVisible()
 })
 
@@ -517,7 +508,7 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
   await page.goto('/crossing.html')
   async function visit(name: string) {
     await page.getByRole('button', { name: 'Voyage' }).click()
-    await page.locator('[data-port="Bunting"]').click()
+
     await page.getByRole('button', { name: new RegExp(name) }).click()
     await expect(page.getByRole('heading', { name })).toBeVisible()
   }
@@ -665,7 +656,7 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
     await expect(phone.locator('.rail .piece').first()).toHaveText(flagText(result.board[0]))
     await expect(phone.locator('.bunting .ghost')).toHaveCount(0)
     await phone.getByRole('button', { name: 'Voyage' }).tap()
-    await phone.locator('[data-port="Bunting"]').tap()
+
     await phone.getByRole('button', { name: /Invisible knot/ }).tap()
     const loose = phone.locator('[data-piece="0"]')
     await loose.tap()
@@ -1010,14 +1001,12 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
     'Narrows',
     'Registry',
   ]) {
-    await chart.locator('[data-port="' + name + '"]').click()
-    const stops = page.locator('.trail button')
+    const stops = chart.locator('[data-port="' + name + '"] .stop-node')
     expect(await stops.count()).toBeGreaterThan(0)
-    await expect(page.locator('.trail button:disabled')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Chart' }).click()
+    await expect(chart.locator('[data-port="' + name + '"] .stop-node:disabled')).toHaveCount(0)
   }
   await expect(chart.getByRole('button', { name: 'Daybreak' })).toBeEnabled()
-  await chart.locator('[data-port="Lights"]').click()
+
   await page.getByRole('button', { name: /Crosswind/ }).click()
   await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
 
@@ -1054,7 +1043,7 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
   await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('unicodd.crossing.v3'))).toBe(regularSave)
   await page.getByRole('button', { name: 'Voyage' }).click()
-  await page.locator('[data-port="Lights"]').click()
+
   await expect(page.getByRole('button', { name: /Crosswind/ })).toBeDisabled()
 })
 
@@ -1068,6 +1057,6 @@ test('production ignores the developer preview setting', async ({ page }) => {
   await page.getByRole('button', { name: 'Done' }).click()
   await page.getByRole('button', { name: 'Voyage' }).click()
   await expect(page.getByRole('button', { name: 'Daybreak' })).toHaveCount(0)
-  await page.locator('[data-port="Lights"]').click()
+
   await expect(page.getByRole('button', { name: /Crosswind/ })).toBeDisabled()
 })

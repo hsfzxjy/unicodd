@@ -1,46 +1,50 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { Anchor, ArrowLeft, Check, ChevronRight, Lock, MapPin, X } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import { Anchor, Check, ChevronRight, Lock, MapPin, X } from '@lucide/vue'
 import type { Port } from './voyage'
 
 const props = defineProps<{ ports: Port[]; current: number; ending: boolean; preview?: boolean }>()
 const emit = defineEmits<{ visit: [index: number]; close: [] }>()
-const selected = ref('')
-const port = computed(() => props.ports.find((item) => item.name === selected.value))
-const overview = ref<HTMLElement>()
-const back = ref<HTMLButtonElement>()
+const inspected = ref('')
+const currentStop = computed(() => {
+  const chapter = props.ports.find(
+    (item) => props.current >= item.start && props.current < item.start + item.stops.length,
+  )
+  return chapter ? stopLabel(chapter, props.current - chapter.start) : ''
+})
+const readout = computed(() => inspected.value || currentStop.value || 'Choose a stop')
 // The chart uses the same eight ports in both layouts, with a mobile-specific route.
 const positions: Record<string, [number, number, number, number]> = {
-  Lights: [16.7, 19, 25, 10],
-  Radio: [50, 19, 25, 26],
-  Bunting: [83.3, 19, 25, 42],
-  Signs: [83.3, 81, 25, 58],
-  Print: [50, 81, 25, 74],
-  Fleet: [16.7, 81, 25, 90],
-  Narrows: [50, 50, 75, 26],
-  Registry: [16.7, 50, 75, 82],
+  Lights: [16.7, 18, 35.5, 10],
+  Radio: [50, 18, 35.5, 26],
+  Bunting: [83.3, 18, 35.5, 42],
+  Signs: [83.3, 82, 35.5, 58],
+  Print: [50, 82, 35.5, 74],
+  Fleet: [16.7, 82, 35.5, 90],
+  Narrows: [50, 50, 82, 26],
+  Registry: [16.7, 50, 82, 82],
 }
 const branches = [
   {
     from: 'Lights',
     to: 'Narrows',
     desktop: 'M167 95 Q240 190 500 250',
-    mobile: 'M250 50 Q500 50 750 130',
+    mobile: 'M625 50 Q645 50 820 130',
   },
-  { from: 'Radio', to: 'Narrows', desktop: 'M500 95 V250', mobile: 'M250 130 H750' },
+  { from: 'Radio', to: 'Narrows', desktop: 'M500 95 V250', mobile: 'M625 130 H820' },
   {
     from: 'Bunting',
     to: 'Narrows',
     desktop: 'M833 95 Q760 190 500 250',
-    mobile: 'M250 210 Q500 210 750 130',
+    mobile: 'M625 210 Q645 210 820 130',
   },
   {
     from: 'Print',
     to: 'Registry',
     desktop: 'M500 405 Q320 320 167 250',
-    mobile: 'M250 370 Q500 370 750 410',
+    mobile: 'M625 370 Q645 370 820 410',
   },
-  { from: 'Fleet', to: 'Registry', desktop: 'M167 405 V250', mobile: 'M250 450 Q500 450 750 410' },
+  { from: 'Fleet', to: 'Registry', desktop: 'M167 405 V250', mobile: 'M625 450 Q645 450 820 410' },
 ]
 const mainPorts = computed(() => props.ports.filter((item) => !item.requires))
 function placement(name: string) {
@@ -58,19 +62,16 @@ const completed = computed(() => props.ports.reduce((n, item) => n + item.comple
 const active = (item: Port) =>
   props.current >= item.start && props.current < item.start + item.stops.length
 const complete = (item: Port) => item.unlocked && item.completed === item.stops.length
-function inspect(name: string) {
-  selected.value = name
-  nextTick(() => {
-    back.value?.closest('dialog')?.scrollTo(0, 0)
-    back.value?.focus({ preventScroll: true })
-  })
+function stopLabel(item: Port, index: number) {
+  return `${item.name} ${index + 1} · ${item.stops[index].name}`
 }
-function returnToMap() {
-  const name = selected.value
-  selected.value = ''
-  nextTick(() =>
-    overview.value?.querySelector<HTMLButtonElement>('[data-port="' + name + '"]')?.focus(),
-  )
+function stopStatus(item: Port, index: number) {
+  const stop = item.stops[index]
+  return item.completedStops.includes(stop)
+    ? 'Completed'
+    : item.available.includes(stop)
+      ? 'Available'
+      : 'Locked'
 }
 function requirements(item: Port) {
   return Object.entries(item.requires ?? {}).map(([name, count]) => {
@@ -82,16 +83,12 @@ function requirements(item: Port) {
 
 <template>
   <div class="chart-toolbar">
-    <button v-if="port" ref="back" class="back" @click="returnToMap">
-      <ArrowLeft :size="17" /> Chart
-    </button>
-    <h2 id="voyage-heading">{{ port?.name ?? 'Voyage' }}</h2>
+    <h2 id="voyage-heading">Voyage</h2>
     <span v-if="preview" class="preview-badge">DEV</span>
-    <span class="summary" v-if="!port">{{ completed }} / {{ total }}</span>
-    <span class="summary" v-else>{{ port.completed }} / {{ port.stops.length }}</span>
+    <span class="summary">{{ completed }} / {{ total }}</span>
     <button aria-label="Close voyage" @click="emit('close')"><X :size="21" /></button>
   </div>
-  <div v-if="!port" ref="overview" class="overview" aria-label="Voyage overview">
+  <div class="overview" aria-label="Voyage overview">
     <div class="route-map" aria-label="Harbour route map">
       <svg
         class="route-lines desktop-route"
@@ -99,10 +96,10 @@ function requirements(item: Port) {
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <path class="main-line" d="M167 95 H833 V405 H167" />
+        <path class="main-line" d="M167 90 H833 V410 H167" />
         <g class="direction-marks">
           <path
-            d="M322 85 L337 95 L322 105 M655 85 L670 95 L655 105 M823 236 L833 250 L843 236 M678 395 L663 405 L678 415 M345 395 L330 405 L345 415"
+            d="M322 80 L337 90 L322 100 M655 80 L670 90 L655 100 M823 236 L833 250 L843 236 M678 400 L663 410 L678 420 M345 400 L330 410 L345 420"
           />
         </g>
         <path
@@ -119,10 +116,13 @@ function requirements(item: Port) {
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <path class="main-line" d="M250 50 V450" />
+        <path
+          class="main-line"
+          d="M42 50 V450 M42 50 H100 M42 130 H100 M42 210 H100 M42 290 H100 M42 370 H100 M42 450 H100"
+        />
         <g class="direction-marks">
           <path
-            d="M232 84 L250 92 L268 84 M232 164 L250 172 L268 164 M232 244 L250 252 L268 244 M232 324 L250 332 L268 324 M232 404 L250 412 L268 404"
+            d="M28 84 L42 92 L56 84 M28 164 L42 172 L56 164 M28 244 L42 252 L56 244 M28 324 L42 332 L56 324 M28 404 L42 412 L56 404"
           />
         </g>
         <path
@@ -133,7 +133,7 @@ function requirements(item: Port) {
           :d="link.mobile"
         />
       </svg>
-      <button
+      <section
         v-for="item in ports"
         :key="item.name"
         class="port"
@@ -147,87 +147,89 @@ function requirements(item: Port) {
           side: item.requires,
         }"
         :aria-current="active(item) ? 'location' : undefined"
-        @click="inspect(item.name)"
+        :aria-label="item.name"
       >
-        <span class="port-heading">
+        <div class="port-heading">
           <span v-if="!item.requires" class="chapter-number">{{
             String(mainPorts.indexOf(item) + 1).padStart(2, '0')
           }}</span>
-          <Anchor v-else class="chapter-number side-icon" :size="15" aria-hidden="true" />
+          <Anchor v-else class="chapter-number side-icon" :size="13" aria-hidden="true" />
           <strong>{{ item.name }}</strong>
-          <MapPin v-if="active(item)" class="port-status" :size="17" aria-label="Current chapter" />
-          <Lock v-else-if="!item.unlocked" class="port-status" :size="16" aria-label="Locked" />
-          <Check v-else-if="complete(item)" class="port-status" :size="17" aria-label="Complete" />
-        </span>
-        <span class="port-progress">
-          <span class="progress-track" aria-hidden="true">
-            <i :style="{ width: (item.completed / item.stops.length) * 100 + '%' }"></i>
-          </span>
           <span class="count">{{ item.completed }} / {{ item.stops.length }}</span>
-        </span>
-      </button>
+        </div>
+        <div class="stop-grid">
+          <button
+            v-for="(stop, i) in item.stops"
+            :key="stop.name"
+            class="stop-node"
+            :class="{ solved: item.completedStops.includes(stop) }"
+            :disabled="!item.available.includes(stop)"
+            :aria-current="current === item.start + i ? 'step' : undefined"
+            :aria-label="stopLabel(item, i) + ' · ' + stopStatus(item, i)"
+            :title="stopLabel(item, i) + ' · ' + stopStatus(item, i)"
+            @pointerenter="inspected = stopLabel(item, i)"
+            @pointerleave="inspected = ''"
+            @focus="inspected = stopLabel(item, i)"
+            @blur="inspected = ''"
+            @click="emit('visit', item.start + i)"
+          >
+            <span>{{ i + 1 }}</span>
+            <Check
+              v-if="item.completedStops.includes(stop)"
+              class="node-mark"
+              :size="11"
+              aria-hidden="true"
+            />
+            <Lock
+              v-else-if="!item.available.includes(stop)"
+              class="node-mark"
+              :size="10"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+        <div
+          v-if="item.requires && !item.unlocked"
+          class="requirements"
+          aria-label="Unlock requirements"
+        >
+          <span v-for="req in requirements(item)" :key="req.name" :class="{ met: req.met }">
+            <Check v-if="req.met" :size="10" aria-hidden="true" /><Lock
+              v-else
+              :size="10"
+              aria-hidden="true"
+            />
+            {{ req.name }} {{ req.progress }} / {{ req.count }}
+          </span>
+        </div>
+      </section>
     </div>
+    <div class="readout"><MapPin :size="15" aria-hidden="true" />{{ readout }}</div>
     <div class="legend" aria-hidden="true">
       <span><i class="main-key"></i>Main voyage</span>
       <span><i class="side-key"></i>Side passage</span>
+      <span><i class="current-key"></i>Current</span>
+      <span><Check :size="13" class="met" />Completed</span>
+      <span><Lock :size="12" />Locked</span>
     </div>
     <button v-if="ending" class="daybreak" @click="emit('visit', total)">
       Daybreak <ChevronRight :size="17" />
     </button>
   </div>
-  <div v-else class="chapter-detail">
-    <section
-      v-if="port.requires && !port.unlocked"
-      class="requirements"
-      aria-label="Unlock requirements"
-    >
-      <h3>Unlock passage</h3>
-      <button v-for="req in requirements(port)" :key="req.name" @click="inspect(req.name)">
-        <Check v-if="req.met" :size="17" class="met" />
-        <Lock v-else :size="16" />
-        {{ req.name }}
-        <span>{{ req.progress }} / {{ req.count }}</span>
-        <ChevronRight :size="15" aria-hidden="true" />
-      </button>
-    </section>
-    <ol class="trail" aria-label="Chapter stops">
-      <li v-for="(stop, i) in port.stops" :key="stop.name">
-        <button
-          :disabled="!port.available.includes(stop)"
-          :aria-current="current === port.start + i ? 'step' : undefined"
-          :class="{ solved: port.completedStops.includes(stop) }"
-          @click="emit('visit', port.start + i)"
-        >
-          <span class="number">{{ String(i + 1).padStart(2, '0') }}</span>
-          <span class="stop-name">{{ stop.name }}</span>
-          <MapPin
-            v-if="current === port.start + i"
-            class="current-stop"
-            :size="16"
-            aria-label="Current stop"
-          />
-          <Check
-            v-if="port.completedStops.includes(stop)"
-            class="met"
-            :size="18"
-            aria-label="Complete"
-          />
-          <Lock v-else-if="!port.available.includes(stop)" :size="16" aria-label="Locked" />
-          <ChevronRight v-else :size="17" aria-hidden="true" />
-        </button>
-      </li>
-    </ol>
-  </div>
 </template>
 
 <style scoped>
 .chart-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid #345564;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+  background: #102f40;
 }
 .chart-toolbar h2 {
   flex: 1;
@@ -236,9 +238,6 @@ function requirements(item: Port) {
 .chart-toolbar > button {
   flex: none;
   padding-inline: 4px;
-}
-.back {
-  color: #bce1dc;
 }
 .preview-badge {
   font: 700 10px/1 system-ui;
@@ -253,28 +252,18 @@ function requirements(item: Port) {
   color: #a9c9cd;
   white-space: nowrap;
 }
-.overview,
-.chapter-detail {
-  display: grid;
-  gap: 24px;
-}
-.requirements h3 {
-  margin: 0 0 9px;
-  color: #b1cdd0;
-  font: 650 13px/1.3 system-ui;
-  letter-spacing: 0.04em;
-}
 .overview {
-  gap: 10px;
+  display: grid;
+  gap: 9px;
 }
 .route-map {
   position: relative;
   width: 100%;
-  height: clamp(330px, 51dvh, 380px);
+  height: clamp(420px, 56dvh, 490px);
   border: 1px solid #3b636c;
   border-radius: 8px;
   background-color: #112e3e;
-  background-image: radial-gradient(circle, #82b8b51a 1px, transparent 1px);
+  background-image: radial-gradient(circle, #82b8b514 1px, transparent 1px);
   background-size: 24px 24px;
 }
 .route-lines {
@@ -309,81 +298,46 @@ function requirements(item: Port) {
 .branch-line.connected {
   stroke: #d7b674;
 }
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 24px;
-  justify-content: center;
-  color: #b4cdd0;
-  font-size: 12px;
-}
-.legend span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.legend i {
-  display: inline-block;
-  width: 22px;
-  border-top: 2px solid #77aead;
-}
-.legend .side-key {
-  border-top: 2px dashed #82949a;
-}
 .port {
   position: absolute;
   left: var(--x);
   top: var(--y);
   transform: translate(-50%, -50%);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: min(27%, 168px);
-  gap: 9px;
-  padding: 11px 10px 10px;
-  text-align: left;
-  background: #193d4a;
+  width: min(29%, 222px);
+  min-width: 0;
+  gap: 8px;
+  padding: 10px;
+  background: #183946;
   border: 1px solid #547f83;
   border-radius: 7px;
   color: #f3e7cc;
-  min-width: 0;
-  min-height: 65px;
   box-shadow: 0 3px 8px #06182660;
 }
 .port.side {
   border-color: #967f59;
   background: #183541;
 }
-.port:hover {
-  background: #1c4452;
-  border-color: #75b4ae;
-  color: #fff3d4;
-}
 .port.active {
-  background: #214653;
   border-color: #ecc27d;
-  color: #ffdc99;
+  background: #20434f;
 }
 .port.locked {
-  background: #112d3d;
   border-style: dashed;
-  color: #a8c0c3;
+  background: #112d3d;
+  color: #b1c3c1;
 }
-.port.locked:hover {
-  background: #173849;
-  border-color: #75b4ae;
-}
-.port-heading,
-.port-progress {
+.port-heading {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 .port-heading strong {
   flex: 1;
   min-width: 0;
   font:
-    600 clamp(17px, 2.5vw, 20px)/1.15 Georgia,
+    600 19px/1.15 Georgia,
     serif;
 }
 .chapter-number {
@@ -395,41 +349,126 @@ function requirements(item: Port) {
 .side-icon {
   color: #bb985d;
 }
-.port-status {
-  flex: none;
-  color: #83aeaf;
-}
-.port.active .port-status {
-  color: #ffca76;
-}
-.port.complete:not(.active) .port-status,
-.met {
-  color: #90dbc4;
-}
 .count {
   flex: none;
   color: #aed0d0;
-  font: 600 12px/1 system-ui;
+  font: 600 11px/1 system-ui;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.progress-track {
-  height: 4px;
+.port.active .port-heading strong {
+  color: #ffda92;
+}
+.stop-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.stop-node {
+  position: relative;
+  min-height: 31px;
+  padding: 0;
+  border: 1px solid #609a98;
+  border-radius: 5px;
+  background: #204b55;
+  color: #e2f1e8;
+  font: 700 13px/1 system-ui;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background 120ms,
+    border-color 120ms;
+}
+.stop-node:not(:disabled):hover,
+.stop-node:focus-visible {
+  background: #32626a;
+  border-color: #a5e0d0;
+  color: #fff4d4;
+}
+.stop-node.solved {
+  background: #1d514d;
+  border-color: #7ec8b4;
+  color: #bde8d8;
+}
+.stop-node[aria-current='step'] {
+  background: #f4c77d;
+  border-color: #ffdd9a;
+  color: #172c38;
+  box-shadow: 0 0 9px #ffd28b35;
+}
+.stop-node:disabled {
+  opacity: 1;
+  background: #122e3c;
+  border: 1px dashed #45646a;
+  color: #819da1;
+}
+.node-mark {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  opacity: 0.85;
+}
+.stop-node:disabled .node-mark {
+  opacity: 0.75;
+}
+.requirements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  border-top: 1px solid #526052;
+  padding-top: 5px;
+  color: #b5c0b7;
+  font: 600 10px/1.2 system-ui;
+}
+.requirements span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.met {
+  color: #90dbc4;
+}
+.readout {
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #e2d0ad;
+  font-size: 12px;
+  text-align: center;
+}
+.readout svg {
+  color: #f1c77d;
+  flex: none;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 17px;
+  justify-content: center;
+  color: #b4cdd0;
+  font-size: 11px;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend i {
+  display: inline-block;
+  width: 18px;
+  border-top: 2px solid #77aead;
+}
+.legend .side-key {
+  border-top: 2px dashed #82949a;
+}
+.legend .current-key {
+  width: 11px;
+  height: 11px;
+  border: 0;
   border-radius: 3px;
-  background: #294e59;
-  flex: 1;
-  overflow: hidden;
-}
-.progress-track i {
-  display: block;
-  height: 100%;
-  background: #75c9b6;
-  border-radius: inherit;
-}
-.port.active .progress-track i {
-  background: #ffca76;
-}
-.port.locked .progress-track {
-  background: #25434f;
+  background: #f4c77d;
 }
 .daybreak {
   justify-content: space-between;
@@ -437,98 +476,9 @@ function requirements(item: Port) {
   border-top: 1px solid #345564;
   color: #ffda92;
 }
-.chapter-detail {
-  gap: 16px;
-}
-.requirements {
-  border: 1px solid #3c5e68;
-  border-radius: 7px;
-  padding: 12px;
-  background: #153646;
-}
-.requirements h3 {
-  color: #ffd28b;
-}
-.requirements button {
-  width: 100%;
-  justify-content: flex-start;
-  min-height: 40px;
-  padding: 5px 4px;
-  color: #c5e1df;
-  text-align: left;
-}
-.requirements button + button {
-  border-top: 1px solid #335563;
-  border-radius: 0;
-}
-.requirements button span {
-  margin-left: auto;
-  color: #b1d5d5;
-  font-variant-numeric: tabular-nums;
-}
-.trail {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.trail li {
-  border: 0;
-}
-.trail li + li {
-  border-top: 1px solid #335563;
-}
-.trail li button {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto auto;
-  align-items: center;
-  width: 100%;
-  min-height: 51px;
-  gap: 9px;
-  padding: 8px 9px;
-  text-align: left;
-  border-radius: 4px;
-  color: #e7efea;
-}
-.trail li button:not(:disabled):hover {
-  background: #1b4350;
-}
-.trail li button:disabled {
-  color: #89a7ad;
-  opacity: 0.76;
-}
-.trail li button[aria-current] {
-  background: #214653;
-  color: #ffda92;
-}
-.trail .number {
-  color: #91b0b3;
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-}
-.trail .stop-name {
-  color: inherit;
-  font-size: 15px;
-}
-.trail .current-stop {
-  color: #ffca76;
-}
-.trail li button svg {
-  margin: 0;
-  justify-self: end;
-  color: #9ab9bb;
-}
-.trail li button svg:last-child {
-  grid-column: 4;
-}
-.trail li button svg.met {
-  color: #90dbc4;
-}
-.trail li button svg.current-stop {
-  color: #ffca76;
-}
-@media (max-width: 580px) {
+@media (max-width: 680px) {
   .route-map {
-    height: 510px;
+    height: 740px;
     background-size: 20px 20px;
   }
   .desktop-route {
@@ -540,16 +490,48 @@ function requirements(item: Port) {
   .port {
     left: var(--mobile-x);
     top: var(--mobile-y);
-    width: min(44%, 148px);
-    padding: 9px 7px;
-    gap: 8px;
-    min-height: 60px;
-  }
-  .port-heading {
+    width: 54%;
+    padding: 7px;
     gap: 5px;
   }
+  .port.side {
+    width: 34%;
+  }
+  .port-heading {
+    gap: 4px;
+  }
+  .port-heading strong {
+    font-size: 17px;
+  }
+  .stop-node {
+    min-height: 34px;
+  }
+  .port.side .stop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .port.side .port-heading {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .port.side .port-heading strong {
+    flex: 1 0 100%;
+    font-size: 16px;
+  }
+  .port.side .side-icon {
+    display: none;
+  }
+  .port.side .count {
+    order: 2;
+  }
+  .requirements {
+    gap: 4px;
+    font-size: 10px;
+  }
+  .requirements span {
+    flex: 1 0 100%;
+  }
   .overview {
-    gap: 8px;
+    gap: 7px;
   }
   .chart-toolbar {
     gap: 6px;
@@ -560,29 +542,29 @@ function requirements(item: Port) {
 }
 @media (max-width: 355px) {
   .port {
-    width: 46%;
-  }
-  .port-heading {
-    gap: 4px;
+    padding: 5px;
   }
   .port-heading strong {
     font-size: 15px;
   }
-  .port.side .side-icon {
-    display: none;
+  .port.side .port-heading strong {
+    font-size: 14px;
   }
   .chapter-number {
     font-size: 10px;
   }
-  .port-status {
-    width: 13px;
+  .count {
+    font-size: 10px;
   }
-  .preview-badge {
-    font: 700 10px/1 system-ui;
-    color: #ffda92;
-    border: 1px solid #a57942;
-    border-radius: 4px;
-    padding: 3px 5px;
+  .stop-grid {
+    gap: 3px;
+  }
+  .stop-node {
+    min-height: 32px;
+  }
+  .node-mark {
+    right: 1px;
+    top: 1px;
   }
   .summary {
     font-size: 11px;

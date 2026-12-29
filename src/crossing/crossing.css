@@ -462,9 +462,16 @@ dialog [aria-current] {
 
 .voyage-dialog,
 .book-dialog {
-  width: min(94%, 690px);
   max-height: 92dvh;
   padding: 14px 18px;
+}
+.voyage-dialog {
+  width: min(96%, 860px);
+}
+@media (max-width: 680px) {
+  .voyage-dialog {
+    padding: 10px;
+  }
 }
 .book-dialog {
   width: min(94%, 532px);

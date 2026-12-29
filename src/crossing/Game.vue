@@ -23,6 +23,8 @@ import Chart from './Chart.vue'
 import Logbook from './Logbook.vue'
 import { hasLogbookCard } from './logbookCards'
 import Coast from './Coast.vue'
+import Margin from './Margin.vue'
+import { unusualBerth } from './margin'
 import RuleGuide from './RuleGuide.vue'
 import Board from './Board.vue'
 import Cable from './Cable.vue'
@@ -88,6 +90,35 @@ const log = computed(() => state.logs[state.current])
 const position = computed(() => log.value.frames[log.value.cursor])
 const lit = computed(() => !!stage.value && solved(stage.value, position.value, props.norm))
 const ending = computed(() => state.current === stages.length)
+const veteran = computed(() =>
+  acts.value.filter((p) => p.expertOf).every((p) => p.completed === p.stops.length),
+)
+const ghost = ref(false)
+let ghostSeen = false
+let ghostTimer: ReturnType<typeof setTimeout> | undefined
+function clearGhost() {
+  if (ghostTimer !== undefined) clearTimeout(ghostTimer)
+  ghostTimer = undefined
+  ghost.value = false
+}
+onBeforeUnmount(clearGhost)
+function noticeBerth(board: Position) {
+  if (ghostSeen || !stage.value || !unusualBerth(stage.value, board)) return
+  ghostSeen = true
+  ghost.value = true
+  ghostTimer = setTimeout(clearGhost, 8500)
+}
+const marginDialog = ref<HTMLDialogElement>()
+const marginLoaded = ref(false)
+function showMargin() {
+  cancelReward()
+  marginLoaded.value = true
+  book.value?.close()
+  nextTick(() => marginDialog.value?.showModal())
+}
+function closeMargin() {
+  if (!book.value?.open) book.value?.showModal()
+}
 const home = chapters.find((port) => port.name === 'Fleet')!.stops.at(-1)!
 // Sailing is driven by arrival at a new stop, never by solving the current board.
 const progress = computed(() => storyProgress(state.current))
@@ -147,6 +178,7 @@ const settingsDialog = ref<HTMLDialogElement>()
 function togglePreview() {
   if (!development) return
   cancelReward()
+  clearGhost()
   announcement.value = ''
   freshCard.value = false
   rewardMode.value = false
@@ -172,6 +204,7 @@ function showSettings() {
 }
 function open(index: number) {
   cancelReward()
+  clearGhost()
   if (index !== state.current) sound('sail')
   dialog.value?.close()
   state.current = index
@@ -189,6 +222,7 @@ function sail(from: number, to: number, board: Position) {
   entry.steps.splice(entry.cursor, Infinity, [from, to])
   entry.frames.splice(entry.cursor + 1, Infinity, board)
   entry.cursor++
+  noticeBerth(board)
   const newlySolved = lit.value && !entry.proof
   if (newlySolved) {
     const locked = acts.value.filter((port) => !port.unlocked)
@@ -221,6 +255,7 @@ function sail(from: number, to: number, board: Position) {
 }
 function rewind(cursor: number) {
   cancelReward()
+  clearGhost()
   log.value.cursor = cursor
   revision.value++
   persistVoyage()
@@ -261,6 +296,8 @@ function replay() {
       :progress="progress"
       :lit="lit"
       :ending="ending"
+      :ghost="ghost"
+      :veteran="veteran"
       :act="act.expertOf ?? act.name"
       :intro="state.current < 0"
     />
@@ -340,6 +377,9 @@ function replay() {
         <span>No channel lights remain in sight.</span>
         <span>Guide UNICODD through the night.</span>
       </p>
+      <p v-if="ending && veteran" class="last-watch">
+        Nell: Not even the fog could hide a single light from you.
+      </p>
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />
       </button>
@@ -369,7 +409,13 @@ function replay() {
       </div>
       <div class="radio" aria-live="polite">
         <span class="speaker"><Radio :size="17" /> Nell</span>
-        <span>{{ lit ? stage.reply : stage.radio }}</span>
+        <span>{{
+          ghost
+            ? 'Tower, I count five boats. There are only four names on the register.'
+            : lit
+              ? stage.reply
+              : stage.radio
+        }}</span>
       </div>
       <div class="level-controls" role="group" aria-label="Level controls">
         <button @click="keyDialog?.showModal()"><BookOpen :size="17" /> Rules</button>
@@ -495,7 +541,16 @@ function replay() {
         :continue-label="rewardMode ? proceedLabel : undefined"
         @close="book?.close()"
         @proceed="proceedFromCard"
+        @margin="showMargin"
       />
+    </dialog>
+    <dialog
+      ref="marginDialog"
+      class="margin-dialog"
+      aria-labelledby="margin-heading"
+      @close="closeMargin"
+    >
+      <Margin v-if="marginLoaded" :norm="norm" @close="marginDialog?.close()" />
     </dialog>
   </main>
 </template>

@@ -8,6 +8,8 @@ const props = defineProps<{
   ending: boolean
   act: string
   intro: boolean
+  ghost?: boolean
+  veteran?: boolean
 }>()
 const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const light = computed(() => harbourLight(crossing.value, props.ending))
@@ -40,6 +42,44 @@ const beamSource = ref<HTMLElement>()
 const beamTarget = ref<HTMLElement>()
 const beamCanvas = ref<HTMLCanvasElement>()
 const beamStyle = ref<Record<string, string>>({})
+const signal = ref<boolean | null>(null)
+let tapCount = 0
+let firstTap = 0
+let signalTimer: ReturnType<typeof setTimeout> | undefined
+function stopSignal() {
+  if (signalTimer !== undefined) clearTimeout(signalTimer)
+  signalTimer = undefined
+  signal.value = null
+  tapCount = 0
+}
+function tapTower() {
+  if (signal.value !== null || props.ending) return
+  const now = Date.now()
+  if (now - firstTap > 3000) {
+    firstTap = now
+    tapCount = 0
+  }
+  if (++tapCount < 5) return
+  const frames: [boolean, number][] = []
+  for (const [i, letter] of ['-.', '.', '.-..', '.-..'].entries()) {
+    for (const [j, mark] of [...letter].entries()) {
+      if (j) frames.push([false, 260])
+      frames.push([true, mark === '.' ? 260 : 780])
+    }
+    if (i < 3) frames.push([false, 780])
+  }
+  let step = 0
+  function advance() {
+    const frame = frames[step++]
+    if (!frame) return stopSignal()
+    signal.value = frame[0]
+    signalTimer = setTimeout(advance, frame[1])
+  }
+  signal.value = false
+  signalTimer = setTimeout(advance, 520)
+}
+watch([() => props.ending, () => props.intro], stopSignal)
+onBeforeUnmount(stopSignal)
 let resizeObserver: ResizeObserver | undefined
 function aimLight() {
   const source = beamSource.value
@@ -116,7 +156,10 @@ const birds = [
 <template>
   <div
     class="coast"
-    :class="[act, { lit, ending, intro }]"
+    :class="[
+      act,
+      { lit, ending, intro, signalling: signal !== null, 'signal-on': signal === true },
+    ]"
     :style="lightingStyle"
     aria-hidden="true"
   >
@@ -308,6 +351,15 @@ const birds = [
           />
         </g>
       </svg>
+      <svg v-if="home && veteran" class="morning-gulls" viewBox="0 0 104 35" aria-hidden="true">
+        <path
+          d="M3 12Q15 0 28 12Q40 2 53 14M58 22Q68 12 79 22Q88 13 99 25"
+          fill="none"
+          stroke="#634b58"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+      </svg>
       <svg v-if="!home" class="gulls" viewBox="0 -22 88 28">
         <path
           v-for="([x, y, s], i) in birds"
@@ -433,7 +485,7 @@ const birds = [
           stroke-width="2"
           d="M62 47V39H108V47M68 40V48M76 40V48M94 40V48M102 40V48M68 28H102V47H68z"
         />
-        <path fill="#ffce78" d="M69 29H101V46H69z" />
+        <path class="lantern-pane" fill="#ffce78" d="M69 29H101V46H69z" />
         <circle class="glow" cx="85" cy="37" r="48" fill="url(#coast-glow)" />
         <path
           fill="#374253"
@@ -501,6 +553,16 @@ const birds = [
           <circle cx="58" cy="19" r="2.1" fill="#fffde7" />
         </svg>
       </div>
+      <svg v-if="ghost" class="distant-sail" viewBox="0 0 90 65" aria-hidden="true">
+        <path
+          d="M44 6V48M42 10L17 42H42ZM48 14L70 42H48Z"
+          fill="#d6ebe6"
+          stroke="#9cbfca"
+          stroke-width="1.2"
+        />
+        <path d="M10 48H78L68 57H25Z" fill="#91b3bd" />
+        <path d="M16 61H72M30 64H82" stroke="#b7d9dd" stroke-linecap="round" opacity=".35" />
+      </svg>
       <div class="ferry">
         <svg class="ferry-reflection" viewBox="0 0 238 120">
           <defs>
@@ -581,6 +643,9 @@ const birds = [
       />
     </svg>
   </div>
+  <div v-if="!ending" class="tower-hit-region">
+    <button class="tower-target" aria-label="Lighthouse" @click="tapTower"></button>
+  </div>
 </template>
 
 <style scoped>
@@ -593,6 +658,91 @@ const birds = [
   transition: background-color 1.6s ease-in-out;
   --height: 32%;
 }
+.tower-hit-region {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--panorama-height);
+  pointer-events: none;
+  overflow: hidden;
+}
+.panorama,
+.tower-hit-region {
+  --tower-height: min(70%, max(48%, calc(100% - 85px)));
+  --tower-base: 16%;
+}
+.tower-target {
+  position: absolute;
+  left: 83%;
+  bottom: var(--tower-base);
+  width: clamp(40px, 7vw, 85px);
+  height: var(--tower-height);
+  pointer-events: auto;
+  transform: translateX(-50%);
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  touch-action: manipulation;
+}
+.tower-target:hover {
+  background: transparent;
+}
+.tower-target:focus-visible {
+  outline: 1px dashed #e9d5a5;
+  outline-offset: 2px;
+}
+.coast.signalling .guiding-light,
+.coast.signalling .glow {
+  opacity: 0.08;
+  transition: opacity 100ms linear;
+}
+.coast.signalling.signal-on .guiding-light {
+  opacity: calc(0.9 * var(--lamp));
+}
+.coast.signalling.signal-on .glow {
+  opacity: 0.85;
+}
+.coast.signalling .lantern-pane {
+  fill: #835e34;
+}
+.coast.signalling.signal-on .lantern-pane {
+  fill: #fff2bc;
+}
+.distant-sail {
+  position: absolute;
+  width: clamp(27px, 6vw, 72px);
+  left: 38%;
+  bottom: 31%;
+  opacity: 0.42;
+  filter: blur(0.4px);
+  animation: distant-sail 8.5s ease-in-out both;
+}
+@keyframes distant-sail {
+  0% {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  20%,
+  70% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(23px);
+  }
+}
+.morning-gulls {
+  position: absolute;
+  left: 57%;
+  top: 34%;
+  width: clamp(34px, 7vw, 105px);
+  opacity: 0.75;
+  animation: glide 32s ease-in-out infinite alternate;
+}
 .panorama {
   position: absolute;
   width: 100%;
@@ -601,8 +751,6 @@ const birds = [
      Fade both layers at the join so fractional rasterisation cannot leave
      a one-pixel bright seam, even at the cover's capped panorama height. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent calc(100% - 2px));
-  --tower-height: min(70%, max(48%, calc(100% - 85px)));
-  --tower-base: 16%;
   --ferry-width: min(22vw, 220px, calc(var(--height) * 0.72));
   --ferry-start: 15%;
   --ferry-end: min(
@@ -1084,7 +1232,8 @@ const birds = [
   transition: filter 1.6s ease-in-out;
 }
 @media (max-aspect-ratio: 4/5) {
-  .panorama {
+  .panorama,
+  .tower-hit-region {
     --tower-height: min(56%, 28vw, max(46px, calc(100% - 68px)));
     --tower-base: 17%;
   }
@@ -1120,7 +1269,8 @@ const birds = [
   .sun {
     height: 25%;
   }
-  .panorama {
+  .panorama,
+  .tower-hit-region {
     --tower-height: min(56%, 28vw, max(42px, calc(100% - 62px)));
     --tower-base: 19%;
   }

@@ -6,7 +6,7 @@ import LogbookPlate from './LogbookPlate.vue'
 import { hasLogbookCard, logbookCards } from './logbookCards'
 
 const props = defineProps<{ ports: Port[]; initial: number; continueLabel?: string }>()
-const emit = defineEmits<{ close: []; proceed: [] }>()
+const emit = defineEmits<{ close: []; proceed: []; margin: [] }>()
 const current = ref(props.initial)
 const groups = computed(() =>
   props.ports.map((port) => {
@@ -75,6 +75,14 @@ const detail = computed(() => card.value && logbookCards[card.value.stage.name])
         <LogbookPlate :plate="detail?.plate" :port="card.port.name" :index="card.index" />
         <p>{{ card.stage.fact }}</p>
         <p class="note">{{ detail?.note }}</p>
+        <button
+          v-if="card.stage.name === 'A new number'"
+          class="printer-mark"
+          aria-label="Printer’s mark"
+          @click="emit('margin')"
+        >
+          ⁂
+        </button>
       </article>
       <div v-if="continueLabel" class="reward-actions">
         <button class="primary" autofocus @click="emit('proceed')">
@@ -159,6 +167,7 @@ h3 span {
   color: #b1d5d5;
 }
 .page {
+  position: relative;
   background: linear-gradient(115deg, #f3dab0, #fff0cf 22%, #fff5df 57%, #f6dfb9);
   color: #112f40;
   padding: clamp(16px, 4vw, 30px);
@@ -192,6 +201,23 @@ h3 span {
   color: #455f62;
   border-top: 1px solid #cbad78;
   padding-top: 10px;
+}
+.printer-mark {
+  display: block;
+  margin: 4px -4px -8px auto;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  color: #987346;
+  background: transparent;
+  box-shadow: none;
+  font:
+    19px/1 Georgia,
+    serif;
+}
+.printer-mark:hover,
+.printer-mark:focus-visible {
+  color: #5b3923;
 }
 .turn {
   margin-top: 8px;

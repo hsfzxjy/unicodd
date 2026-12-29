@@ -5,13 +5,6 @@ type Encoding = 'UTF-8' | 'UTF-16' | 'UTF-32' | 'Grapheme'
 type Gate = { encoding: Encoding; width: number; form?: 'NFC' | 'NFD' }
 export type CableSpec = { lines: (Gate & { start: string; goal: string })[] }
 
-export const cableRules = [
-  'Choose a queue, then a different receiver. The front travels first.',
-  'Each gate takes as many whole characters as fit. The capacity bar shows how much space each piece uses. Dashed pieces preview the receiving queue.',
-  'The packet joins the back of the receiving queue.',
-  'Match the gold queues exactly. Each queue holds up to six pieces.',
-]
-
 const encoder = new TextEncoder()
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
 const capacity = 6

@@ -1128,3 +1128,49 @@ test('production ignores the developer preview setting', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: /Crosswind/ })).toBeDisabled()
 })
+
+test('illustrated rules are readable on phones for each mechanic', async ({ page }, testInfo) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Take the watch' })).toBeVisible()
+  const representatives = new Map<string, number>()
+  for (const [i, stage] of stages.entries()) {
+    const kind = boardKind(stage)
+    const key = stage.mirror?.kind ?? kind
+    if (!representatives.has(key)) representatives.set(key, i)
+    if (stage.bunting?.flagsOnly) representatives.set('dual-flag', i)
+    if (stage.bunting?.views.some((view) => view.unit === 'utf16')) representatives.set('camera', i)
+    if (stage.cable?.lines.some((gate) => gate.form)) representatives.set('narrows', i)
+    if (stage.fleet?.stamps?.length) representatives.set('registry', i)
+    if (kind === 'lights' && stage.docks.some((dock) => dock.kind === 'press'))
+      representatives.set('press', i)
+  }
+  for (const [key, stop] of representatives) {
+    await page.evaluate(
+      (i) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(i)),
+      stop,
+    )
+    await page.reload()
+    await page.getByRole('button', { name: 'Rules', exact: true }).click()
+    const rules = page.getByRole('dialog', { name: /Rules/ })
+    await expect(rules).toBeVisible()
+    await expect(rules.locator('.rule-example').first()).toBeVisible()
+    expect(await rules.locator('.rule-sample').count()).toBeGreaterThan(2)
+    expect(
+      await rules
+        .locator('p')
+        .evaluateAll((nodes) => nodes.every((n) => (n.textContent?.length ?? 0) < 100)),
+    ).toBe(true)
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(await rules.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), key).toBe(true)
+      await expect(rules.getByRole('button', { name: 'Close rules' })).toBeInViewport()
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    if (['lights', 'cable', 'dual-flag', 'direction'].includes(key))
+      await page.screenshot({ path: testInfo.outputPath('rules-' + key + '.png') })
+    await rules.getByRole('button', { name: 'Close rules' }).click()
+    await expect(rules).toBeHidden()
+  }
+})

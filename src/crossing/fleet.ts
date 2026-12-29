@@ -27,13 +27,6 @@ export function stampAction(spec: FleetSpec, die: number, pier: number) {
   return stampOffset + die * spec.piers.length + pier
 }
 
-export const fleetRules = [
-  'Match the gold flags, in order. A dash means an empty pier.',
-  'Move the first boat on the left to any pier with room.',
-  'Each pier sorts arrivals by its own order. A new boat goes behind any ties.',
-  'Overflow keeps arrival order. Number piers read each run of digits as a number.',
-]
-
 // Each pier occupies one entry in the voyage history. Keep multi-character
 // names such as 02 distinct from two adjacent boats named 0 and 2.
 const separator = '\u001f'

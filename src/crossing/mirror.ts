@@ -11,18 +11,6 @@ export type MirrorSpec =
       joined?: number[]
     }
 
-export const mirrorRules = [
-  'Tap a hinge to split a panel or join its neighbours. The letters stay on the rail.',
-  'Each panel follows its first strong letter, underlined on the rail. Hebrew reads ← and Latin reads →. A panel without either reads →.',
-  'Numbers keep their digits in order. An angle can turn around in a right-to-left run.',
-  'Match the picture on the gold sign. Any arrangement that works will do.',
-]
-export const wrapRules = [
-  'Match both gold signs. Each has a different width.',
-  'Tap a gap to keep the words on either side together. Tap it again to release them.',
-  'A line fills from the left until the next group needs more room.',
-]
-
 const bidi = bidiFactory()
 
 export function mirrorInitial(spec: MirrorSpec): Board {

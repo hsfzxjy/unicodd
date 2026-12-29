@@ -22,17 +22,13 @@ import { loadPreferences, motionPreference, savePreferences } from './preference
 import Chart from './Chart.vue'
 import Logbook from './Logbook.vue'
 import Coast from './Coast.vue'
+import RuleGuide from './RuleGuide.vue'
 import Board from './Board.vue'
 import Cable from './Cable.vue'
 import Fleet from './Fleet.vue'
 import Bunting from './Bunting.vue'
 import Mirror from './Mirror.vue'
 import Print from './Print.vue'
-import { buntingRules } from './bunting'
-import { mirrorRules, wrapRules } from './mirror'
-import { printRules } from './print'
-import { cableRules } from './cable'
-import { fleetRules } from './fleet'
 import { chapters, stages, storyProgress } from './stages'
 import { boardKind, solved, type Board as Position, type Normalize } from './rules'
 import { available, chart, voyage, save } from './voyage'
@@ -167,31 +163,6 @@ function showSettings() {
   cancelReward()
   settingsDialog.value?.showModal()
 }
-const legend = computed(() => {
-  if (stage.value.cable) return cableRules
-  if (stage.value.bunting) return buntingRules
-  if (stage.value.mirror) return stage.value.mirror.kind === 'wrap' ? wrapRules : mirrorRules
-  if (stage.value.print) return printRules
-  if (stage.value.fleet) return fleetRules
-  const seen = act.value.available
-  const items = [
-    'Match every gold flag and leave the other docks empty.',
-    'Drag a character along a route, or tap its dock and then its destination. Only the last piece lifts.',
-    'A mark can land on a letter. A base needs an empty dock.',
-  ]
-  if (seen.some((s) => s.docks.some((dock) => dock.kind === 'press')))
-    items.push('Press joins the letter and its marks into one piece.')
-  if (seen.some((s) => s.docks.some((dock) => dock.kind === 'split')))
-    items.push('Split separates a character into its parts.')
-  if (seen.some((s) => s.routes.some((route) => route[2] === 'swell')))
-    items.push('Waves block loose marks.')
-  if (seen.some((s) => s.routes.some((route) => route[2] === 'oneway')))
-    items.push('Arrows allow travel in one direction.')
-  items.push(
-    'Each lamp has one top slot and one bottom slot. A loose mark can wait on an empty dock.',
-  )
-  return items
-})
 function open(index: number) {
   cancelReward()
   if (index !== state.current) sound('sail')
@@ -460,12 +431,12 @@ function replay() {
         <button class="primary" @click="settingsDialog?.close()">Done <Check :size="18" /></button>
       </div>
     </dialog>
-    <dialog v-if="stage" ref="keyDialog" aria-labelledby="rules-heading">
+    <dialog v-if="stage" ref="keyDialog" class="rules-dialog" aria-labelledby="rules-heading">
       <div class="title">
         <h2 id="rules-heading">{{ act.name }} · Rules</h2>
         <button aria-label="Close rules" @click="keyDialog?.close()"><X :size="21" /></button>
       </div>
-      <p v-for="line in legend" :key="line">{{ line }}</p>
+      <RuleGuide :stage="stage" />
     </dialog>
     <dialog ref="dialog" class="voyage-dialog" aria-labelledby="voyage-heading">
       <Chart

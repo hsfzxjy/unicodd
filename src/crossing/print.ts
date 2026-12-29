@@ -18,13 +18,6 @@ export type PrintSpec = {
   dies: { kind: Die; uses: number }[]
 }
 
-export const printRules = [
-  'Tap one tile, or tap both ends of a span of up to three tiles.',
-  'Each stamp previews its result on the selected span. Tap it to print.',
-  'Each brass stud is one use. Match the gold ticket exactly. Spare uses are fine.',
-  'The press uses compatibility normalization. The skeleton stamp redraws lookalikes.',
-]
-
 const encoder = new TextEncoder()
 const cache = new Map<string, string>()
 

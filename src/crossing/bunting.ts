@@ -14,12 +14,6 @@ export type BuntingSpec = {
   views: Lookout[]
 }
 
-export const buntingRules = [
-  'Lift a flag and place it between flags on the same line. A new position can change the groups on both lines.',
-  'When the rope is open, you can also lift individual pieces. A tied piece stays in its original slot.',
-  'Match the count and every gold flag. "Any" matches one flag.',
-  'The bow misses the first piece. The camera counts stitches instead. A double stitch takes two units.',
-]
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
 
 export function buntingInitial(spec: BuntingSpec): Board {

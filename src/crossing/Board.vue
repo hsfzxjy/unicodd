@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Flag, Check, ArrowDown, ChevronUp, X } from '@lucide/vue'
+import { Flag, Check, ArrowDown, X } from '@lucide/vue'
 import { cargo, isMark, matched, move, type Board, type Normalize, type Stage } from './rules'
 
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
@@ -263,7 +263,6 @@ function release(e: PointerEvent) {
               :key="n"
               :class="{ top: n === tabs(board[i]).length - 1 }"
             >
-              <ChevronUp v-if="n === tabs(board[i]).length - 1" :size="13" :stroke-width="3" />
               {{ glyph(mark) }}
             </bdi>
           </span>
@@ -443,15 +442,6 @@ function release(e: PointerEvent) {
   background: #88e4d7;
   box-shadow: 0 2px #2c666e;
   transform: translateY(-3px);
-}
-.top svg {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: #0c5555;
-  background: #b7faeb;
-  border-radius: 50%;
 }
 .vacant .face {
   background: radial-gradient(circle at 50% 70%, #15384b, #071927);

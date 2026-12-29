@@ -26,6 +26,8 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await expect(next).toHaveCount(0)
   await page.getByRole('button', { name: 'Redo' }).click()
   await next.click()
+  await expect(dock(page, 0).locator('.tabs .top')).toBeVisible()
+  await expect(dock(page, 0).locator('.tabs .top svg')).toHaveCount(0)
   await dock(page, 0).click()
   await dock(page, 2).click()
   await page.reload()

@@ -281,9 +281,11 @@ function replay() {
         UNICODD is tied up at last. Two cups of tea sit on the bollard. For the first time in thirty
         years, neither of you has a shift to get back to.
       </p>
-      <p v-else>
-        On your last night in the lighthouse, the channel lights go dark. Beyond the harbour, your
-        sister Nell is bringing UNICODD home for the last time.
+      <p v-else class="cover-verse">
+        <span>One last watch in the lighthouse.</span>
+        <span>One last crossing for your sister Nell.</span>
+        <span>The channel lights go dark.</span>
+        <span>Bring UNICODD safely home.</span>
       </p>
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />

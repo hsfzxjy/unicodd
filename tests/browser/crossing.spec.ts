@@ -664,7 +664,12 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
   const name = page.locator('.ferry-name')
   await expect(cover.getByRole('heading', { name: 'UNICODD' })).toBeVisible()
   await expect(cover.locator('.cover-subtitle')).toHaveText('The Night Crossing')
-  await expect(cover).toContainText('Nell is bringing UNICODD home for the last time')
+  await expect(cover.locator('.cover-verse span')).toHaveText([
+    'One last watch in the lighthouse.',
+    'One last crossing for your sister Nell.',
+    'The channel lights go dark.',
+    'Bring UNICODD safely home.',
+  ])
   await expect(name).toHaveText('UNICODD')
   for (const [width, height] of [
     [1280, 844],

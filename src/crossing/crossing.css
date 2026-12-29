@@ -172,6 +172,15 @@ h2 {
   margin: 18px 0 25px;
   max-width: 32em;
 }
+.intro .cover .cover-verse {
+  font:
+    500 clamp(17px, 2vw, 22px)/1.5 Georgia,
+    serif;
+  color: #efdfc8;
+}
+.cover-verse span {
+  display: block;
+}
 .cover p {
   margin: 22px 0 32px;
   font-size: clamp(17px, 2vw, 21px);
@@ -384,6 +393,10 @@ dialog [aria-current] {
     font-size: 16px;
     margin: 12px 0 17px;
   }
+  .intro .cover .cover-verse {
+    font-size: 16px;
+    line-height: 1.4;
+  }
   .intro .cover .primary {
     min-height: 44px;
   }
@@ -406,10 +419,10 @@ dialog [aria-current] {
 
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .sea.intro {
-    padding-top: max(145px, 43dvh);
+    padding-top: max(145px, 38dvh);
   }
   .sea.intro > .coast {
-    --height: max(145px, 43dvh);
+    --height: max(145px, 38dvh);
   }
   .intro .cover {
     padding-bottom: 12px;
@@ -419,7 +432,10 @@ dialog [aria-current] {
   }
   .intro .cover p {
     max-width: 42em;
-    margin: 10px 0 14px;
+    margin: 8px 0 12px;
+  }
+  .intro .cover .cover-verse {
+    line-height: 1.3;
   }
 }
 

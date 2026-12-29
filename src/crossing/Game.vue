@@ -21,6 +21,7 @@ import { setMusicVolume } from './music'
 import { loadPreferences, motionPreference, savePreferences } from './preferences'
 import Chart from './Chart.vue'
 import Logbook from './Logbook.vue'
+import { hasLogbookCard } from './logbookCards'
 import Coast from './Coast.vue'
 import RuleGuide from './RuleGuide.vue'
 import Board from './Board.vue'
@@ -104,7 +105,13 @@ function cancelReward() {
   rewardTimer = undefined
 }
 onBeforeUnmount(cancelReward)
-const earned = computed(() => acts.value.reduce((sum, port) => sum + port.completed, 0))
+const hasCard = computed(() => !!stage.value && hasLogbookCard(stage.value.name))
+const earned = computed(() =>
+  acts.value.reduce(
+    (sum, port) => sum + port.completedStops.filter((stop) => hasLogbookCard(stop.name)).length,
+    0,
+  ),
+)
 function showVoyage() {
   cancelReward()
   chartRevision.value++
@@ -182,11 +189,11 @@ function sail(from: number, to: number, board: Position) {
   entry.steps.splice(entry.cursor, Infinity, [from, to])
   entry.frames.splice(entry.cursor + 1, Infinity, board)
   entry.cursor++
-  const newlyEarned = lit.value && !entry.proof
-  if (newlyEarned) {
+  const newlySolved = lit.value && !entry.proof
+  if (newlySolved) {
     const locked = acts.value.filter((port) => !port.unlocked)
     entry.proof = entry.steps.slice(0, entry.cursor)
-    freshCard.value = true
+    freshCard.value = hasCard.value
     announcement.value = locked
       .filter((port) => acts.value.find((p) => p.name === port.name)?.unlocked)
       .map((port) => port.name)
@@ -194,7 +201,7 @@ function sail(from: number, to: number, board: Position) {
   }
   sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
   persistVoyage()
-  if (newlyEarned) {
+  if (newlySolved && hasCard.value) {
     const completed = state.current
     cancelReward()
     // Let the bell strike and the solved board register before showing the card.
@@ -287,7 +294,7 @@ function replay() {
         <button
           class="logbook"
           aria-label="Logbook"
-          :title="'Logbook · ' + earned + ' cards'"
+          :title="'Logbook · ' + earned + (earned === 1 ? ' card' : ' cards')"
           @click="showBook()"
         >
           <BookMarked :size="18" /><span>Logbook</span>
@@ -362,8 +369,8 @@ function replay() {
         @sail="sail"
         @lift="sound('lift')"
       />
-      <div v-if="lit" class="rewards" aria-live="polite">
-        <button class="earned" @click="showBook(state.current, freshCard)">
+      <div v-if="lit && (hasCard || announcement)" class="rewards" aria-live="polite">
+        <button v-if="hasCard" class="earned" @click="showBook(state.current, freshCard)">
           <BookMarked :size="17" /> {{ freshCard ? 'New card' : 'Read card' }}
         </button>
         <button v-if="announcement" class="unlocked" @click="showVoyage">

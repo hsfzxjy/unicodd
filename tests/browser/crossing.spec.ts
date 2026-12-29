@@ -8,6 +8,7 @@ import {
   type BuntingSpec,
 } from '../../src/crossing/bunting.ts'
 import { stages } from '../../src/crossing/stages.ts'
+import { hasLogbookCard } from '../../src/crossing/logbookCards.ts'
 import { boardKind } from '../../src/crossing/rules.ts'
 import {
   cableInitial,
@@ -315,10 +316,17 @@ test('Radio shows transformed arrivals and fits the narrow viewport', async ({ p
       await page.locator(`[data-wire="${from}"]`).click()
       await page.locator(`[data-wire="${to}"]`).click()
     }
-    await page
-      .getByRole('dialog', { name: 'New card' })
-      .getByRole('button', { name: 'Sail on' })
-      .click()
+    if (hasLogbookCard(stage.name)) {
+      await page
+        .getByRole('dialog', { name: 'New card' })
+        .getByRole('button', { name: 'Sail on' })
+        .click()
+    } else {
+      await page
+        .getByRole('group', { name: 'Level controls' })
+        .getByRole('button', { name: 'Sail on' })
+        .click()
+    }
   }
   await expect(page.getByRole('heading', { name: 'Double image' })).toBeVisible()
   const a = page.locator('[data-wire="0"]')
@@ -887,9 +895,12 @@ test('Logbook opens a chapter-grouped thumbnail gallery and returns to the chose
   const gallery = dialog.locator('.book-gallery')
   await expect(gallery).toBeVisible()
   await expect(gallery.locator('[data-chapter]')).toHaveCount(2)
-  await expect(gallery.locator('[data-chapter="Lights"] .thumbnail')).toHaveCount(2)
+  await expect(gallery.locator('[data-chapter="Lights"] .thumbnail')).toHaveCount(1)
   await expect(gallery.locator('[data-chapter="Radio"] .thumbnail')).toHaveCount(1)
-  await expect(gallery.locator('.thumbnail .plate.compact')).toHaveCount(3)
+  await expect(gallery.locator('.thumbnail .plate.compact')).toHaveCount(2)
+  await expect(dialog.locator('.count')).toHaveText('2 / 27')
+  await expect(gallery.locator('[data-chapter="Lights"] h3')).toContainText('1 / 3')
+  await expect(gallery.locator('[data-card="1"]')).toHaveCount(0)
   for (const [width, height] of [
     [1280, 844],
     [390, 844],
@@ -1087,12 +1098,12 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
     await dock(page, from).click()
     await dock(page, to).click()
   }
-  const reward = page.getByRole('dialog', { name: 'New card' })
-  await expect(reward).toContainText('Crosswind')
-  await reward.getByRole('button', { name: 'Close logbook' }).click()
+  await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('dialog', { name: 'New card' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Read card' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Logbook' }).click()
-  await expect(page.locator('.thumbnail')).toHaveCount(1)
-  await expect(page.locator('.thumbnail')).toHaveAttribute('data-card', '1')
+  await expect(page.locator('.thumbnail')).toHaveCount(0)
   await page.getByRole('button', { name: 'Close logbook' }).click()
   expect(await page.evaluate(() => localStorage.getItem('unicodd.crossing.v3'))).toBe(regularSave)
 
@@ -1173,4 +1184,38 @@ test('illustrated rules are readable on phones for each mechanic', async ({ page
     await rules.getByRole('button', { name: 'Close rules' }).click()
     await expect(rules).toBeHidden()
   }
+})
+
+test('a practice stop earns no card but unlocks the next level after reload', async ({ page }) => {
+  await start(page)
+  await dock(page, 0).click()
+  await dock(page, 1).click()
+  await page
+    .getByRole('dialog', { name: 'New card' })
+    .getByRole('button', { name: 'Sail on' })
+    .click()
+  for (const [from, to] of [
+    [0, 2],
+    [1, 0],
+    [2, 1],
+  ]) {
+    await dock(page, from).click()
+    await dock(page, to).click()
+  }
+  await expect(
+    page.getByRole('group', { name: 'Level controls' }).getByRole('button', { name: 'Sail on' }),
+  ).toBeVisible()
+  await page.waitForTimeout(550)
+  await expect(page.getByRole('dialog', { name: 'New card' })).toBeHidden()
+  await expect(page.locator('.earned')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Logbook' })).toHaveAttribute('title', /1 card$/)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await expect(page.getByRole('button', { name: /Lights 3 .* Twins .* Available/ })).toBeEnabled()
+  await page.getByRole('button', { name: /Lights 3 .* Twins .* Available/ }).click()
+  await page.getByRole('button', { name: 'Logbook' }).click()
+  await expect(page.locator('.thumbnail')).toHaveCount(1)
+  await expect(page.locator('.thumbnail')).toHaveAttribute('data-card', '0')
+  await expect(page.getByRole('dialog', { name: 'Logbook' }).locator('.count')).toHaveText('1 / 27')
 })

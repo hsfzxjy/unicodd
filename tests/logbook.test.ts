@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it } from 'vitest'
 import initWasm from '../src/lib/wasm/pkg/unicodd_core.js'
 import { chapters, stages } from '../src/crossing/stages'
-import { logbookCards } from '../src/crossing/logbookCards'
+import { hasLogbookCard, logbookCards } from '../src/crossing/logbookCards'
 import { packet } from '../src/crossing/cable'
 import { observe } from '../src/crossing/bunting'
 import { proof } from '../src/crossing/mirror'
@@ -14,11 +14,18 @@ beforeAll(async () => {
 })
 
 describe('logbook cards match the authored stops', () => {
-  it('has exactly one illustrated, annotated card per stop in its own chapter', () => {
+  it('has 27 illustrated, annotated cards at the chosen discovery stops', () => {
     expect(new Set(stages.map((stage) => stage.name)).size).toBe(stages.length)
-    expect(Object.keys(logbookCards).sort()).toEqual(stages.map((s) => s.name).sort())
+    expect(Object.keys(logbookCards)).toHaveLength(27)
+    expect(
+      Object.keys(logbookCards).every((name) => stages.some((stage) => stage.name === name)),
+    ).toBe(true)
+    expect(
+      chapters.map((chapter) => chapter.stops.filter((stop) => hasLogbookCard(stop.name)).length),
+    ).toEqual([3, 4, 5, 3, 6, 4, 1, 1])
     for (const chapter of chapters) {
       for (const stop of chapter.stops) {
+        if (!hasLogbookCard(stop.name)) continue
         const card = logbookCards[stop.name]
         expect(card.chapter).toBe(chapter.name)
         expect(card.plate).toHaveLength(3)

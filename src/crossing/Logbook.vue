@@ -3,21 +3,35 @@ import { computed, nextTick, ref } from 'vue'
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from '@lucide/vue'
 import type { Port } from './voyage'
 import LogbookPlate from './LogbookPlate.vue'
-import { logbookCards } from './logbookCards'
+import { hasLogbookCard, logbookCards } from './logbookCards'
 
 const props = defineProps<{ ports: Port[]; initial: number; continueLabel?: string }>()
 const emit = defineEmits<{ close: []; proceed: [] }>()
 const current = ref(props.initial)
-const cards = computed(() =>
-  props.ports.flatMap((port) =>
-    port.completedStops.map((stage) => {
-      const index = port.stops.indexOf(stage)
-      return { stage, port, index, id: port.start + index }
-    }),
-  ),
+const groups = computed(() =>
+  props.ports.map((port) => {
+    const discoveries = port.stops.filter((stage) => hasLogbookCard(stage.name))
+    return {
+      port,
+      total: discoveries.length,
+      items: discoveries
+        .filter((stage) => port.completedStops.includes(stage))
+        .map((stage) => {
+          const index = port.stops.indexOf(stage)
+          return {
+            stage,
+            port,
+            index,
+            ordinal: discoveries.indexOf(stage) + 1,
+            id: port.start + index,
+          }
+        }),
+    }
+  }),
 )
+const cards = computed(() => groups.value.flatMap((group) => group.items))
 const card = computed(() => cards.value.find((item) => item.id === current.value))
-const total = computed(() => props.ports.reduce((sum, port) => sum + port.stops.length, 0))
+const total = computed(() => groups.value.reduce((sum, group) => sum + group.total, 0))
 const number = computed(() => cards.value.findIndex((item) => item.id === current.value))
 const book = ref<HTMLElement>()
 const focus = ref<HTMLButtonElement>()
@@ -55,7 +69,7 @@ const detail = computed(() => card.value && logbookCards[card.value.stage.name])
     <template v-if="card">
       <article class="page" :class="card.port.name">
         <div class="running">
-          {{ card.port.name }} <span>{{ String(card.index + 1).padStart(2, '0') }}</span>
+          {{ card.port.name }} <span>{{ String(card.ordinal).padStart(2, '0') }}</span>
         </div>
         <h3>{{ card.stage.name }}</h3>
         <LogbookPlate :plate="detail?.plate" :port="card.port.name" :index="card.index" />
@@ -77,33 +91,31 @@ const detail = computed(() => card.value && logbookCards[card.value.stage.name])
         </button>
       </div>
     </template>
-    <p v-else-if="!cards.length" class="blank">Every solved stop leaves a card in your logbook.</p>
+    <p v-else-if="!cards.length" class="blank">New discoveries leave cards in your logbook.</p>
     <div v-else class="book-gallery">
       <section
-        v-for="port in ports.filter((p) => p.completed)"
+        v-for="{ port, total, items } in groups.filter((group) => group.items.length)"
         :key="port.name"
         :data-chapter="port.name"
       >
         <h3>
-          {{ port.name }} <span>{{ port.completed }} / {{ port.stops.length }}</span>
+          {{ port.name }} <span>{{ items.length }} / {{ total }}</span>
         </h3>
         <div class="leaves">
           <button
-            v-for="stage in port.completedStops"
+            v-for="{ stage, index, ordinal, id } in items"
             :key="stage.name"
-            :data-card="port.start + port.stops.indexOf(stage)"
+            :data-card="id"
             :aria-label="stage.name"
             class="thumbnail"
-            @click="read(port.start + port.stops.indexOf(stage))"
+            @click="read(id)"
           >
-            <span class="thumbnail-number">{{
-              String(port.stops.indexOf(stage) + 1).padStart(2, '0')
-            }}</span>
+            <span class="thumbnail-number">{{ String(ordinal).padStart(2, '0') }}</span>
             <span class="thumbnail-title">{{ stage.name }}</span>
             <LogbookPlate
               :plate="logbookCards[stage.name]?.plate"
               :port="port.name"
-              :index="port.stops.indexOf(stage)"
+              :index="index"
               compact
             />
           </button>

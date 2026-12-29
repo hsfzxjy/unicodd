@@ -146,8 +146,8 @@ const bow = (...flags: (string | null)[]): Lookout => ({ name: 'Bow', cut: 1, fl
 export const buntingStages: Stage[] = [
   {
     name: 'One stitch',
-    radio: 'Somebody’s run a line of flags up the mast. I can see a wrench.',
-    reply: 'That’s our mechanic. I wondered where she’d got to.',
+    radio: 'Someone’s run flags up the mast. I can see a person and a wrench, but they’re apart.',
+    reply: 'That’s our mechanic. I wondered where he’d got to.',
     instruction: 'Lift a piece, then tap a gap. Make one flag.',
     fact: 'The zero-width joiner between a person and a wrench lets the sequence form a single grapheme cluster.',
     bunting: { start: '🧑🔧' + join, views: [full('🧑‍🔧')] },
@@ -181,7 +181,7 @@ export const buntingStages: Stage[] = [
   {
     name: 'From the bow',
     radio: 'I took a picture from the bow. That’s a different set of flags.',
-    reply: 'The first one’s tucked behind the mast. I see it now.',
+    reply: 'Same rope. The first little piece is hidden behind the mast.',
     instruction: 'The bow misses the first piece. Match both lines. "Any" matches one flag.',
     fact: 'Hide the first regional indicator and the remaining letters pair up from a different starting point.',
     bunting: {
@@ -195,7 +195,7 @@ export const buntingStages: Stage[] = [
   {
     name: 'Invisible knot',
     radio: 'Someone’s tied a knot halfway along. I can’t get it loose.',
-    reply: 'There’s a gap now. I can see the rope through it.',
+    reply: 'There’s a little gap now, between the cook and the mechanic.',
     instruction: 'A tied piece stays in its slot. Which invisible piece joins the pictures?',
     fact: 'A zero-width space forms a separate group here, while a zero-width joiner binds the person and tool in each emoji.',
     bunting: {
@@ -208,8 +208,8 @@ export const buntingStages: Stage[] = [
   },
   {
     name: 'Dress ship',
-    radio: 'The old camera cuts off the first three units. Has it always done that?',
-    reply: 'I can read the direction board now. Let me swing round for a better look.',
+    radio: 'The old camera’s cropped the start of the rope. The picture’s broken up.',
+    reply: 'There’s the wrench. I can read the direction board now.',
     instruction: 'The camera cuts in UTF-16 units. A double stitch takes two.',
     fact: 'The camera skips three UTF-16 code units, not three Unicode characters. A cut inside a surrogate pair is invalid.',
     bunting: {

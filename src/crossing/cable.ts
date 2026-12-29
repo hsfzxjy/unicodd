@@ -125,7 +125,7 @@ function channel(start: string[], goal: string[], forms: Gate['form'][] = []): C
 export const cableStages: Stage[] = [
   {
     name: 'Broken bearing',
-    radio: 'Tower? I’m losing you. I’ll try the spare set.',
+    radio: 'Tower? Spare set here. I’m only getting the start of your message.',
     reply: 'There you are. You sound like you’re right beside me.',
     instruction: 'Tap a queue. Preview the receivers, then tap one to send.',
     fact: 'The fish occupies two UTF-16 code units. A occupies just one, so the two cannot fit together in a two-unit packet.',
@@ -135,7 +135,7 @@ export const cableStages: Stage[] = [
   },
   {
     name: 'Cross talk',
-    radio: 'Hang on. Someone’s talking over you.',
+    radio: 'Hang on. Someone’s talking over you. One at a time, please.',
     reply: 'There. I can hear you both now.',
     instruction: 'The gate takes the longest row that fits. New arrivals go at the back.',
     fact: 'Each Unicode scalar value occupies one UTF-32 code unit, including the fish and anchor.',
@@ -154,7 +154,7 @@ export const cableStages: Stage[] = [
   },
   {
     name: 'Long wave',
-    radio: 'Listen. Is that somebody laughing?',
+    radio: 'That last call got cut off. Was that somebody laughing?',
     reply: 'That’s a familiar laugh. Give me a minute.',
     fact: 'Å takes two bytes in UTF-8 and one slot in UTF-16.',
     cable: channel(['🐟A', 'BÅ⚓', 'C'], ['A⚓', 'B', 'Å🐟C']),
@@ -164,7 +164,7 @@ export const cableStages: Stage[] = [
   {
     name: 'Wrong shore',
     radio: 'Somebody just coughed right into the mic. Who’s out there?',
-    reply: 'Well, whoever it is, they’ve got the weather set on loud.',
+    reply: 'Whoever it is, they’ve got the forecast turned up loud.',
     fact: 'The fish and lamp each occupy one UTF-32 unit. In UTF-16 the fish needs two units; the lamp needs one.',
     cable: channel(['A🐟', '灯ÅB', '⚓'], ['A', '⚓Å灯B', '🐟']),
     docks: [],
@@ -172,7 +172,7 @@ export const cableStages: Stage[] = [
   },
   {
     name: 'Double image',
-    radio: 'I’m hearing two voices now. One’s out by the point.',
+    radio: 'Same call sign on both sets. One’s coming through in two parts.',
     reply: 'That’s the fishing fleet. What are they doing out this late?',
     instruction: 'The gate measures first. Watch what the Press and Split deliver.',
     fact: 'É uses one UTF-16 code unit; decomposed E plus acute uses two. NFC and NFD preserve its canonical identity.',

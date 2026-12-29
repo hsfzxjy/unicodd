@@ -174,7 +174,7 @@ export const mirrorStages: Stage[] = [
   ),
   sign(
     'The ticket',
-    'Someone’s slipped a ticket under my door. Same name, same number.',
+    'Someone slipped a ticket under my door. Same name, but the number’s in the wrong place.',
     'I’ll keep it. Looks like she made it herself.',
     'An isolated span can move a whole number without reversing its digits.',
     { kind: 'direction', source: 'A<דנה12>B', dividers: [2, 5, 7], goal: 'AB<12הנד>' },
@@ -190,7 +190,7 @@ export const mirrorStages: Stage[] = [
   ),
   sign(
     'Red cup',
-    'He’s hung a little sign over the tea urn. I think that cup’s mine.',
+    'The sign over the tea urn has RED and CUP on different lines. That’ll be mine.',
     'It’s the chipped one. He remembers.',
     'A non-breaking space looks like an ordinary space. It keeps two words together.',
     {
@@ -207,7 +207,7 @@ export const mirrorStages: Stage[] = [
   ),
   sign(
     'By the rail',
-    'Now he’s putting up a sign on both sides of the deck.',
+    'He’s put the same sign on both sides of the deck. One board’s narrower.',
     'Hang on. What’s that clanking down below?',
     'The same non-breaking spaces can give different line breaks at different widths.',
     {

@@ -21,8 +21,8 @@ export const registryStages: Stage[] = [
   },
   {
     name: 'The little dot',
-    radio: 'Looks like the clerk’s dropped her pen. There’s a dot of ink on the register.',
-    reply: 'She’s drawn a little flag over it. I think she likes the new name.',
+    radio: 'The clerk’s pointing at the letters. Funny what difference a little dot makes.',
+    reply: 'There. Same boat, different place in the register.',
     fact: 'English lowercase turns I into i. At a Turkish pier that puts it after dotless ı.',
     fleet: {
       stamps: ['lower'],

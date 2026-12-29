@@ -123,7 +123,7 @@ export const printStages: Stage[] = [
   },
   {
     name: 'Two for one',
-    radio: 'There’s a box of brass stamps in here. You’d think Dad had bought the lot.',
+    radio: 'A whole box of brass stamps. Look, that one prints two letters at once.',
     reply: 'He made that little handle himself. See the square nail?',
     fact: 'The uppercase stamp expands ß into SS. Those two letters can then be edited separately.',
     print: ticket('ＡßⅡ', 'AsSII', 'press', 'press', 'upper', 'lower'),
@@ -132,8 +132,8 @@ export const printStages: Stage[] = [
   },
   {
     name: 'End of a word',
-    radio: 'The crew from the south quay have painted their names over the old ones.',
-    reply: 'I’ll put theirs up first. They’ve been out since dawn.',
+    radio: 'The south quay crew repainted their names. Something’s wrong with the last letter.',
+    reply: 'I’ll put theirs up first. They’ve been out all night.',
     fact: 'Greek Σ becomes ς at the end of a word. The stamp sees only the selected span.',
     print: ticket('ΟΣΟΣ', 'οςοσ', 'lower', 'lower', 'lower'),
     docks: [],

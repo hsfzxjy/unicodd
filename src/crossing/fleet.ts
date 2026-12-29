@@ -251,7 +251,7 @@ export const fleetStages: Stage[] = [
   },
   {
     name: 'Double booking',
-    radio: 'They’re taking the bell apart again. Somebody wants the rope.',
+    radio: 'They’ve finished ringing the bell. Now Lev wants its rope.',
     reply: 'Oh. They’re stringing something up between the masts.',
     fact: 'When leading letters tie at the English number pier, the numeric suffix determines the order. Å2 and A02 still tie.',
     docks: [],

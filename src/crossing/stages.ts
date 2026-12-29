@@ -62,7 +62,7 @@ const lights: Stage[] = [
   },
   {
     name: 'Rough water',
-    radio: 'I can see the lights on this side. What about the far bank?',
+    radio: 'The near lights are clear. Can you get that last little mark across the water?',
     reply: 'There. I can make out the steps now.',
     instruction: 'Waves only let letters through.',
     fact: 'The Press makes Â from A and a circumflex. Split gives the two pieces back.',
@@ -80,8 +80,8 @@ const lights: Stage[] = [
   },
   {
     name: 'Low hum',
-    radio: 'My radio’s picking up a hum. Is that coming from your end?',
-    reply: 'There it is again. Low as a bell.',
+    radio: 'Two little marks still to go. What’s that hum on your set?',
+    reply: 'Both lights are clear now. That hum’s still there, low as a bell.',
     fact: 'On A, either order of these two marks composes to Ậ. Split gives A, dot below, then circumflex.',
     docks: [
       dock('00', circumflex),
@@ -149,8 +149,8 @@ const lights: Stage[] = [
   },
   {
     name: 'Undertow',
-    radio: 'Tower, you’re breaking up. I’m going to try the other set.',
-    reply: 'Still with me? The lamps are clear. I can barely hear you.',
+    radio: 'The last lights are still wrong. You’re breaking up, Tower.',
+    reply: 'Lamps clear. I’m losing your voice. I’ll try the spare set.',
     fact: 'Split decomposes Ậ into A, dot below and circumflex in canonical order. Press can compose those pieces again.',
     docks: [
       dock('00', 'Ậ', 'Â'),

@@ -179,6 +179,7 @@ test('Radio previews each receiver’s complete resulting queue', async ({ page 
   await page.getByRole('button', { name: 'Voyage' }).click()
   await page.locator('[data-port="Radio"]').click()
   await page.getByRole('button', { name: /Broken bearing/ }).click()
+  await expect(page.locator('.radio')).toContainText(cableStages[0].radio)
   const a = page.locator('[data-wire="0"]')
   const b = page.locator('[data-wire="1"]')
   const c = page.locator('[data-wire="2"]')
@@ -219,6 +220,7 @@ test('Radio previews each receiver’s complete resulting queue', async ({ page 
   const expected = await b.locator('.queue bdi').allTextContents()
   await b.click()
   expect(await b.locator('.queue bdi').allTextContents()).toEqual(expected)
+  await expect(page.locator('.radio')).toContainText(cableStages[0].reply)
   await expect(page.locator('.queue .ghost')).toHaveCount(0)
   for (const wire of [a, b, c]) await expect(wire.locator('.capacity')).toBeHidden()
   await expect(

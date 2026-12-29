@@ -728,6 +728,8 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
   expect(Number(arrival.contact.reflection)).toBeLessThan(1)
   expect(arrival.end.reflection).toBe('1')
   await expect(page.locator('.guiding-light')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.panorama')).toHaveCSS('mask-image', /linear-gradient/)
+  await expect(page.locator('.water')).toHaveCSS('mask-image', /linear-gradient/)
   if (process.env.COVER_PREVIEW) {
     await page.locator('.guiding-light').evaluate((guide) => {
       guide.querySelector('.beam')!.getAnimations()[0].currentTime = 600
@@ -754,6 +756,7 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
   )
   for (const [width, height] of [
     [1280, 844],
+    [2048, 982],
     [390, 844],
     [320, 568],
     [844, 430],

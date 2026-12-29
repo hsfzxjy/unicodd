@@ -622,6 +622,10 @@ const birds = [
   position: absolute;
   width: 100%;
   height: var(--height);
+  /* The upper illustration and lower water meet on the flat sea colour.
+     Fade both layers at the join so fractional rasterisation cannot leave
+     a one-pixel bright seam, even at the cover's capped panorama height. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent calc(100% - 2px));
   --tower-height: 70%;
   --tower-base: 16%;
   --ferry-width: min(22vw, 220px, calc(var(--height) * 0.72));
@@ -1107,6 +1111,7 @@ const birds = [
 .water {
   top: var(--height);
   height: calc(100% - var(--height));
+  mask-image: linear-gradient(to bottom, transparent 2px, #000 16px);
   filter: brightness(var(--ambient));
   transition: filter 1.6s ease-in-out;
 }

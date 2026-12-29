@@ -216,20 +216,8 @@ const birds = [
           >
             <rect x="0" y="204" width="1200" height="48" fill="url(#mountain-water-fade)" />
           </mask>
-          <linearGradient
-            id="shore-water-shadow"
-            gradientUnits="userSpaceOnUse"
-            x1="0"
-            y1="230"
-            x2="0"
-            y2="286"
-          >
-            <stop stop-color="#102c43" stop-opacity=".56" />
-            <stop offset=".5" stop-color="#102c43" stop-opacity=".23" />
-            <stop offset="1" stop-color="#102c43" stop-opacity="0" />
-          </linearGradient>
           <filter id="shore-shadow-soften" x="-10%" y="-15%" width="120%" height="140%">
-            <feGaussianBlur stdDeviation="3.2 1.8" />
+            <feGaussianBlur stdDeviation="2.5 1.8" />
           </filter>
           <linearGradient
             id="shore-bank"
@@ -291,9 +279,14 @@ const birds = [
         </g>
         <g class="shore-reflection">
           <path
-            fill="url(#shore-water-shadow)"
+            fill="none"
+            stroke="#102c43"
+            stroke-opacity=".42"
+            stroke-width="12"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             filter="url(#shore-shadow-soften)"
-            d="M0 220L98 223 168 218 245 222 298 235Q269 257 213 258T115 274Q57 282 0 280zM1200 218L1129 225 1054 222 986 228 934 239Q984 257 1055 261T1200 283z"
+            d="M0 249L53 244Q77 241 83 236T108 228L149 234Q168 230 195 225L231 229Q244 228 254 222L309 219M1200 254L1159 252Q1143 246 1130 241L1075 245Q1060 241 1049 232L1004 233Q986 229 971 221L941 222 862 218"
           />
           <g class="reflection-ripples" fill="none" stroke="#7fa5aa" stroke-linecap="round">
             <path
@@ -376,7 +369,11 @@ const birds = [
           d="M0 58L39 49 79 45 97 52 151 55 193 55 173 64 153 62 136 67 116 64 95 69 0 69z"
         />
       </svg>
-      <div class="guiding-light" :style="beamStyle">
+      <div
+        class="guiding-light"
+        :class="{ ready: !!beamStyle['--beam-height'] }"
+        :style="beamStyle"
+      >
         <i ref="beamSource" class="beam-marker source"></i>
         <i ref="beamTarget" class="beam-marker target"></i>
         <div class="light-ray">
@@ -868,6 +865,40 @@ const birds = [
   opacity: calc(0.85 * var(--lamp));
   transition: opacity 1.6s ease-in-out;
   pointer-events: none;
+}
+.guiding-light:not(.ready) {
+  visibility: hidden;
+}
+/* On the cover, aim first and reveal the beam along that fixed axis.
+   Do not interpolate its angle from the unmeasured initial layout. */
+.intro .guiding-light {
+  animation: none;
+}
+.intro .light-ray,
+.intro .beam-spot {
+  transition: none;
+}
+.intro .guiding-light.ready .beam {
+  animation: beam-arrival 1.2s cubic-bezier(0.25, 0.55, 0.45, 1) both;
+}
+.intro .guiding-light.ready .beam-spot {
+  animation: reflected-arrival 0.42s 1.2s ease-out both;
+}
+@keyframes beam-arrival {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes reflected-arrival {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .beam-marker {
   position: absolute;

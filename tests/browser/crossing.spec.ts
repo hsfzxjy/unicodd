@@ -693,6 +693,35 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
     'Guide UNICODD through the night.',
   ])
   await expect(name).toHaveText('UNICODD')
+  await expect(page.locator('.guiding-light')).toHaveClass(/ready/)
+  const arrival = await page.locator('.guiding-light').evaluate((guide) => {
+    const ray = guide.querySelector('.light-ray')!
+    const beam = guide.querySelector('.beam')!
+    const spot = guide.querySelector('.beam-spot')!
+    const [beamAnimation] = beam.getAnimations()
+    const [spotAnimation] = spot.getAnimations()
+    beamAnimation.pause()
+    spotAnimation.pause()
+    const sample = (time: number) => {
+      beamAnimation.currentTime = time
+      spotAnimation.currentTime = time
+      return {
+        angle: getComputedStyle(ray).transform,
+        clip: getComputedStyle(beam).clipPath,
+        reflection: getComputedStyle(spot).opacity,
+      }
+    }
+    return { start: sample(0), middle: sample(600), end: sample(1620) }
+  })
+  expect(arrival.start.clip).toContain('100%')
+  expect(arrival.middle.clip).not.toBe(arrival.start.clip)
+  expect(arrival.end.clip).not.toBe(arrival.middle.clip)
+  expect(arrival.start.angle).toBe(arrival.middle.angle)
+  expect(arrival.middle.angle).toBe(arrival.end.angle)
+  expect(arrival.start.reflection).toBe('0')
+  expect(arrival.middle.reflection).toBe('0')
+  expect(arrival.end.reflection).toBe('1')
+  await expect(page.locator('.guiding-light')).toHaveCSS('animation-name', 'none')
   await expect(page.locator('.ferry-reflection .reflection-ripples path')).toHaveCount(58)
   await expect(page.locator('.tower-reflection .reflection-ripples path')).toHaveCount(31)
   await expect(page.locator('.mountain-reflection use')).toHaveCount(2)

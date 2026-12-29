@@ -668,7 +668,7 @@ test('UNICODD title screen presents the named ferry and story consistently', asy
     'Last watch in the lighthouse.',
     'Last crossing for your sister Nell.',
     'No channel lights remain in sight.',
-    'Guide UNICODD home through the night.',
+    'Guide UNICODD through the night.',
   ])
   await expect(name).toHaveText('UNICODD')
   for (const [width, height] of [

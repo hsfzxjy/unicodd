@@ -287,7 +287,7 @@ function replay() {
         <span>Last watch in the lighthouse.</span>
         <span>Last crossing for your sister Nell.</span>
         <span>No channel lights remain in sight.</span>
-        <span>Guide UNICODD home through the night.</span>
+        <span>Guide UNICODD through the night.</span>
       </p>
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />

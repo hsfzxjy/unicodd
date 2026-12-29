@@ -33,7 +33,7 @@ const lightingStyle = computed(() => ({
   '--moon-reflection-x': (light.value.moonX - 42) * 12 + 'px',
   '--sun-reflection-x': (light.value.sunX - 42) * 12 + 'px',
 }))
-const home = computed(() => props.ending || (crossing.value === 1 && props.lit))
+const home = computed(() => props.ending)
 
 const panorama = ref<HTMLElement>()
 const beamSource = ref<HTMLElement>()

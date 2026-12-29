@@ -92,7 +92,8 @@ const position = computed(() => log.value.frames[log.value.cursor])
 const lit = computed(() => !!stage.value && solved(stage.value, position.value, props.norm))
 const ending = computed(() => state.current === stages.length)
 const home = chapters.find((port) => port.name === 'Fleet')!.stops.at(-1)!
-const progress = computed(() => storyProgress(state.current, lit.value))
+// Sailing is driven by arrival at a new stop, never by solving the current board.
+const progress = computed(() => storyProgress(state.current))
 const dialog = ref<HTMLDialogElement>()
 const book = ref<HTMLDialogElement>()
 const cardIndex = ref(-1)

@@ -200,13 +200,12 @@ const mainStops = chapters
   .filter((chapter) => !chapter.requires)
   .flatMap((chapter) => chapter.stops)
 
-export function storyProgress(index: number, lit: boolean): number {
+export function storyProgress(index: number): number {
   if (index < 0) return 0
   if (index >= stages.length) return 1
   const stage = stages[index]
   const chapter = chapters.find((port) => port.stops.includes(stage))!
-  const advance = lit ? 1 : 0
-  if (!chapter.requires) return (mainStops.indexOf(stage) + advance) / mainStops.length
+  if (!chapter.requires) return mainStops.indexOf(stage) / mainStops.length
 
   const latest = Math.max(
     0,
@@ -217,5 +216,5 @@ export function storyProgress(index: number, lit: boolean): number {
   )
   const start = latest / mainStops.length
   const step = Math.min(0.02, (1 - start) / chapter.stops.length)
-  return start + (chapter.stops.indexOf(stage) + advance) * step
+  return start + chapter.stops.indexOf(stage) * step
 }

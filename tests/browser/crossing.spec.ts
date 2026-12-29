@@ -39,6 +39,17 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
     return r.left + r.width / 2
   }
   const initialAim = await marker.evaluate(centerX)
+  const coast = page.locator('.coast')
+  const ferry = page.locator('.ferry')
+  const ferryX = () => ferry.evaluate((e) => e.getBoundingClientRect().left)
+  // The cover-to-game entrance has its own positional transition.
+  await ferry.evaluate(async (e) => {
+    await Promise.all(e.getAnimations().map((animation) => animation.finished))
+  })
+  const initialFerry = await ferryX()
+  const initialProgress = await coast.evaluate((e) =>
+    getComputedStyle(e).getPropertyValue('--boat-progress'),
+  )
   await expect
     .poll(async () => Math.abs((await spot.evaluate(centerX)) - (await marker.evaluate(centerX))))
     .toBeLessThan(3)
@@ -68,7 +79,9 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await expect(reward).toBeVisible()
   await expect(reward).toHaveCSS('animation-name', 'reward-card-pop')
   await expect(reward).toContainText('U+0301')
-  await expect.poll(() => spot.evaluate(centerX)).toBeGreaterThan(initialAim)
+  // The reward opens at the solved stop; neither the ferry nor its destination advances.
+  await expect(coast).toHaveCSS('--boat-progress', initialProgress)
+  expect(Math.abs((await ferryX()) - initialFerry)).toBeLessThan(1)
   await expect(reward.getByRole('button', { name: 'Sail on' })).toBeVisible()
   await reward.getByRole('button', { name: 'Close logbook' }).click()
   const next = page.getByRole('button', { name: 'Sail on' })
@@ -79,7 +92,11 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await page.getByRole('button', { name: 'Redo' }).click()
   await page.waitForTimeout(500)
   await expect(reward).toBeHidden()
+  await expect(coast).toHaveCSS('--boat-progress', initialProgress)
   await next.click()
+  await expect(coast).not.toHaveCSS('--boat-progress', initialProgress)
+  await expect.poll(ferryX).toBeGreaterThan(initialFerry + 1)
+  await expect.poll(() => spot.evaluate(centerX)).toBeGreaterThan(initialAim)
   await expect(dock(page, 0).locator('.tabs .top')).toBeVisible()
   await expect(dock(page, 0).locator('.tabs .top svg')).toHaveCount(0)
   await dock(page, 0).click()

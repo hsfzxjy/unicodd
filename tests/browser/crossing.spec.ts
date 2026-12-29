@@ -151,6 +151,7 @@ test('Radio previews each receiver’s complete resulting queue', async ({ page 
   const b = page.locator('[data-wire="1"]')
   const c = page.locator('[data-wire="2"]')
   const before = await b.locator('.queue bdi').allTextContents()
+  await expect(page.locator('.queue .cell.front')).toHaveCount(0)
   for (const wire of [a, b, c]) await expect(wire.locator('.capacity')).toBeHidden()
   await c.click()
   await expect(a.locator('.capacity')).toBeVisible()

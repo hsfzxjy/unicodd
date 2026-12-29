@@ -185,7 +185,7 @@ function choose(row: number) {
               v-for="(letter, j) in [...group]"
               :key="j"
               class="cell"
-              :class="{ front: i === 0 && j === 0 && i < wire.stable, ghost: i >= wire.stable }"
+              :class="{ ghost: i >= wire.stable }"
             >
               <bdi>{{ glyph(letter) }}</bdi>
             </span>
@@ -384,11 +384,6 @@ function choose(row: number) {
 .queue .group,
 .queue .cell {
   min-width: 0;
-}
-.cell.front {
-  border-color: #90e9db;
-  background: #225061;
-  color: #e9fff7;
 }
 .active .cell {
   background: #0c2635;

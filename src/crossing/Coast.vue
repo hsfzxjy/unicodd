@@ -121,6 +121,7 @@ const guideGlints = scatter(48, 19)
 const ferryGlints = scatter(58, 47)
 const towerGlints = scatter(31, 61)
 const shoreGlints = scatter(82, 117)
+const trawlerGlints = [scatter(22, 127), scatter(22, 139)]
 const pines = scatter(66, 77)
 const birds = [
   [0, 0, 1],
@@ -227,6 +228,21 @@ const birds = [
             <stop offset=".5" stop-color="#102c43" stop-opacity=".23" />
             <stop offset="1" stop-color="#102c43" stop-opacity="0" />
           </linearGradient>
+          <filter id="shore-shadow-soften" x="-10%" y="-15%" width="120%" height="140%">
+            <feGaussianBlur stdDeviation="3.2 1.8" />
+          </filter>
+          <linearGradient
+            id="shore-bank"
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1="207"
+            x2="0"
+            y2="258"
+          >
+            <stop stop-color="#0b253c" />
+            <stop offset=".64" stop-color="#102a3d" />
+            <stop offset="1" stop-color="#173848" />
+          </linearGradient>
         </defs>
         <g fill="#ffd7a3" class="horizon-light">
           <path
@@ -272,6 +288,7 @@ const birds = [
         <g class="shore-reflection">
           <path
             fill="url(#shore-water-shadow)"
+            filter="url(#shore-shadow-soften)"
             d="M0 220L98 223 168 218 245 222 298 235Q269 257 213 258T115 274Q57 282 0 280zM1200 218L1129 225 1054 222 986 228 934 239Q984 257 1055 261T1200 283z"
           />
           <g class="reflection-ripples" fill="none" stroke="#7fa5aa" stroke-linecap="round">
@@ -298,12 +315,13 @@ const birds = [
             d="M0-29L-5-15 -2-16 -8-8 -4-9 -10-1 -1-3 -1 9H1V-3L9-1 4-9 7-8 2-16 5-15z"
           />
           <path
-            d="M0 116L108 161 124 157 155 182 181 182 219 207 245 208 254 221 238 230 195 225 149 234 95 225 69 242 0 249zM1200 123L1160 147 1123 172 1096 180 1078 203 1036 202 999 215 971 221 1004 233 1049 232 1064 247 1130 241 1152 255 1200 254z"
+            fill="url(#shore-bank)"
+            d="M0 116L108 161 124 157 155 182 181 182 219 207 245 208 254 221Q242 228 231 229L195 225Q168 232 149 234L108 228Q93 228 83 236T53 244L0 249zM1200 123L1160 147 1123 172 1096 180 1078 203 1036 202 999 215 971 221Q986 229 1004 233L1049 232Q1060 241 1075 245L1130 241Q1143 246 1159 252L1200 254z"
           />
         </g>
-        <g fill="#578298">
+        <g fill="#426276" opacity=".6">
           <path
-            d="M0 210L37 206 57 217 93 218 109 222 58 221 32 216zM147 225L207 216 224 223 249 228 179 224zM1091 218L1116 195 1143 189 1129 205 1188 201 1145 210 1133 216z"
+            d="M5 212L29 205 43 211 38 215 15 217zM49 218L66 211 82 217 72 220zM153 225L174 217 191 219 183 225zM196 221L208 216 219 222 208 225zM1096 212L1117 197 1133 193 1128 205 1113 214zM1144 210L1164 202 1178 205 1167 211z"
           />
         </g>
       </svg>
@@ -453,7 +471,21 @@ const birds = [
             d="M27 17V3L9 22M27 7L42 22M16 13H31M42 22V14"
           />
           <path fill="#ffca75" d="M23 18H27V21H23zM29 18H33V21H29z" />
-          <path fill="#97c5c6" d="M1 29H52L44 31 16 30 9 32 0 31z" />
+          <g
+            class="trawler-reflection reflection-ripples"
+            fill="none"
+            stroke="#c9c3a2"
+            stroke-linecap="round"
+          >
+            <path
+              v-for="(glint, i) in trawlerGlints[0]"
+              :key="i"
+              :transform="`translate(${9 + glint.x * 46} ${29.2 + glint.y * 4.2})`"
+              :d="`M0 0h${1.5 + glint.length * 5}`"
+              :opacity="(1 - glint.y) * (0.15 + glint.opacity * 0.5)"
+              :stroke-width="0.35 + glint.length * 0.3"
+            />
+          </g>
           <circle cx="56" cy="18" r="2.1" fill="#fffde7" />
         </svg>
         <svg viewBox="0 0 64 34">
@@ -465,7 +497,21 @@ const birds = [
             d="M36 15V4M36 7L18 22M9 19V8H20V21M6 9H22M43 22V14H54"
           />
           <path fill="#ffca75" d="M28 17H32V20H28zM34 17H38V20H34z" />
-          <path fill="#97c5c6" d="M4 28H50L39 30H18L23 32 3 31z" />
+          <g
+            class="trawler-reflection reflection-ripples"
+            fill="none"
+            stroke="#c9c3a2"
+            stroke-linecap="round"
+          >
+            <path
+              v-for="(glint, i) in trawlerGlints[1]"
+              :key="i"
+              :transform="`translate(${9 + glint.x * 46} ${29.2 + glint.y * 4.2})`"
+              :d="`M0 0h${1.5 + glint.length * 5}`"
+              :opacity="(1 - glint.y) * (0.15 + glint.opacity * 0.5)"
+              :stroke-width="0.35 + glint.length * 0.3"
+            />
+          </g>
           <circle cx="58" cy="19" r="2.1" fill="#fffde7" />
         </svg>
       </div>
@@ -915,11 +961,18 @@ const birds = [
   right: min(17vw, 18vh);
   bottom: 0;
   width: min(8vw, 8vh);
+  overflow: visible;
 }
 .trawlers svg + svg {
   right: min(12vw, 12vh);
   bottom: 1.2vh;
   width: min(5.5vw, 6vh);
+}
+.trawler-reflection {
+  opacity: calc(0.72 - var(--dawn) * 0.35);
+}
+.trawlers svg + svg .trawler-reflection {
+  animation-delay: -2s;
 }
 .trawlers circle {
   filter: drop-shadow(0 0 3px #fffada);

@@ -827,6 +827,10 @@ test('guiding light shrinks while keeping a fixed water gap throughout the voyag
       )
       await page.reload()
       await expect(page.locator('.beam-spot')).toBeVisible()
+      if (stop >= 12) {
+        await expect(page.locator('.trawler-reflection')).toHaveCount(2)
+        await expect(page.locator('.trawler-reflection path')).toHaveCount(44)
+      }
       // Freeze the small sway at the same point; it is intentionally independent of progress.
       await page.locator('.guiding-light').evaluate((guide) => {
         for (const animation of guide.getAnimations()) {

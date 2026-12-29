@@ -285,7 +285,28 @@ function replay() {
             fill="currentColor"
           />
         </svg>
-        <span v-if="state.current >= 0">UNICODD</span>
+        <nav v-if="state.current >= 0 && !ending" class="play-links" aria-label="GitHub links">
+          <a
+            class="project-link"
+            href="https://github.com/hsfzxjy/unicodd"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Project on GitHub"
+            title="Project on GitHub"
+          >
+            UNICODD <ExternalLink :size="12" aria-hidden="true" />
+          </a>
+          <a
+            class="author-link"
+            href="https://github.com/hsfzxjy"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Author on GitHub"
+          >
+            By hsfzxjy <ExternalLink :size="11" aria-hidden="true" />
+          </a>
+        </nav>
+        <span v-else-if="ending">UNICODD</span>
       </div>
       <div class="tools">
         <button aria-label="Settings" title="Settings" @click="showSettings">

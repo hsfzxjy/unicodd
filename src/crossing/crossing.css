@@ -104,6 +104,59 @@ header {
 .brand svg {
   color: #ffde9a;
 }
+.play-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.play-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  white-space: nowrap;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  text-shadow:
+    0 1px 3px #071725,
+    0 0 4px #071725;
+}
+.play-links svg {
+  filter: drop-shadow(0 0 1.5px #071725) drop-shadow(0 1px 1px #071725);
+}
+.play-links .project-link {
+  color: #fff3d4;
+}
+.play-links .author-link {
+  color: #b5d7d4;
+  font-size: 12px;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.play-links a:hover,
+.play-links a:focus-visible {
+  color: #ffda90;
+  text-decoration: underline;
+}
+.play-links a:focus-visible {
+  outline: 2px solid #93f4e3;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+@media (max-width: 610px) {
+  .play-links {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .play-links a {
+    min-height: 20px;
+    line-height: 1.2;
+  }
+  .play-links .project-link {
+    letter-spacing: 0.08em;
+  }
+}
 .voyage {
   padding-right: 0;
 }

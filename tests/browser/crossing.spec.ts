@@ -1265,3 +1265,35 @@ test('Expert stays a separate optional tab in the Voyage map on a short phone', 
   await expect(voyage.locator('.summary')).toHaveText('0 / 47')
   await expect(voyage.locator('[data-route="main"]')).toHaveCount(6)
 })
+
+test('GitHub profile and project remain accessible in the game header', async ({
+  page,
+}, testInfo) => {
+  await start(page)
+  const nav = page.locator('header').getByRole('navigation', { name: 'GitHub links' })
+  const profile = nav.getByRole('link', { name: 'By hsfzxjy' })
+  const source = nav.getByRole('link', { name: 'Project on GitHub' })
+  await expect(profile).toHaveAttribute('href', 'https://github.com/hsfzxjy')
+  await expect(source).toHaveAttribute('href', 'https://github.com/hsfzxjy/unicodd')
+  for (const link of [profile, source]) {
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport)
+    for (const link of [profile, source]) await expect(link).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Voyage' })).toBeInViewport()
+    expect(
+      await page.locator('header').evaluate((e) => {
+        const nav = e.querySelector('.brand')!.getBoundingClientRect()
+        const tools = e.querySelector('.tools')!.getBoundingClientRect()
+        return nav.right <= tools.left && nav.left >= 0 && tools.right <= innerWidth
+      }),
+    ).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('github-header-' + viewport.width + '.png') })
+  }
+})

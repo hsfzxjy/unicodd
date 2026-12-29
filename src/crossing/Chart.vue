@@ -226,9 +226,8 @@ function requirements(item: Port) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 8px;
+  padding: 14px 18px 8px;
   border-bottom: 1px solid #345564;
-  margin-bottom: 12px;
   background: #102f40;
 }
 .chart-toolbar h2 {
@@ -255,6 +254,7 @@ function requirements(item: Port) {
 .overview {
   display: grid;
   gap: 9px;
+  padding: 12px 18px 14px;
 }
 .route-map {
   position: relative;
@@ -478,7 +478,7 @@ function requirements(item: Port) {
 }
 @media (max-width: 680px) {
   .route-map {
-    height: 740px;
+    height: 610px;
     background-size: 20px 20px;
   }
   .desktop-route {
@@ -491,8 +491,8 @@ function requirements(item: Port) {
     left: var(--mobile-x);
     top: var(--mobile-y);
     width: 54%;
-    padding: 7px;
-    gap: 5px;
+    padding: 5px;
+    gap: 4px;
   }
   .port.side {
     width: 34%;
@@ -501,13 +501,17 @@ function requirements(item: Port) {
     gap: 4px;
   }
   .port-heading strong {
-    font-size: 17px;
+    font-size: 15px;
+  }
+  .stop-grid {
+    gap: 3px;
   }
   .stop-node {
-    min-height: 34px;
+    min-height: 28px;
+    font-size: 12px;
   }
   .port.side .stop-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .port.side .port-heading {
     flex-wrap: wrap;
@@ -515,7 +519,7 @@ function requirements(item: Port) {
   }
   .port.side .port-heading strong {
     flex: 1 0 100%;
-    font-size: 16px;
+    font-size: 15px;
   }
   .port.side .side-icon {
     display: none;
@@ -524,20 +528,22 @@ function requirements(item: Port) {
     order: 2;
   }
   .requirements {
-    gap: 4px;
-    font-size: 10px;
+    gap: 3px;
+    font-size: 9px;
   }
   .requirements span {
     flex: 1 0 100%;
   }
   .overview {
-    gap: 7px;
+    gap: 5px;
+    padding: 8px 10px 10px;
   }
   .chart-toolbar {
-    gap: 6px;
+    gap: 5px;
+    padding: 10px 10px 4px;
   }
   .chart-toolbar h2 {
-    font-size: 27px;
+    font-size: 24px;
   }
 }
 @media (max-width: 355px) {
@@ -545,7 +551,7 @@ function requirements(item: Port) {
     padding: 5px;
   }
   .port-heading strong {
-    font-size: 15px;
+    font-size: 14px;
   }
   .port.side .port-heading strong {
     font-size: 14px;
@@ -560,7 +566,7 @@ function requirements(item: Port) {
     gap: 3px;
   }
   .stop-node {
-    min-height: 32px;
+    min-height: 28px;
   }
   .node-mark {
     right: 1px;

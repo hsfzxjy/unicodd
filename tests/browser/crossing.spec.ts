@@ -452,6 +452,19 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
         ).toBe(true)
       }
   }
+  // On a shorter viewport the toolbar must seal the dialog's upper edge while scrolling.
+  await page.setViewportSize({ width: 390, height: 568 })
+  await voyage.evaluate((el) => (el.scrollTop = 170))
+  const pinned = await voyage.evaluate((el) => {
+    const toolbar = el.querySelector('.chart-toolbar')!.getBoundingClientRect()
+    const dialog = el.getBoundingClientRect()
+    return { scroll: el.scrollTop, gap: toolbar.top - dialog.top }
+  })
+  expect(pinned.scroll).toBeGreaterThan(0)
+  expect(pinned.gap).toBeLessThanOrEqual(2)
+  if (process.env.VOYAGE_PREVIEW)
+    await page.screenshot({ path: testInfo.outputPath('voyage-scrolled.png') })
+  await voyage.evaluate((el) => (el.scrollTop = 0))
   await expect(voyage.locator('[data-port="Narrows"] .requirements')).toBeVisible()
   await expect(voyage.getByRole('button', { name: /Two flags/ })).toBeDisabled()
   await expect(voyage.locator('.stop-node')).toHaveCount(stages.length)

@@ -1,13 +1,13 @@
 type Cue = 'lift' | 'drop' | 'press' | 'split' | 'lit' | 'sail'
 
-let enabled = true
+let volume = 1
 let context: AudioContext | undefined
 let output: GainNode | undefined
 let grain: AudioBuffer | undefined
 
-export function setSound(value: boolean): void {
-  enabled = value
-  if (output && context) output.gain.setTargetAtTime(value ? 1 : 0, context.currentTime, 0.008)
+export function setSoundVolume(value: number): void {
+  volume = Math.min(1, Math.max(0, value))
+  if (output && context) output.gain.setTargetAtTime(volume, context.currentTime, 0.008)
 }
 
 // Each cue has a short attack and an independent decay. Disconnect voices as they finish.
@@ -98,11 +98,12 @@ function play(ctx: AudioContext, bus: GainNode, cue: Cue) {
 }
 
 export function sound(cue: Cue): void {
-  if (!enabled || typeof AudioContext === 'undefined') return
+  if (!volume || typeof AudioContext === 'undefined') return
   try {
     if (!context) {
       context = new AudioContext()
       output = context.createGain()
+      output.gain.value = volume
       output.connect(context.destination)
     }
     if (!output) return

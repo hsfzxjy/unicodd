@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { Check, Flag, MoveLeft } from '@lucide/vue'
 import type { Board, Normalize, Stage } from './rules'
 import { fleetMove, fleetStamps, order, pierName, stampAction, unpack } from './fleet'
 import { dieNames } from './print'
 
+import { motionPreference } from './preferences'
+
+const reduceMotion = inject(motionPreference, ref(false))
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
 const fleet = computed(() => props.stage.fleet!)
@@ -108,7 +111,7 @@ function positions() {
   return bounds
 }
 function settle(previous: Map<string, DOMRect>) {
-  if (!root.value) return
+  if (!root.value || reduceMotion.value) return
   for (const element of root.value.querySelectorAll<HTMLElement>('[data-boat]')) {
     const before = previous.get(element.dataset.boat!)
     if (!before) continue

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { Flag, Minus, Plus } from '@lucide/vue'
 import type { Board, Normalize, Stage } from './rules'
 import { dieNames, printMove, stamp } from './print'
 
+import { motionPreference } from './preferences'
+
+const reduceMotion = inject(motionPreference, ref(false))
 const props = defineProps<{ stage: Stage; board: Board; lit: boolean; norm: Normalize }>()
 const emit = defineEmits<{ lift: []; sail: [from: number, to: number, board: Board] }>()
 const spec = computed(() => props.stage.print!)
@@ -14,6 +17,9 @@ const anchor = ref<number>()
 const end = ref<number>()
 const error = ref('')
 const press = ref<number>()
+watch(reduceMotion, (reduced) => {
+  if (reduced) press.value = undefined
+})
 const selected = computed(() => {
   if (anchor.value === undefined) return
   const other = end.value ?? anchor.value
@@ -90,7 +96,7 @@ function apply(index: number) {
     error.value = result.error
     return
   }
-  press.value = index
+  press.value = reduceMotion.value ? undefined : index
   emit('sail', range.index, index, result.board)
   reset()
 }

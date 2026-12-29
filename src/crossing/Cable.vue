@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { ArrowRight, Check, Flag, Radio, X } from '@lucide/vue'
 import { cableMove, clusters, packet } from './cable'
 import type { Board, Normalize, Stage } from './rules'
 
+import { motionPreference } from './preferences'
+
+const reduceMotion = inject(motionPreference, ref(false))
 const props = defineProps<{ stage: Stage; board: Board; lit: boolean; norm: Normalize }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
 const spec = computed(() => props.stage.cable!)
 const source = ref<number>()
 const arrival = ref<number>()
+watch(reduceMotion, (reduced) => {
+  if (reduced) arrival.value = undefined
+})
 const error = ref('')
 const wireName = (index: number) => String.fromCharCode(65 + index)
 const grouped = computed(() => spec.value.lines.some((gate) => gate.encoding === 'Grapheme'))
@@ -116,7 +122,7 @@ function choose(row: number) {
     error.value = result.error
     return
   }
-  arrival.value = row
+  arrival.value = reduceMotion.value ? undefined : row
   emit('sail', source.value, row, result.board)
   reset()
 }

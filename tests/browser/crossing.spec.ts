@@ -63,8 +63,11 @@ test('keyboard selection, cancellation and sound preference survive navigation',
   page,
 }) => {
   await start(page)
-  await page.getByRole('button', { name: 'Sound' }).click()
-  await page.getByRole('button', { name: 'Music' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await settings.getByRole('slider', { name: 'Sound effects volume' }).press('Home')
+  await settings.getByRole('slider', { name: 'Music volume' }).press('Home')
+  await settings.getByRole('button', { name: 'Done' }).click()
   await dock(page, 0).focus()
   await page.keyboard.press('Space')
   await expect(dock(page, 0)).toHaveAttribute('aria-pressed', 'true')
@@ -78,8 +81,10 @@ test('keyboard selection, cancellation and sound preference survive navigation',
   await expect(reward.getByRole('button', { name: 'Sail on' })).toBeFocused()
   await page.keyboard.press('Escape')
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByRole('button', { name: 'Music' })).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(settings.getByRole('slider', { name: 'Sound effects volume' })).toHaveValue('0')
+  await expect(settings.getByRole('slider', { name: 'Music volume' })).toHaveValue('0')
+  await settings.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
 })
 
@@ -281,4 +286,80 @@ test('game animations still play with system reduced motion enabled', async ({ p
   await reward.getByRole('button', { name: 'Sail on' }).click()
   await expect(reward).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+})
+
+test('settings migrate mute preferences, adjust volumes and persist game-only reduced motion', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    // Observe the actual audio element and effects master gain, not just stored slider values.
+    const audio = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume')!
+    Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+      ...audio,
+      set(this: HTMLMediaElement, value: number) {
+        audio.set!.call(this, value)
+        Object.defineProperty(window, '__testMusic', { value: this, configurable: true })
+      },
+    })
+    const createGain = AudioContext.prototype.createGain
+    AudioContext.prototype.createGain = function () {
+      const gain = createGain.call(this)
+      if (!('__testEffects' in window))
+        Object.defineProperty(window, '__testEffects', { value: gain })
+      return gain
+    }
+    if (!localStorage.getItem('unicodd.crossing.settings')) {
+      localStorage.setItem('unicodd.crossing.music', 'off')
+      localStorage.setItem('unicodd.crossing.sound', 'on')
+    }
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await start(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const music = settings.getByRole('slider', { name: 'Music volume' })
+  const effects = settings.getByRole('slider', { name: 'Sound effects volume' })
+  const motion = settings.getByRole('switch', { name: 'Reduce motion' })
+  await expect(music).toHaveValue('0')
+  await expect(effects).toHaveValue('100')
+  await expect(motion).toHaveAttribute('aria-checked', 'false')
+  await music.fill('35')
+  await effects.fill('65')
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const audio = (window as unknown as { __testMusic: HTMLMediaElement }).__testMusic
+        return Math.round(audio.volume * 100)
+      }),
+    )
+    .toBe(35)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const effects = (window as unknown as { __testEffects: GainNode }).__testEffects
+        return Math.round(effects.gain.value * 100)
+      }),
+    )
+    .toBe(65)
+  await motion.click()
+  await expect(motion).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('.clouds path').first()).toHaveCSS('animation-name', 'none')
+  await settings.getByRole('button', { name: 'Done' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(music).toHaveValue('35')
+  await expect(effects).toHaveValue('65')
+  await expect(motion).toHaveAttribute('aria-checked', 'true')
+  await settings.getByRole('button', { name: 'Done' }).click()
+  await dock(page, 0).click()
+  await dock(page, 1).click()
+  const reward = page.getByRole('dialog', { name: 'New card' })
+  await expect(reward).toBeVisible()
+  await expect(reward).toHaveCSS('animation-name', 'none')
+  await reward.getByRole('button', { name: 'Sail on' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await motion.click()
+  await expect(page.locator('.clouds path').first()).not.toHaveCSS('animation-name', 'none')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })

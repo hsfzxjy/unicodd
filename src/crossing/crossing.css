@@ -399,9 +399,6 @@ dialog [aria-current] {
     opacity: 1;
   }
 }
-.tools .silenced {
-  opacity: 0.44;
-}
 .tools .logbook {
   color: #ffda92;
 }
@@ -467,4 +464,88 @@ dialog [aria-current] {
   .tools .voyage {
     gap: 4px;
   }
+}
+
+.settings-dialog {
+  width: min(92%, 390px);
+}
+.settings-controls {
+  display: grid;
+  gap: 19px;
+  padding: 19px 0 16px;
+}
+.volume-control {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.volume-control span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.volume-control svg {
+  color: #8fd8cb;
+}
+.volume-control output {
+  color: #c6e2df;
+  font-variant-numeric: tabular-nums;
+}
+.volume-control input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  height: 28px;
+  accent-color: #81deca;
+  cursor: pointer;
+}
+.volume-control input:focus-visible {
+  outline: 2px solid #93f4e3;
+  outline-offset: 3px;
+}
+.motion-toggle {
+  justify-content: space-between;
+  padding: 9px 0 0;
+  border-top: 1px solid #365563;
+  border-radius: 0;
+}
+.toggle-track {
+  width: 38px;
+  height: 22px;
+  display: grid;
+  align-items: center;
+  padding: 3px;
+  border-radius: 12px;
+  background: #264957;
+  border: 1px solid #527b82;
+}
+.toggle-track i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #bfd6d4;
+}
+.motion-toggle[aria-checked='true'] .toggle-track {
+  background: #21635f;
+  border-color: #81deca;
+}
+.motion-toggle[aria-checked='true'] .toggle-track i {
+  justify-self: end;
+  background: #b8ffef;
+}
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+/* This is an explicit in-game choice, not the OS preference. */
+.sea.reduce-motion,
+.sea.reduce-motion *,
+.sea.reduce-motion *::before,
+.sea.reduce-motion *::after,
+.sea.reduce-motion dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
 }

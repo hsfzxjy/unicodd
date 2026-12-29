@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { Flag, Check, ArrowDown, X } from '@lucide/vue'
 import { cargo, isMark, matched, move, type Board, type Normalize, type Stage } from './rules'
 
+import { motionPreference } from './preferences'
+
+const reduceMotion = inject(motionPreference, ref(false))
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
 const chart = ref<HTMLElement>()
@@ -11,6 +14,9 @@ const error = ref('')
 const drag = ref<{ id: number; source: number; x: number; y: number; active: boolean }>()
 const flight = ref<HTMLElement>()
 const travel = ref<Animation>()
+watch(reduceMotion, (reduced) => {
+  if (reduced) travel.value?.cancel()
+})
 const piece = computed(() =>
   selected.value === undefined ? '' : cargo(props.board[selected.value]),
 )
@@ -111,7 +117,7 @@ function center(index: number) {
   return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }
 }
 function fly(from: number, to: number, value: string) {
-  if (!flight.value) return
+  if (!flight.value || reduceMotion.value) return
   const a = center(from)
   const b = center(to)
   const token = flight.value

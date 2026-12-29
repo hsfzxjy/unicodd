@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, reactive, ref, toRef, watch } from 'vue'
 import {
   Map,
   Radio,
@@ -8,15 +8,16 @@ import {
   RotateCcw,
   X,
   Music,
-  Music2,
   BookMarked,
   ChevronRight,
   Volume2,
-  VolumeX,
   BookOpen,
+  Settings,
+  Check,
 } from '@lucide/vue'
-import { sound, setSound } from './foley'
-import { setMusic } from './music'
+import { sound, setSoundVolume } from './foley'
+import { setMusicVolume } from './music'
+import { loadPreferences, motionPreference, savePreferences } from './preferences'
 import Chart from './Chart.vue'
 import Logbook from './Logbook.vue'
 import Coast from './Coast.vue'
@@ -98,36 +99,23 @@ function showBook(index = -1, reward = false) {
 const keyDialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
 const revision = ref(0)
-const audible = ref(true)
-const music = ref(true)
-const musicKey = 'unicodd.crossing.music'
-const soundKey = 'unicodd.crossing.sound'
-try {
-  audible.value = localStorage.getItem(soundKey) !== 'off'
-  music.value = localStorage.getItem(musicKey) !== 'off'
-} catch {
-  // Use the default when browser storage is disabled.
-}
-setSound(audible.value)
-setMusic(music.value)
-function toggleMusic() {
-  music.value = !music.value
-  setMusic(music.value)
-  try {
-    localStorage.setItem(musicKey, music.value ? 'on' : 'off')
-  } catch {
-    // The preference still applies to the current session.
-  }
-}
-function toggleSound() {
-  audible.value = !audible.value
-  setSound(audible.value)
-  if (audible.value) sound('lift')
-  try {
-    localStorage.setItem(soundKey, audible.value ? 'on' : 'off')
-  } catch {
-    // The preference still applies to the current session.
-  }
+const preferences = reactive(loadPreferences())
+provide(motionPreference, toRef(preferences, 'reduceMotion'))
+watch(
+  () => preferences.soundVolume,
+  (value) => setSoundVolume(value / 100),
+  { immediate: true, flush: 'sync' },
+)
+watch(
+  () => preferences.musicVolume,
+  (value) => setMusicVolume(value / 100),
+  { immediate: true, flush: 'sync' },
+)
+watch(preferences, () => savePreferences(preferences))
+const settingsDialog = ref<HTMLDialogElement>()
+function showSettings() {
+  cancelReward()
+  settingsDialog.value?.showModal()
 }
 const legend = computed(() => {
   if (stage.value.cable) return cableRules
@@ -196,7 +184,8 @@ function sail(from: number, to: number, board: Position) {
         lit.value &&
         !dialog.value?.open &&
         !book.value?.open &&
-        !keyDialog.value?.open
+        !keyDialog.value?.open &&
+        !settingsDialog.value?.open
       )
         showBook(completed, true)
     }, 420)
@@ -232,7 +221,13 @@ function replay() {
 </script>
 
 <template>
-  <main class="sea" :class="{ compact: stage?.docks.length && stage.docks.length > 3 }">
+  <main
+    class="sea"
+    :class="{
+      compact: stage?.docks.length && stage.docks.length > 3,
+      'reduce-motion': preferences.reduceMotion,
+    }"
+  >
     <Coast :progress="progress" :lit="lit" :ending="ending" :act="act.name" />
     <header>
       <div class="brand">
@@ -258,21 +253,8 @@ function replay() {
         UNICODD
       </div>
       <div class="tools">
-        <button
-          aria-label="Music"
-          :aria-pressed="music"
-          :title="music ? 'Mute music' : 'Play music'"
-          @click="toggleMusic"
-        >
-          <Music v-if="music" :size="18" /><Music2 v-else :size="18" class="silenced" />
-        </button>
-        <button
-          aria-label="Sound"
-          :aria-pressed="audible"
-          :title="audible ? 'Mute sound' : 'Enable sound'"
-          @click="toggleSound"
-        >
-          <Volume2 v-if="audible" :size="19" /><VolumeX v-else :size="19" />
+        <button aria-label="Settings" title="Settings" @click="showSettings">
+          <Settings :size="20" />
         </button>
         <button
           class="logbook"
@@ -347,6 +329,51 @@ function replay() {
         </button>
       </footer>
     </section>
+    <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-heading">
+      <div class="title">
+        <h2 id="settings-heading">Settings</h2>
+        <button aria-label="Close settings" @click="settingsDialog?.close()">
+          <X :size="21" />
+        </button>
+      </div>
+      <div class="settings-controls">
+        <label class="volume-control">
+          <span><Music :size="18" /> Music</span>
+          <output>{{ preferences.musicVolume }}%</output>
+          <input
+            v-model.number="preferences.musicVolume"
+            type="range"
+            min="0"
+            max="100"
+            aria-label="Music volume"
+          />
+        </label>
+        <label class="volume-control">
+          <span><Volume2 :size="18" /> Sound effects</span>
+          <output>{{ preferences.soundVolume }}%</output>
+          <input
+            v-model.number="preferences.soundVolume"
+            type="range"
+            min="0"
+            max="100"
+            aria-label="Sound effects volume"
+            @change="sound('lift')"
+          />
+        </label>
+        <button
+          class="motion-toggle"
+          role="switch"
+          :aria-checked="preferences.reduceMotion"
+          @click="preferences.reduceMotion = !preferences.reduceMotion"
+        >
+          <span>Reduce motion</span>
+          <span class="toggle-track" aria-hidden="true"><i></i></span>
+        </button>
+      </div>
+      <div class="settings-footer">
+        <button class="primary" @click="settingsDialog?.close()">Done <Check :size="18" /></button>
+      </div>
+    </dialog>
     <dialog v-if="stage" ref="keyDialog" aria-labelledby="rules-heading">
       <div class="title">
         <h2 id="rules-heading">{{ act.name }} · Rules</h2>

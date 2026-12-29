@@ -1,12 +1,12 @@
 // The score is a single loop, shared by every stop and both navigation dialogs.
 import musicUrl from './watch.mp3'
-let enabled = false
+let volume = 0
 let score: HTMLAudioElement | undefined
 let started = false
 
 function sync() {
   if (!score) return
-  if (!enabled || document.hidden) {
+  if (!volume || document.hidden) {
     score.pause()
     return
   }
@@ -19,19 +19,18 @@ function sync() {
 }
 
 function start() {
-  if (!enabled || document.hidden) return
+  if (!volume || document.hidden) return
   started = true
   sync()
 }
 
-export function setMusic(value: boolean) {
-  enabled = value
+export function setMusicVolume(value: number) {
+  volume = Math.min(1, Math.max(0, value))
   if (!score) {
     if (typeof Audio === 'undefined') return
     score = new Audio(musicUrl)
     score.preload = 'none'
     score.loop = true
-    score.volume = 0.2
     document.addEventListener('visibilitychange', () => {
       if (started) sync()
     })
@@ -39,6 +38,7 @@ export function setMusic(value: boolean) {
     document.addEventListener('keydown', start, { capture: true })
     document.addEventListener('click', start, { capture: true })
   }
-  if (!enabled) sync()
+  score.volume = volume
+  if (!volume) sync()
   else if (started || navigator.userActivation?.hasBeenActive) start()
 }

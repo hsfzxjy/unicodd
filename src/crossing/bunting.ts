@@ -166,7 +166,7 @@ export const buntingStages: Stage[] = [
   },
   {
     name: 'Loose ends',
-    radio: 'I used to take those flags down every time a storm came through.',
+    radio: 'Every spring, Dad repainted UNICODD’s name. I’d untie these flags for him.',
     reply: 'Funny. I’d forgotten how bright they were.',
     instruction: 'Lift a whole flag from either line. Watch the other pairs shift.',
     fact: 'A country flag is made from two regional indicator letters.',

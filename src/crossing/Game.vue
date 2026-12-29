@@ -225,12 +225,19 @@ function replay() {
     class="sea"
     :class="{
       compact: stage?.docks.length && stage.docks.length > 3,
+      intro: state.current < 0,
       'reduce-motion': preferences.reduceMotion,
     }"
   >
-    <Coast :progress="progress" :lit="lit" :ending="ending" :act="act.name" />
+    <Coast
+      :progress="progress"
+      :lit="lit"
+      :ending="ending"
+      :act="act.name"
+      :intro="state.current < 0"
+    />
     <header>
-      <div class="brand">
+      <div class="brand" aria-label="UNICODD">
         <svg
           width="30"
           height="30"
@@ -250,7 +257,7 @@ function replay() {
             fill="currentColor"
           />
         </svg>
-        UNICODD
+        <span v-if="state.current >= 0">UNICODD</span>
       </div>
       <div class="tools">
         <button aria-label="Settings" title="Settings" @click="showSettings">
@@ -268,14 +275,15 @@ function replay() {
       </div>
     </header>
     <section v-if="state.current < 0 || ending" class="cover">
-      <h1 ref="heading" tabindex="-1">{{ ending ? 'Daybreak' : 'The Night Crossing' }}</h1>
+      <h1 ref="heading" tabindex="-1">{{ ending ? 'Daybreak' : 'UNICODD' }}</h1>
+      <div v-if="!ending" class="cover-subtitle">The Night Crossing</div>
       <p v-if="ending">
-        Two cups of tea sit on the bollard. For the first time in thirty years, neither of you has a
-        shift to get back to.
+        UNICODD is tied up at last. Two cups of tea sit on the bollard. For the first time in thirty
+        years, neither of you has a shift to get back to.
       </p>
       <p v-else>
-        The channel lights are out. Your sister’s ferry is still at sea. Keep the radio open and
-        bring the boats home.
+        Your last watch. Your sister Nell is still at sea aboard UNICODD, and the channel lights
+        have gone out. Keep the radio open and guide her home.
       </p>
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />

@@ -655,3 +655,55 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
     await touch.close()
   }
 })
+
+test('UNICODD title screen presents the named ferry and story consistently', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  const cover = page.locator('.cover')
+  const name = page.locator('.ferry-name')
+  await expect(cover.getByRole('heading', { name: 'UNICODD' })).toBeVisible()
+  await expect(cover.locator('.cover-subtitle')).toHaveText('The Night Crossing')
+  await expect(cover).toContainText('Nell is still at sea aboard UNICODD')
+  await expect(name).toHaveText('UNICODD')
+  for (const [width, height] of [
+    [1280, 844],
+    [390, 844],
+    [320, 568],
+    [844, 430],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(name).toBeVisible()
+    const ship = await page.locator('.ferry').boundingBox()
+    const lettering = await name.boundingBox()
+    const title = await cover.getByRole('heading').boundingBox()
+    expect(ship!.x).toBeGreaterThanOrEqual(0)
+    expect(ship!.x + ship!.width).toBeLessThanOrEqual(width + 1)
+    expect(lettering!.height).toBeGreaterThanOrEqual(11)
+    expect(lettering!.y).toBeLessThan(title!.y)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    const entry = cover.getByRole('button', { name: 'Take the watch' })
+    await expect(entry).toBeVisible()
+    const entryBox = await entry.boundingBox()
+    expect(entryBox!.y + entryBox!.height).toBeLessThanOrEqual(height)
+    if (process.env.COVER_PREVIEW)
+      await page.screenshot({
+        path: testInfo.outputPath('cover-' + width + '.png'),
+        fullPage: true,
+      })
+  }
+  await page.setViewportSize({ width: 1280, height: 844 })
+  await cover.getByRole('button', { name: 'Take the watch' }).click()
+  await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
+  await expect(page.locator('.radio')).toContainText('UNICODD calling')
+  await expect(name).toHaveText('UNICODD')
+  await expect(name).toBeVisible()
+  await expect(page.locator('.brand')).toContainText('UNICODD')
+  if (process.env.COVER_PREVIEW)
+    await page.screenshot({ path: testInfo.outputPath('play-1280.png') })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect(name).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  if (process.env.COVER_PREVIEW)
+    await page.screenshot({ path: testInfo.outputPath('play-320.png'), fullPage: true })
+})

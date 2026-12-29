@@ -1,6 +1,6 @@
 # unicodd
 
-**The Night Crossing** is a browser-based Unicode puzzle game. Take the lighthouse watch for your sister's last trip. Repair lights, relay signals, rig flags, hang signs, print tickets and guide the fleet into harbour as you discover how text behaves through hands-on puzzles, without having to write code.
+**UNICODD: The Night Crossing** is a browser-based Unicode puzzle game. Take the lighthouse watch for your sister's last trip aboard the ferry UNICODD. Repair lights, relay signals, rig flags, hang signs, print tickets and guide the fleet into harbour as you discover how text behaves through hands-on puzzles, without having to write code.
 
 Open **Voyage** to visit any of six ports. New routes to **Narrows** and **Registry** appear as you work across ports. Each of the 47 puzzles adds an illustrated card to your **Logbook**. Play with touch, mouse or keyboard.
 

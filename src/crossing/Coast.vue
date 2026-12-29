@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{ progress: number; lit: boolean; ending: boolean; act: string }>()
+const props = defineProps<{
+  progress: number
+  lit: boolean
+  ending: boolean
+  act: string
+  intro: boolean
+}>()
 const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const boatPosition = computed(() => 15 + crossing.value * 55)
 const home = computed(() => props.ending || (crossing.value === 1 && props.lit))
@@ -54,7 +60,7 @@ const birds = [
 </script>
 
 <template>
-  <div class="coast" :class="[act, { lit, ending }]" aria-hidden="true">
+  <div class="coast" :class="[act, { lit, ending, intro }]" aria-hidden="true">
     <div class="panorama">
       <div class="sky"></div>
       <div class="dawn" :style="{ opacity: ending ? 1 : crossing * 0.8 }"></div>
@@ -270,11 +276,23 @@ const birds = [
           <circle cx="58" cy="19" r="2.1" fill="#fffde7" />
         </svg>
       </div>
-      <div class="ferry" :style="{ left: boatPosition + '%' }">
-        <svg viewBox="0 0 238 110">
-          <path fill="#192d43" d="M6 80H182L199 77 236 73 222 89Q183 94 88 92L19 91z" />
-          <path fill="#ffdb9c" d="M16 79H175L194 75 234 73 225 84 21 85z" />
-          <path fill="#ea573e" d="M21 85H223L218 91Q161 97 56 92H27z" />
+      <div class="ferry" :style="{ '--boat-position': boatPosition + '%' }">
+        <svg viewBox="0 0 238 120">
+          <path fill="#172d40" d="M6 80H182L199 77 236 73 221 97Q183 103 88 100L19 99z" />
+          <path fill="#ffdb9c" d="M16 79H175L194 75 234 73 231 79 195 82 18 83z" />
+          <path fill="#b94337" d="M19 94H224L221 97Q183 103 88 100L24 100z" />
+          <path fill="#f26647" d="M19 94H224L222 97H21z" />
+          <text
+            class="ferry-name"
+            x="120"
+            y="92"
+            text-anchor="middle"
+            textLength="82"
+            lengthAdjust="spacingAndGlyphs"
+            fill="#fff0cd"
+          >
+            UNICODD
+          </text>
           <path
             fill="#fbe8bf"
             d="M41 57H183L196 79H41zM73 40H152L160 56H73zM141 31H175L187 52H141z"
@@ -299,14 +317,14 @@ const birds = [
           />
           <path
             fill="#ffe9bf"
-            d="M0 93L65 95 104 94 163 97 233 93 231 97 188 100 150 99 83 101 65 98 20 99zM7 104L64 101 103 105 32 106zM170 104L214 101 235 105 207 107z"
+            d="M0 102L65 104 104 103 163 106 233 102 231 106 188 109 150 108 83 110 65 107 20 108zM7 113L64 110 103 114 32 115zM170 113L214 110 235 114 207 116z"
           />
           <path
             fill="#fbd279"
-            d="M39 101H67L84 103H53zM123 104H137L142 108H113zM83 96H91L107 100H75z"
+            d="M39 110H67L84 112H53zM123 113H137L142 117H113zM83 105H91L107 109H75z"
           />
-          <circle cx="206" cy="80" r="2" fill="#324350" />
-          <circle cx="212" cy="80" r="2" fill="#324350" />
+          <circle cx="206" cy="86" r="2" fill="#ffce78" />
+          <circle cx="212" cy="86" r="2" fill="#ffce78" />
         </svg>
       </div>
     </div>
@@ -533,13 +551,31 @@ const birds = [
   filter: drop-shadow(0 0 3px #fffada);
 }
 .ferry {
-  height: min(32%, 11vw);
+  width: min(22vw, 220px, calc(var(--height) * 0.72));
+  left: var(--boat-position);
   bottom: 11%;
   transition: left 1.5s cubic-bezier(0.27, 0.5, 0.21, 1);
 }
 .ferry svg {
-  height: 100%;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
   animation: float 6s ease-in-out infinite;
+}
+.ferry-name {
+  font:
+    750 13px/1 system-ui,
+    sans-serif;
+  letter-spacing: 0.1em;
+}
+.intro .ferry {
+  width: min(54vw, 520px, calc(var(--height) * 1.3));
+  left: 50%;
+  bottom: 6%;
+}
+.intro .ferry svg {
+  animation-duration: 8s;
 }
 @keyframes float {
   50% {
@@ -561,7 +597,14 @@ const birds = [
     --tower-base: 17%;
   }
   .ferry {
+    width: clamp(120px, 43vw, 175px);
+    left: clamp(22%, var(--boat-position), 76%);
     bottom: 13%;
+  }
+  .intro .ferry {
+    width: min(83vw, 380px, calc(var(--height) * 1.25));
+    left: 50%;
+    bottom: 8%;
   }
   .village {
     height: min(23%, 12vw);

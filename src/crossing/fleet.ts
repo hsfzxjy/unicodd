@@ -241,7 +241,7 @@ export const fleetStages: Stage[] = [
   },
   {
     name: 'Hull numbers',
-    radio: 'That’s Dad’s old bell. I’d know that sound anywhere.',
+    radio: 'That’s UNICODD’s old bell. Dad used to ring it himself.',
     reply: 'They’ve hauled it up from the engine room. I thought it went for scrap.',
     instruction: 'One pier reads the hull numbers digit by digit. The other counts.',
     fact: 'Digit by digit, 10 comes before 2. As numbers, 02 and 2 tie.',

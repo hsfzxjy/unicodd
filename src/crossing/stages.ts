@@ -19,7 +19,7 @@ function dock(position: string, start = '', goal = '', kind?: Dock['kind']): Doc
 const lights: Stage[] = [
   {
     name: 'First light',
-    radio: 'Tower? It’s Nell. The channel’s gone dark. Can you see my bow light?',
+    radio: 'Tower, UNICODD calling. It’s Nell. The channel’s gone dark. Can you see my bow light?',
     reply: 'There you are. I’d know that light anywhere.',
     fact: 'The accent is a character of its own. It can ride on a letter.',
     instruction: 'Drag the accent onto E, or tap one and then the other. Match the gold flag.',
@@ -103,7 +103,7 @@ const lights: Stage[] = [
   },
   {
     name: 'Customs',
-    radio: 'I’ve got one passenger tonight. Didn’t expect anyone on the very last run.',
+    radio: 'One passenger on our last run. He said he came to see UNICODD home.',
     reply: 'He brought a folding chair. Sitting right out on the car deck.',
     fact: 'A single mark can move from one letter to another. Unicode calls it a combining mark.',
     docks: [

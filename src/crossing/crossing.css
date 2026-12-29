@@ -77,6 +77,12 @@ button.primary:active {
   z-index: -1;
   --height: max(135px, 32dvh);
 }
+.sea.intro {
+  padding-top: clamp(185px, 50dvh, 470px);
+}
+.sea.intro > .coast {
+  --height: clamp(185px, 50dvh, 470px);
+}
 .sea.compact {
   padding-top: max(130px, 20dvh);
 }
@@ -145,6 +151,26 @@ h2 {
 .cover h1 {
   font-size: clamp(50px, 8vw, 95px);
   letter-spacing: -0.04em;
+}
+.intro .cover {
+  padding-top: 16px;
+  padding-bottom: clamp(20px, 7dvh, 56px);
+}
+.intro .cover h1 {
+  font-size: clamp(42px, 8.4vw, 88px);
+  letter-spacing: 0.09em;
+}
+.cover-subtitle {
+  margin-top: 6px;
+  color: #ebc791;
+  font:
+    italic 500 clamp(21px, 3vw, 34px)/1.3 Georgia,
+    serif;
+  letter-spacing: 0.045em;
+}
+.intro .cover p {
+  margin: 18px 0 25px;
+  max-width: 32em;
 }
 .cover p {
   margin: 22px 0 32px;
@@ -345,6 +371,22 @@ dialog [aria-current] {
   }
 }
 @media (max-height: 590px) {
+  .intro .cover {
+    padding-block: 8px 20px;
+  }
+  .intro .cover h1 {
+    font-size: clamp(36px, 6.5vw, 56px);
+  }
+  .intro .cover .cover-subtitle {
+    font-size: 20px;
+  }
+  .intro .cover p {
+    font-size: 16px;
+    margin: 12px 0 17px;
+  }
+  .intro .cover .primary {
+    min-height: 44px;
+  }
   .sea {
     padding-top: 130px;
   }
@@ -359,6 +401,25 @@ dialog [aria-current] {
   }
   .radio {
     margin-top: 6px;
+  }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .sea.intro {
+    padding-top: max(145px, 43dvh);
+  }
+  .sea.intro > .coast {
+    --height: max(145px, 43dvh);
+  }
+  .intro .cover {
+    padding-bottom: 12px;
+  }
+  .intro .cover h1 {
+    font-size: clamp(36px, 6vw, 44px);
+  }
+  .intro .cover p {
+    max-width: 42em;
+    margin: 10px 0 14px;
   }
 }
 

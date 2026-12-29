@@ -363,3 +363,54 @@ test('settings migrate mute preferences, adjust volumes and persist game-only re
   await expect(page.locator('.clouds path').first()).not.toHaveCSS('animation-name', 'none')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
+
+test('Voyage overview separates main and side routes on desktop and mobile', async ({
+  page,
+}, testInfo) => {
+  await start(page)
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  const voyage = page.getByRole('dialog', { name: 'Voyage' })
+  await expect(voyage.locator('.route-section').first().locator('[data-port]')).toHaveCount(6)
+  await expect(voyage.locator('.route-section').last().locator('[data-port]')).toHaveCount(2)
+  await expect(voyage.locator('[data-port="Lights"]')).toHaveAttribute('aria-current', 'location')
+  await expect(voyage.locator('[data-port="Narrows"]')).toContainText('0 / 3')
+  await expect(voyage.locator('[data-port="Narrows"]')).toHaveClass(/locked/)
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(voyage).toBeVisible()
+    const bounds = await voyage.boundingBox()
+    const ports = await voyage.locator('[data-port]').all()
+    const rects = await Promise.all(ports.map((port) => port.boundingBox()))
+    for (const rect of rects) {
+      expect(rect!.x).toBeGreaterThanOrEqual(bounds!.x)
+      expect(rect!.x + rect!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width + 1)
+    }
+    for (let i = 0; i < rects.length; i++)
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i]!,
+          b = rects[j]!
+        expect(
+          a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y,
+        ).toBe(true)
+      }
+    if (process.env.VOYAGE_PREVIEW)
+      await page.screenshot({ path: testInfo.outputPath(`voyage-${width}.png`) })
+  }
+  await voyage.locator('[data-port="Narrows"]').click()
+  const branch = page.getByRole('dialog', { name: 'Narrows' })
+  await expect(branch.getByRole('heading', { name: 'Unlock passage' })).toBeVisible()
+  await expect(branch.getByRole('button', { name: /Two flags/ })).toBeDisabled()
+  if (process.env.VOYAGE_PREVIEW)
+    await page.screenshot({ path: testInfo.outputPath('voyage-locked-320.png') })
+  await branch.getByRole('button', { name: /Radio 0 \/ 3/ }).click()
+  const radio = page.getByRole('dialog', { name: 'Radio' })
+  await expect(radio.getByRole('button', { name: /Broken bearing/ })).toBeEnabled()
+  await radio.getByRole('button', { name: 'Chart' }).click()
+  await expect(voyage.locator('[data-port="Radio"]')).toBeFocused()
+  await voyage.locator('[data-port="Radio"]').click()
+  await radio.getByRole('button', { name: /Broken bearing/ }).click()
+  await expect(page.getByRole('heading', { name: 'Broken bearing' })).toBeVisible()
+})

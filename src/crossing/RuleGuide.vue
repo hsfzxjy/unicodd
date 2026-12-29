@@ -263,7 +263,7 @@ const rows = computed<Row[]>(() => {
         caseFold: 'ß',
       }[die]
       result.push({
-        title: 'Stamp changes the name and its place',
+        title: 'Tap the stamp to preview, then tap Apply',
         before: [selected(sample)],
         after: [stamp(die, sample)],
         action: dieNames[die],

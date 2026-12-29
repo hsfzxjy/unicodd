@@ -6,7 +6,7 @@ export const registryStages: Stage[] = [
     name: 'Paper launch',
     radio: 'The island clerk’s waving a sheet of paper at us. She wants her boats back in order.',
     reply: 'She’s stopped waving. I think we’ve got the right list.',
-    instruction: 'Tap the stamp to see the new order. A boat can change its name anywhere in line.',
+    instruction: 'Tap the stamp to preview the new order. Tap again to apply.',
     fact: 'The compatibility press changes ⑩ to 10, which the number pier can compare with other decimal digit runs.',
     fleet: {
       stamps: ['press'],

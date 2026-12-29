@@ -36,12 +36,15 @@ const stampBoat = computed(() =>
   selectedDie.value === undefined ? undefined : stamps.value[selectedDie.value].target,
 )
 function selectStamp(index: number) {
-  const active = selectedDie.value !== index
-  reset()
-  if (active) {
-    selectedDie.value = index
-    emit('lift')
+  const target = stamps.value[index]?.target
+  if (!target || props.lit) return
+  if (selectedDie.value === index) {
+    applyStamp(target.pier, target.boat)
+    return
   }
+  reset()
+  selectedDie.value = index
+  emit('lift')
 }
 function applyStamp(pier: number, boat?: string) {
   const target = stampBoat.value
@@ -219,12 +222,14 @@ function release(event: PointerEvent) {
         class="stamp"
         :data-stamp="index"
         :aria-pressed="selectedDie === index"
+        :aria-label="selectedDie === index ? 'Apply ' + die.name : undefined"
         :disabled="lit || !die.target"
         @click="selectStamp(index)"
       >
         <span>{{ die.name }}</span>
         <bdi v-if="die.target">{{ die.target.boat }} → {{ die.target.result.piece }}</bdi>
         <Check v-else :size="16" />
+        <span v-if="selectedDie === index" class="apply-overlay" aria-hidden="true">Apply</span>
       </button>
     </div>
     <button
@@ -273,7 +278,6 @@ function release(event: PointerEvent) {
         <MoveLeft v-if="row.boats.length && !row.preview" class="exit" :size="18" />
       </span>
       <span v-if="row.stamp" class="ranks after">
-        <span>Apply →</span>
         <bdi
           v-for="boat in row.stamp.after"
           :key="boat"
@@ -300,7 +304,6 @@ function release(event: PointerEvent) {
   <div class="feedback" aria-live="polite">
     <span v-if="lit" class="fact">{{ stage.fact }}</span>
     <span v-else-if="error" class="error">{{ error }}</span>
-    <span v-else-if="stamping">Tap the outlined boat or its preview to stamp it.</span>
     <span v-else-if="carrying"
       >Moving <bdi>{{ carrying }}</bdi> · Choose a pier.</span
     >
@@ -376,6 +379,7 @@ function release(event: PointerEvent) {
   gap: 10px;
 }
 .stamp {
+  position: relative;
   align-self: center;
   border: 2px solid #ca9865;
   background: linear-gradient(160deg, #93582d, #4a2d20);
@@ -391,30 +395,28 @@ function release(event: PointerEvent) {
 .stamp bdi {
   font-size: 18px;
 }
+.apply-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: #153d44ee;
+  color: #b5ffed;
+  font: 750 15px/1 system-ui;
+  pointer-events: none;
+}
 .after {
   color: #86ead4;
-  display: flex;
-  gap: 8px;
-  padding: 3px 8px;
-  border: 1px solid #6bcebb;
-  border-radius: 6px;
-  background: #123d48;
-  cursor: pointer;
+}
+.after bdi + bdi {
+  margin-inline-start: 0.45em;
 }
 .stamping .name {
   color: #86ead4;
 }
-.after > span {
-  font: 650 13px/1.5 system-ui;
-}
-.after bdi {
-  font-size: 19px;
-}
 .after .moved {
-  color: #10283a;
-  background: #8debd9;
-  padding: 1px 5px;
-  border-radius: 4px;
+  color: #ffda92;
 }
 .waterline {
   position: relative;

@@ -261,7 +261,7 @@ export const fleetStages: Stage[] = [
     name: 'A new number',
     radio: 'Lev’s found a spare stamp. He’s leaning over the rail with it.',
     reply: 'He’s got it. Ten’s moved up the queue.',
-    instruction: 'Tap the stamp, then a boat. Watch where the new name lands.',
+    instruction: 'Tap the stamp to preview. Tap again to apply.',
     fact: 'NFKC changes the circled ⑩ into 10, so the number pier can compare it as a decimal digit run.',
     docks: [],
     routes: [],

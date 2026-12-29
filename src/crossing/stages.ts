@@ -6,6 +6,7 @@ import { mirrorStages } from './mirror.ts'
 import { printStages } from './print.ts'
 import { narrowsStages } from './narrows.ts'
 import { registryStages } from './registry.ts'
+import { expertStages } from './expertStages.ts'
 
 const acute = '\u0301'
 const grave = '\u0300'
@@ -178,9 +179,10 @@ export type Chapter = {
   name: string
   stops: Stage[]
   requires?: Record<string, number>
+  expertOf?: string
 }
 
-export const chapters: Chapter[] = [
+export const storyChapters: Chapter[] = [
   { name: 'Lights', stops: lights },
   { name: 'Radio', stops: cableStages },
   { name: 'Bunting', stops: buntingStages },
@@ -191,12 +193,22 @@ export const chapters: Chapter[] = [
   { name: 'Registry', stops: registryStages, requires: { Print: 2, Fleet: 3 } },
 ]
 
+// Append expert boards after the original voyage to preserve its stop indices and proofs.
+export const chapters: Chapter[] = [
+  ...storyChapters,
+  ...storyChapters.map((chapter) => ({
+    name: chapter.name + ' · Expert',
+    expertOf: chapter.name,
+    stops: expertStages[chapter.name],
+    requires: { [chapter.name]: chapter.stops.length },
+  })),
+]
 export const stages = chapters.flatMap((chapter) => chapter.stops)
 
 // A side crossing takes place just after its latest prerequisite in the story,
 // independent of when the player chooses it on the chart. Only the main voyage
 // advances the full night toward Daybreak.
-const mainStops = chapters
+const mainStops = storyChapters
   .filter((chapter) => !chapter.requires)
   .flatMap((chapter) => chapter.stops)
 
@@ -205,6 +217,11 @@ export function storyProgress(index: number): number {
   if (index >= stages.length) return 1
   const stage = stages[index]
   const chapter = chapters.find((port) => port.stops.includes(stage))!
+  if (chapter.expertOf) {
+    const parent = storyChapters.find((item) => item.name === chapter.expertOf)!
+    const anchor = storyProgress(stages.indexOf(parent.stops.at(-1)!))
+    return Math.min(0.985, anchor + chapter.stops.indexOf(stage) * 0.004)
+  }
   if (!chapter.requires) return mainStops.indexOf(stage) / mainStops.length
 
   const latest = Math.max(

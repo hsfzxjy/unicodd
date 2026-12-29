@@ -7,7 +7,7 @@ import {
   buntingStages,
   type BuntingSpec,
 } from '../../src/crossing/bunting.ts'
-import { stages } from '../../src/crossing/stages.ts'
+import { storyChapters, stages } from '../../src/crossing/stages.ts'
 import { hasLogbookCard } from '../../src/crossing/logbookCards.ts'
 import { boardKind } from '../../src/crossing/rules.ts'
 import {
@@ -525,7 +525,9 @@ test('Voyage route map connects chapters and branches on desktop and mobile', as
   await overview.evaluate((el) => (el.scrollTop = 0))
   await expect(voyage.locator('[data-port="Narrows"] .requirements')).toBeVisible()
   await expect(voyage.getByRole('button', { name: /Two flags/ })).toBeDisabled()
-  await expect(voyage.locator('.stop-node')).toHaveCount(stages.length)
+  await expect(voyage.locator('.stop-node')).toHaveCount(
+    storyChapters.reduce((n, ch) => n + ch.stops.length, 0),
+  )
   await expect(voyage.getByRole('button', { name: /Broken bearing/ })).toBeEnabled()
   await voyage.getByRole('button', { name: /Broken bearing/ }).click()
   await expect(page.getByRole('heading', { name: 'Broken bearing' })).toBeVisible()
@@ -1099,6 +1101,11 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
     await expect(chart.locator('[data-port="' + name + '"] .stop-node:disabled')).toHaveCount(0)
   }
   await expect(chart.getByRole('button', { name: 'Daybreak' })).toBeEnabled()
+  await chart.getByRole('button', { name: 'Expert', exact: true }).click()
+  await expect(chart.locator('[data-route="expert"]')).toHaveCount(8)
+  await expect(chart.locator('.stop-node')).toHaveCount(24)
+  await expect(chart.locator('.stop-node:disabled')).toHaveCount(0)
+  await chart.getByRole('button', { name: 'Expert', exact: true }).click()
 
   await page.getByRole('button', { name: /Crosswind/ }).click()
   await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
@@ -1232,4 +1239,29 @@ test('a practice stop earns no card but unlocks the next level after reload', as
   await expect(page.locator('.thumbnail')).toHaveCount(1)
   await expect(page.locator('.thumbnail')).toHaveAttribute('data-card', '0')
   await expect(page.getByRole('dialog', { name: 'Logbook' }).locator('.count')).toHaveText('1 / 27')
+})
+
+test('Expert stays a separate optional tab in the Voyage map on a short phone', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await start(page)
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  const voyage = page.getByRole('dialog', { name: 'Voyage' })
+  const tab = voyage.getByRole('button', { name: 'Expert', exact: true })
+  await expect(voyage.locator('.summary')).toHaveText('0 / 47')
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-pressed', 'true')
+  await expect(voyage.locator('.summary')).toHaveText('0 / 24')
+  await expect(voyage.locator('[data-route="expert"]')).toHaveCount(8)
+  await expect(voyage.locator('.stop-node:disabled')).toHaveCount(24)
+  await expect(voyage.locator('.legend')).toBeInViewport()
+  expect(
+    await voyage.locator('.overview').evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+  ).toBe(true)
+  if (process.env.VOYAGE_PREVIEW)
+    await page.screenshot({ path: testInfo.outputPath('expert-mobile.png') })
+  await tab.click()
+  await expect(voyage.locator('.summary')).toHaveText('0 / 47')
+  await expect(voyage.locator('[data-route="main"]')).toHaveCount(6)
 })

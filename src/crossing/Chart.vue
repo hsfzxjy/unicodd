@@ -6,8 +6,23 @@ import type { Port } from './voyage'
 const props = defineProps<{ ports: Port[]; current: number; ending: boolean; preview?: boolean }>()
 const emit = defineEmits<{ visit: [index: number]; close: [] }>()
 const inspected = ref('')
+const expertView = ref(
+  props.ports.some(
+    (item) =>
+      !!item.expertOf &&
+      props.current >= item.start &&
+      props.current < item.start + item.stops.length,
+  ),
+)
+const visiblePorts = computed(() =>
+  props.ports.filter((item) => !!item.expertOf === expertView.value),
+)
+function toggleExpert() {
+  expertView.value = !expertView.value
+  inspected.value = ''
+}
 const currentStop = computed(() => {
-  const chapter = props.ports.find(
+  const chapter = visiblePorts.value.find(
     (item) => props.current >= item.start && props.current < item.start + item.stops.length,
   )
   return chapter ? stopLabel(chapter, props.current - chapter.start) : ''
@@ -58,7 +73,10 @@ function connected(from: string, to: string) {
   return source.completed >= target.requires![from]
 }
 const total = computed(() => props.ports.reduce((n, item) => n + item.stops.length, 0))
-const completed = computed(() => props.ports.reduce((n, item) => n + item.completed, 0))
+const completed = computed(() => visiblePorts.value.reduce((n, item) => n + item.completed, 0))
+const visibleTotal = computed(() =>
+  visiblePorts.value.reduce((n, item) => n + item.stops.length, 0),
+)
 const active = (item: Port) =>
   props.current >= item.start && props.current < item.start + item.stops.length
 const complete = (item: Port) => item.unlocked && item.completed === item.stops.length
@@ -85,12 +103,25 @@ function requirements(item: Port) {
   <div class="chart-toolbar">
     <h2 id="voyage-heading">Voyage</h2>
     <span v-if="preview" class="preview-badge">DEV</span>
-    <span class="summary">{{ completed }} / {{ total }}</span>
+    <button
+      class="expert-tab"
+      :aria-pressed="expertView"
+      title="Expert challenges"
+      @click="toggleExpert"
+    >
+      Expert
+    </button>
+    <span class="summary">{{ completed }} / {{ visibleTotal }}</span>
     <button aria-label="Close voyage" @click="emit('close')"><X :size="21" /></button>
   </div>
   <div class="overview" aria-label="Voyage overview">
-    <div class="route-map" aria-label="Harbour route map">
+    <div
+      class="route-map"
+      :class="{ 'expert-map': expertView }"
+      :aria-label="expertView ? 'Expert challenges' : 'Harbour route map'"
+    >
       <svg
+        v-if="!expertView"
         class="route-lines desktop-route"
         viewBox="0 0 1000 500"
         preserveAspectRatio="none"
@@ -111,6 +142,7 @@ function requirements(item: Port) {
         />
       </svg>
       <svg
+        v-if="!expertView"
         class="route-lines mobile-route"
         viewBox="0 0 1000 500"
         preserveAspectRatio="none"
@@ -134,17 +166,17 @@ function requirements(item: Port) {
         />
       </svg>
       <section
-        v-for="item in ports"
+        v-for="item in visiblePorts"
         :key="item.name"
         class="port"
         :data-port="item.name"
-        :data-route="item.requires ? 'side' : 'main'"
-        :style="placement(item.name)"
+        :data-route="item.expertOf ? 'expert' : item.requires ? 'side' : 'main'"
+        :style="!item.expertOf ? placement(item.name) : undefined"
         :class="{
           active: active(item),
           locked: !item.unlocked,
           complete: complete(item),
-          side: item.requires,
+          side: item.requires && !item.expertOf,
         }"
         :aria-current="active(item) ? 'location' : undefined"
         :aria-label="item.name"
@@ -153,8 +185,13 @@ function requirements(item: Port) {
           <span v-if="!item.requires" class="chapter-number">{{
             String(mainPorts.indexOf(item) + 1).padStart(2, '0')
           }}</span>
-          <Anchor v-else class="chapter-number side-icon" :size="13" aria-hidden="true" />
-          <strong>{{ item.name }}</strong>
+          <Anchor
+            v-else-if="!item.expertOf"
+            class="chapter-number side-icon"
+            :size="13"
+            aria-hidden="true"
+          />
+          <strong>{{ item.expertOf ?? item.name }}</strong>
           <span class="count">{{ item.completed }} / {{ item.stops.length }}</span>
         </div>
         <div class="stop-grid">
@@ -205,13 +242,13 @@ function requirements(item: Port) {
       </section>
     </div>
     <div class="readout"><MapPin :size="15" aria-hidden="true" />{{ readout }}</div>
-    <button v-if="ending" class="daybreak" @click="emit('visit', total)">
+    <button v-if="ending && !expertView" class="daybreak" @click="emit('visit', total)">
       Daybreak <ChevronRight :size="17" />
     </button>
   </div>
   <div class="legend" aria-hidden="true">
-    <span><i class="main-key"></i>Main voyage</span>
-    <span><i class="side-key"></i>Side passage</span>
+    <span v-if="!expertView"><i class="main-key"></i>Main voyage</span>
+    <span v-if="!expertView"><i class="side-key"></i>Side passage</span>
     <span><i class="current-key"></i>Current</span>
     <span><Check :size="13" class="met" />Completed</span>
     <span><Lock :size="12" />Locked</span>
@@ -584,6 +621,50 @@ function requirements(item: Port) {
   }
   .summary {
     font-size: 11px;
+  }
+}
+.expert-tab {
+  flex: none;
+  min-height: 32px;
+  font-size: 12px;
+  padding-inline: 9px;
+  border: 1px solid #53727c;
+  color: #c5dbde;
+}
+.expert-tab[aria-pressed='true'] {
+  background: #eaca8d;
+  border-color: #ffdd9a;
+  color: #15323e;
+}
+.expert-map {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+  height: auto;
+  background-image: none;
+}
+.expert-map .port {
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: 100%;
+  align-content: start;
+}
+.expert-map .stop-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 680px) {
+  .expert-map {
+    gap: 7px;
+    padding: 8px;
+  }
+  .expert-map .port {
+    padding: 7px;
+  }
+  .expert-map .port-heading strong {
+    font-size: 15px;
   }
 }
 </style>

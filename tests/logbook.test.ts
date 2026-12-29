@@ -21,7 +21,9 @@ describe('logbook cards match the authored stops', () => {
       Object.keys(logbookCards).every((name) => stages.some((stage) => stage.name === name)),
     ).toBe(true)
     expect(
-      chapters.map((chapter) => chapter.stops.filter((stop) => hasLogbookCard(stop.name)).length),
+      chapters
+        .filter((chapter) => !chapter.expertOf)
+        .map((chapter) => chapter.stops.filter((stop) => hasLogbookCard(stop.name)).length),
     ).toEqual([3, 4, 5, 3, 6, 4, 1, 1])
     for (const chapter of chapters) {
       for (const stop of chapter.stops) {

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { available, save, voyage } from '../src/crossing/voyage.ts'
 import initWasm from '../src/lib/wasm/pkg/unicodd_core.js'
-import { chapters, stages } from '../src/crossing/stages.ts'
+import { chapters, storyChapters, stages } from '../src/crossing/stages.ts'
 import {
   cargo,
   initial,
@@ -130,6 +130,52 @@ describe('The Night Crossing', () => {
     expect(open('Registry')).toBe(true)
     expect(available(stages, logs, stages.length, chapters)).toBe(false)
     earn('Fleet', port('Fleet').stops.length)
+    expect(available(stages, logs, stages.length, chapters)).toBe(true)
+  })
+
+  it('migrates original 47-stop saves without invalidating their verified proofs', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key),
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    try {
+      const original = storyChapters.flatMap((chapter) => chapter.stops)
+      expect(original).toHaveLength(47)
+      expect(stages).toHaveLength(71)
+      const previous = voyage(original, norm, storyChapters)
+      const log = previous.logs[0]
+      const result = move(original[0], log.frames[0], 0, 1, norm)
+      if ('error' in result) throw new Error(result.error)
+      log.steps.push([0, 1])
+      log.frames.push(result.board)
+      log.cursor = 1
+      log.proof = [[0, 1]]
+      previous.current = 1
+      save(previous, original)
+      const restored = voyage(stages, norm, chapters)
+      expect(restored.current).toBe(1)
+      expect(restored.logs[0].proof).toEqual([[0, 1]])
+      expect(restored.logs.slice(47).every((entry) => !entry.proof)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('unlocks expert stops independently after their original chapter, without gating Daybreak', () => {
+    const { logs } = voyage(stages, norm, chapters)
+    const normal = chapters.find((chapter) => chapter.name === 'Lights')!
+    const expert = chapters.find((chapter) => chapter.expertOf === 'Lights')!
+    const can = (stop: Stage) => available(stages, logs, stages.indexOf(stop), chapters)
+    expect(expert.stops).toHaveLength(3)
+    expect(can(expert.stops[0])).toBe(false)
+    for (const stop of normal.stops) logs[stages.indexOf(stop)].proof = []
+    expect(can(expert.stops[0])).toBe(true)
+    expect(can(expert.stops[1])).toBe(false)
+    logs[stages.indexOf(expert.stops[0])].proof = []
+    expect(can(expert.stops[1])).toBe(true)
+    for (const stop of chapters.find((chapter) => chapter.name === 'Fleet')!.stops)
+      logs[stages.indexOf(stop)].proof = []
     expect(available(stages, logs, stages.length, chapters)).toBe(true)
   })
 

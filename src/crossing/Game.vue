@@ -261,7 +261,7 @@ function replay() {
       :progress="progress"
       :lit="lit"
       :ending="ending"
-      :act="act.name"
+      :act="act.expertOf ?? act.name"
       :intro="state.current < 0"
     />
     <header>
@@ -336,8 +336,11 @@ function replay() {
     <section v-else class="play">
       <div class="title">
         <span class="stop-count"
-          >{{ act.name }}
-          <span>{{ state.current - act.start + 1 }} / {{ act.stops.length }}</span></span
+          >{{ act.expertOf ?? act.name }}
+          <span
+            >{{ act.expertOf ? 'Expert ' : '' }}{{ state.current - act.start + 1 }} /
+            {{ act.stops.length }}</span
+          ></span
         >
         <h1 ref="heading" tabindex="-1">{{ stage.name }}</h1>
       </div>

@@ -76,11 +76,18 @@ function compass(c: Pen, x: number, y: number, r: number, color: string) {
   path(c, 'M0 -40V0L7 -7ZM40 0H0L7 7ZM0 40V0L-7 7ZM-40 0H0L-7 -7Z', color)
   c.restore()
 }
-function frame(c: Pen, color: string) {
-  c.strokeStyle = color
-  c.lineWidth = 2
+function frame(c: Pen, color: string, lower?: string) {
+  if (lower) {
+    const edge = c.createLinearGradient(0, 0, 0, 1048)
+    edge.addColorStop(0, color)
+    edge.addColorStop(0.47, color)
+    edge.addColorStop(0.7, lower)
+    edge.addColorStop(1, lower)
+    c.strokeStyle = edge
+  } else c.strokeStyle = color
+  c.lineWidth = lower ? 2.6 : 2
   c.strokeRect(34, 34, W - 68, 1014)
-  c.lineWidth = 1
+  c.lineWidth = lower ? 1.6 : 1
   c.strokeRect(46, 46, W - 92, 990)
   for (const [x, y, sx, sy] of [
     [58, 58, 1, 1],
@@ -91,7 +98,13 @@ function frame(c: Pen, color: string) {
     c.save()
     c.translate(x, y)
     c.scale(sx, sy)
-    path(c, 'M0 42V0H42M8 30V8H30M12 12L28 28', undefined, color, 1.5)
+    path(
+      c,
+      'M0 42V0H42M8 30V8H30M12 12L28 28',
+      undefined,
+      lower && y > 500 ? lower : color,
+      lower ? 2 : 1.5,
+    )
     c.restore()
   }
 }
@@ -315,7 +328,7 @@ async function morning(c: Pen) {
   c.fillStyle = g
   c.fillRect(0, 520, W, 580)
   const color = '#704b42'
-  frame(c, '#ead2a0')
+  frame(c, '#ead2a0', '#9b6547')
   intro(c, 'IV', '#fff2c7')
   // A double-winged sun medallion marks the complete watch.
   disc(c, 540, 766, 108, '#f6d5a4', '#a56b54', 2)

@@ -54,7 +54,16 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await expect(page.locator('.lamp-key')).toHaveCount(0)
   await expect(dock(page, 0).locator('.flag')).toHaveCount(0)
   await expect(dock(page, 1).locator('.flag')).toBeVisible()
-  await dock(page, 0).dragTo(dock(page, 1))
+  await expect(page.locator('.traveller')).toHaveCount(0)
+  const source = (await dock(page, 0).boundingBox())!
+  const target = (await dock(page, 1).boundingBox())!
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 })
+  await expect(page.locator('.traveller.held')).toBeVisible()
+  await page.mouse.up()
+  await expect(page.locator('.traveller')).toHaveCount(0)
+  await expect(dock(page, 1).locator('.reading')).toBeVisible()
   const reward = page.getByRole('dialog', { name: 'New card' })
   await expect(reward).toBeVisible()
   await expect(reward).toHaveCSS('animation-name', 'reward-card-pop')

@@ -1,22 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Flag, Check, ArrowDown, X } from '@lucide/vue'
 import { cargo, isMark, matched, move, type Board, type Normalize, type Stage } from './rules'
 
-import { motionPreference } from './preferences'
-
-const reduceMotion = inject(motionPreference, ref(false))
 const props = defineProps<{ stage: Stage; board: Board; norm: Normalize; lit: boolean }>()
 const emit = defineEmits<{ sail: [from: number, to: number, board: Board]; lift: [] }>()
-const chart = ref<HTMLElement>()
 const selected = ref<number>()
 const error = ref('')
 const drag = ref<{ id: number; source: number; x: number; y: number; active: boolean }>()
-const flight = ref<HTMLElement>()
-const travel = ref<Animation>()
-watch(reduceMotion, (reduced) => {
-  if (reduced) travel.value?.cancel()
-})
 const piece = computed(() =>
   selected.value === undefined ? '' : cargo(props.board[selected.value]),
 )
@@ -111,29 +102,6 @@ function reset() {
   error.value = ''
 }
 watch(() => props.board, reset)
-function center(index: number) {
-  const face = chart.value!.querySelector<HTMLElement>('[data-dock="' + index + '"] .face')!
-  const bounds = face.getBoundingClientRect()
-  return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }
-}
-function fly(from: number, to: number, value: string) {
-  if (!flight.value || reduceMotion.value) return
-  const a = center(from)
-  const b = center(to)
-  const token = flight.value
-  travel.value?.cancel()
-  token.textContent = glyph(value)
-  const transform = (x: number, y: number, scale: number) =>
-    'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(' + scale + ')'
-  travel.value = token.animate(
-    [
-      { transform: transform(a.x, a.y, 1), opacity: 1 },
-      { transform: transform((a.x + b.x) / 2, (a.y + b.y) / 2 - 18, 1.15), opacity: 1 },
-      { transform: transform(b.x, b.y, 0.62), opacity: 0 },
-    ],
-    { duration: 300, easing: 'ease-out' },
-  )
-}
 function choose(i: number) {
   if (props.lit) return
   error.value = ''
@@ -151,7 +119,6 @@ function choose(i: number) {
     error.value = result.error
     return
   }
-  fly(from, i, result.piece)
   emit('sail', from, i, result.board)
   reset()
 }
@@ -184,7 +151,6 @@ function release(e: PointerEvent) {
 <template>
   <div
     class="chart"
-    ref="chart"
     @keydown.esc="reset"
     @pointermove="track"
     @pointerup="release"
@@ -297,7 +263,6 @@ function release(e: PointerEvent) {
         <span v-if="blocked(i)" class="blocked" aria-hidden="true"><X :size="15" /></span>
       </button>
     </div>
-    <span ref="flight" class="traveller" aria-hidden="true"></span>
     <span
       v-if="drag?.active"
       class="traveller held"
@@ -599,11 +564,7 @@ function release(e: PointerEvent) {
   top: 0;
   width: var(--size);
   height: var(--size);
-  opacity: 0;
   pointer-events: none;
-}
-.held {
-  opacity: 1;
   transform: translate(-50%, -65%);
 }
 @media (max-width: 500px) {

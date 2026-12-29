@@ -202,9 +202,9 @@ function trace(index: number) {
           </div>
         </div>
       </div>
-      <div class="words">
-        <template v-for="({ word, gap, joined }, i) in words" :key="gap">
-          <span>{{ word }}</span>
+      <div class="words" :class="{ long: words.length > 8 }">
+        <span class="word-unit" v-for="({ word, gap, joined }, i) in words" :key="gap">
+          <bdi>{{ word }}</bdi>
           <button
             v-if="i < words.length - 1"
             :data-gap="gap"
@@ -215,7 +215,7 @@ function trace(index: number) {
           >
             <Link2 v-if="joined" :size="17" /><Unlink2 v-else :size="17" />
           </button>
-        </template>
+        </span>
       </div>
     </template>
   </div>
@@ -475,6 +475,16 @@ function trace(index: number) {
     bold clamp(11px, 3.7vw, 21px)/1 Consolas,
     monospace;
   white-space: nowrap;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.word-unit {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.words.long {
+  max-width: min(100%, 540px);
 }
 .words button {
   padding: 0;
@@ -504,6 +514,21 @@ function trace(index: number) {
   opacity: 1;
 }
 
+@media (max-width: 500px) and (max-height: 780px) {
+  .signs:has(.words.long) {
+    gap: 10px;
+    padding-block: 4px;
+  }
+  .signs:has(.words.long) .poster {
+    gap: 5px;
+  }
+  .signs:has(.words.long) .paper {
+    padding-block: 4px 5px;
+  }
+  .words.long button {
+    min-height: 36px;
+  }
+}
 @media (max-width: 500px) and (max-height: 590px) {
   .signs {
     gap: 8px;
@@ -514,6 +539,18 @@ function trace(index: number) {
   }
   .poster {
     gap: 4px;
+  }
+  .signs:has(.words.long) .poster {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .words.long button {
+    min-height: 32px;
+    width: 25px;
+  }
+  .words.long {
+    font-size: 11px;
+    gap: 1px 0;
   }
   .paper {
     padding-block: 4px;

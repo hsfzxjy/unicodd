@@ -567,6 +567,8 @@ function release(event: PointerEvent) {
 }
 .feedback {
   text-align: center;
+  /* Reserve two lines even when there is no instruction: switching from idle
+     to carrying or to an error must not recenter the harbour. */
   min-height: 2.8em;
   display: grid;
   place-items: center;
@@ -577,9 +579,8 @@ function release(event: PointerEvent) {
 }
 .feedback bdi {
   color: #ffe4a8;
-  font:
-    bold 20px Georgia,
-    serif;
+  font-family: Georgia, serif;
+  font-weight: bold;
 }
 .error {
   color: #ffbda0;
@@ -674,9 +675,6 @@ function release(event: PointerEvent) {
   }
   .goal {
     padding-block: 1px;
-  }
-  .feedback {
-    min-height: 0;
   }
 }
 @media (max-width: 500px) and (max-height: 590px) {

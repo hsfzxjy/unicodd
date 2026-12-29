@@ -11,6 +11,7 @@ export async function printCoast(
   act: string,
   width: number,
   height: number,
+  extras?: { ghost?: boolean; veteran?: boolean },
 ) {
   const host = document.createElement('div')
   host.setAttribute('aria-hidden', 'true')
@@ -25,7 +26,15 @@ export async function printCoast(
     zIndex: '-1',
   })
   document.body.append(host)
-  const app = createApp(Coast, { progress, ending, act, intro: false, lit: false, printing: true })
+  const app = createApp(Coast, {
+    progress,
+    ending,
+    act,
+    intro: false,
+    lit: false,
+    printing: true,
+    ...extras,
+  })
   app.mount(host)
   try {
     await nextTick()

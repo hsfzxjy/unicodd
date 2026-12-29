@@ -8,18 +8,20 @@ import {
   minimums,
   postcardKey,
   shareURL,
+  specialCards,
   type Postcard,
   type PostcardKind,
 } from './postcards'
 
-const props = defineProps<{ cards: Postcard[]; selected?: Postcard }>()
+const props = defineProps<{ cards: Postcard[]; selected?: Postcard; special?: boolean }>()
 const emit = defineEmits<{ close: []; seen: [key: string] }>()
 const selected = ref<Postcard | undefined>(props.selected)
-const active = ref<PostcardKind>(props.selected?.kind ?? 'voyage')
+const active = ref<PostcardKind>(props.selected?.kind ?? (props.special ? 'special' : 'voyage'))
 const categories: { kind: PostcardKind; title: string }[] = [
   { kind: 'voyage', title: 'Voyage' },
   { kind: 'challenge', title: 'Challenges' },
   { kind: 'knowledge', title: 'Knowledge' },
+  { kind: 'special', title: 'Secrets' },
 ]
 const visible = computed(() => props.cards.filter((c) => c.kind === active.value))
 const url = computed(() => (selected.value ? shareURL(selected.value, location.href) : ''))
@@ -130,6 +132,7 @@ async function share() {
   }
 }
 function subtitle(card: Postcard) {
+  if (card.kind === 'special') return 'A rare discovery'
   if (card.kind === 'challenge') return card.moves + ' moves · optimal ' + minimums[card.id]
   const c = chapterForCard(card)
   return card.kind === 'knowledge'
@@ -184,7 +187,10 @@ function subtitle(card: Postcard) {
           @click="active = category.kind"
         >
           {{ category.title }}
-          <small>{{ cards.filter((c) => c.kind === category.kind).length }}</small>
+          <small
+            >{{ cards.filter((c) => c.kind === category.kind).length
+            }}{{ category.kind === 'special' ? ' / 4' : '' }}</small
+          >
           <i
             v-if="cards.some((c) => c.kind === category.kind && c.unread)"
             class="category-dot"
@@ -192,7 +198,97 @@ function subtitle(card: Postcard) {
           ></i>
         </button>
       </div>
-      <p v-if="!visible.length" class="postcard-empty">
+      <template v-if="active === 'special'">
+        <p class="secret-note">
+          Four postcards lie beyond the charted voyage. Find them in your own way.
+        </p>
+        <div class="secret-grid">
+          <template v-for="slot in specialCards" :key="slot.id">
+            <button
+              v-if="visible.find((c) => c.id === slot.id)"
+              class="secret-tile"
+              :class="'secret-' + slot.mark"
+              @click="read(visible.find((c) => c.id === slot.id)!)"
+            >
+              <span class="secret-face">
+                <svg class="secret-mini" viewBox="0 0 80 64" aria-hidden="true">
+                  <g v-if="slot.mark === 'I'">
+                    <path
+                      d="M5 11Q23 5 40 14Q57 5 75 11V51Q57 46 40 55Q23 46 5 51Z"
+                      fill="#e5cc98"
+                      stroke="#f7e4ba"
+                    />
+                    <path
+                      d="M40 14V55M12 22L32 26M12 30L32 34M48 26L68 22M48 34L68 30"
+                      stroke="#79513a"
+                      fill="none"
+                    />
+                    <circle cx="65" cy="48" r="8" fill="#a84e42" stroke="#dbbb7c" />
+                  </g>
+                  <g v-else-if="slot.mark === 'II'">
+                    <circle cx="56" cy="15" r="10" fill="#c7dcdf" opacity=".5" />
+                    <path
+                      d="M40 10V43M36 12L15 41H36ZM44 18L63 41H44ZM11 43H69L59 50H22Z"
+                      fill="#c7dcdf"
+                      stroke="#d8ebea"
+                    />
+                    <path d="M5 56H28M35 54H65M25 60H58" stroke="#c7dcdf" opacity=".5" />
+                  </g>
+                  <g v-else-if="slot.mark === 'III'">
+                    <path d="M41 17L2 38H78Z" fill="#ffe3a5" opacity=".3" />
+                    <path d="M33 23H47L53 53H27Z" fill="#f3d6a3" />
+                    <path d="M32 24H48L50 33H30ZM29 43H51L53 50H27Z" fill="#b45b4d" />
+                    <path d="M32 15H48V23H32Z" fill="#ffedb6" />
+                    <path d="M30 15L40 7L50 15Z" fill="#b45b4d" />
+                  </g>
+                  <g v-else>
+                    <circle cx="40" cy="30" r="20" fill="#f6d7a5" stroke="#f8e9c3" />
+                    <path d="M7 43H73M7 50H73M15 57H65" stroke="#f8e9c3" opacity=".7" />
+                    <path
+                      d="M18 23Q28 16 39 25Q50 16 61 23M35 35Q42 30 50 36Q57 31 65 35"
+                      stroke="#754d47"
+                      stroke-width="2"
+                      fill="none"
+                    />
+                  </g>
+                </svg>
+                <small v-if="visible.find((c) => c.id === slot.id)?.unread" class="secret-new"
+                  >New</small
+                >
+              </span>
+              <strong>{{ slot.title }}</strong>
+              <small>Discovered</small>
+            </button>
+            <div v-else class="secret-tile sealed" aria-label="Undiscovered special postcard">
+              <span class="secret-face">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="25"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1"
+                  />
+                  <path
+                    d="M32 6L37 27L58 32L37 37L32 58L27 37L6 32L27 27Z"
+                    fill="none"
+                    stroke="currentColor"
+                  />
+                  <path
+                    d="M32 16L35 29L48 32L35 35L32 48L29 35L16 32L29 29Z"
+                    fill="currentColor"
+                    opacity=".45"
+                  />
+                </svg>
+              </span>
+              <strong>Sealed postcard</strong>
+              <small>Undiscovered</small>
+            </div>
+          </template>
+        </div>
+      </template>
+      <p v-else-if="!visible.length" class="postcard-empty">
         {{
           active === 'voyage'
             ? 'Complete a passage to collect a postcard.'
@@ -248,6 +344,7 @@ function subtitle(card: Postcard) {
   gap: 5px;
 }
 .postcard-tabs button {
+  position: relative;
   flex: 1;
   min-width: 0;
   padding: 4px 3px;
@@ -261,6 +358,7 @@ function subtitle(card: Postcard) {
   border-bottom-color: #ffda92;
 }
 .postcard-tabs small {
+  white-space: nowrap;
   font-size: 11px;
   color: #a9c9cd;
 }
@@ -370,6 +468,100 @@ function subtitle(card: Postcard) {
 .knowledge .mini-sky {
   background: linear-gradient(#234f5d, #426f70 67%, #2f6370 68%, #193a4c);
 }
+.secret-note {
+  color: #d4c59b;
+  font:
+    14px/1.5 Georgia,
+    serif;
+  margin: 14px 0 10px;
+  text-align: center;
+}
+.secret-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.secret-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 4px;
+  background: #fff0d1;
+  color: #163a48;
+  text-align: left;
+}
+.secret-tile:not(.sealed):hover {
+  background: #fff6e1;
+  color: #163a48;
+}
+.secret-tile strong {
+  min-height: 2.4em;
+  font:
+    600 15px/1.2 Georgia,
+    serif;
+}
+.secret-tile small {
+  font: 11px/1.2 system-ui;
+}
+.secret-face {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  height: 92px;
+  background: #243e43;
+  color: #ebcb86;
+  border: 1px solid currentColor;
+  outline: 1px solid #a79a7744;
+  outline-offset: -5px;
+}
+.secret-face svg {
+  width: 47px;
+  height: 47px;
+}
+.secret-face .secret-mini {
+  width: 76px;
+  height: 64px;
+}
+.secret-I .secret-face {
+  background: #715034;
+  color: #ffe6b3;
+}
+.secret-II .secret-face {
+  background: #233d51;
+  color: #b7d7db;
+}
+.secret-III .secret-face {
+  background: #111c36;
+  color: #ffe7ab;
+}
+.secret-IV .secret-face {
+  background: #b86e56;
+  color: #fff0c5;
+}
+.sealed {
+  background: #183746;
+  color: #b6c9c6;
+  border: 1px solid #5a7779;
+}
+.sealed .secret-face {
+  background: #142d39;
+  color: #ab9269;
+  border-color: #796a50;
+}
+.secret-new {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: #ffda92;
+  color: #123341;
+  padding: 2px 4px;
+  border-radius: 3px;
+}
 .postcard-preview {
   display: grid;
   place-items: center;
@@ -424,9 +616,27 @@ function subtitle(card: Postcard) {
   white-space: nowrap;
 }
 @media (max-width: 600px) {
+  .secret-grid,
   .postcard-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+  .postcard-tabs button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    padding: 4px 1px;
+    min-height: 42px;
+  }
+  .postcard-tabs small {
+    font-size: 10px;
+  }
+  .postcard-tabs .category-dot {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    width: 5px;
+    height: 5px;
   }
   .postcard-thumbnail strong {
     font-size: 16px;
@@ -438,6 +648,11 @@ function subtitle(card: Postcard) {
     font-size: 12px;
     gap: 4px;
     padding-inline: 6px;
+  }
+}
+@media (max-width: 355px) {
+  .postcard-tabs button {
+    font-size: 10px;
   }
 }
 </style>

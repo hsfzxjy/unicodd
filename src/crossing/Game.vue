@@ -47,6 +47,7 @@ import {
   sharedDestination,
   today,
   type Postcard,
+  type SpecialCardId,
 } from './postcards'
 import { unusualBerth } from './margin'
 import RuleGuide from './RuleGuide.vue'
@@ -98,6 +99,11 @@ function persistVoyage() {
 const stage = computed(() => stages[state.current])
 const acts = computed(() => chart(stages, state.logs, chapters, development && preview.value))
 const postcards = reactive(loadPostcards())
+function collectSpecial(id: SpecialCardId) {
+  if (preview.value) return
+  if (collectCard(postcards, { kind: 'special', id, date: today(), unread: true }))
+    savePostcards(postcards)
+}
 const unreadPostcards = computed(() => postcards.filter((c) => c.unread).length)
 function markPostcardSeen(key: string) {
   const card = postcards.find((c) => postcardKey(c) === key)
@@ -112,10 +118,12 @@ const postcardDialog = ref<HTMLDialogElement>()
 const postcardRevision = ref(0)
 const postcardsOpen = ref(false)
 const openingPostcard = ref<Postcard>()
+const openingSpecial = ref(false)
 const sharedDialog = ref<HTMLDialogElement>()
 const sharedIndex = ref<number>()
 const sharedRevision = ref(0)
-function showPostcards(card?: Postcard) {
+function showPostcards(card?: Postcard, special = false) {
+  openingSpecial.value = special
   cancelReward()
   openingPostcard.value =
     card && (postcards.find((c) => postcardKey(c) === postcardKey(card)) ?? card)
@@ -128,6 +136,7 @@ function showPostcards(card?: Postcard) {
 function closePostcards() {
   postcardsOpen.value = false
   clearShareHash('knowledge')
+  clearShareHash('collection')
 }
 function guestCompleted(moves: number) {
   if (sharedIndex.value === undefined) return
@@ -145,7 +154,7 @@ function guestPostcard() {
     if (card) showPostcards(card)
   }
 }
-function clearShareHash(kind: 'challenge' | 'knowledge' | 'voyage') {
+function clearShareHash(kind: 'challenge' | 'knowledge' | 'voyage' | 'collection') {
   if (sharedDestination(location.hash)?.kind === kind) {
     history.replaceState(history.state, '', location.pathname + location.search)
   }
@@ -153,6 +162,10 @@ function clearShareHash(kind: 'challenge' | 'knowledge' | 'voyage') {
 function handleShared() {
   const destination = sharedDestination(location.hash)
   if (!destination) return
+  if (destination.kind === 'collection') {
+    showPostcards(undefined, true)
+    return
+  }
   if (destination.kind === 'voyage') {
     showVoyage()
     return
@@ -193,8 +206,16 @@ const ending = computed(() => state.current === stages.length)
 const veteran = computed(() =>
   acts.value.filter((p) => p.expertOf).every((p) => p.completed === p.stops.length),
 )
+watch(
+  [ending, veteran, preview],
+  ([home, expert, dev]) => {
+    if (home && expert && !dev) collectSpecial('every-star')
+  },
+  { immediate: true },
+)
 const ghost = ref(false)
 let ghostSeen = false
+let previewGhostSeen = false
 let ghostTimer: ReturnType<typeof setTimeout> | undefined
 function clearGhost() {
   if (ghostTimer !== undefined) clearTimeout(ghostTimer)
@@ -203,8 +224,15 @@ function clearGhost() {
 }
 onBeforeUnmount(clearGhost)
 function noticeBerth(board: Position) {
-  if (ghostSeen || !stage.value || !unusualBerth(stage.value, board)) return
-  ghostSeen = true
+  if (
+    (preview.value ? previewGhostSeen : ghostSeen) ||
+    !stage.value ||
+    !unusualBerth(stage.value, board)
+  )
+    return
+  if (preview.value) previewGhostSeen = true
+  else ghostSeen = true
+  collectSpecial('fifth-sail')
   ghost.value = true
   ghostTimer = setTimeout(clearGhost, 8500)
 }
@@ -420,6 +448,7 @@ function replay() {
       :veteran="veteran"
       :act="act.expertOf ?? act.name"
       :intro="state.current < 0"
+      @discovered="collectSpecial('night-signal')"
     />
     <header>
       <div class="brand" aria-label="UNICODD">
@@ -703,6 +732,7 @@ function replay() {
         :key="postcardRevision"
         :cards="postcards"
         :selected="openingPostcard"
+        :special="openingSpecial"
         @seen="markPostcardSeen"
         @close="postcardDialog?.close()"
       />
@@ -729,7 +759,12 @@ function replay() {
       aria-labelledby="margin-heading"
       @close="closeMargin"
     >
-      <Margin v-if="marginLoaded" :norm="norm" @close="marginDialog?.close()" />
+      <Margin
+        v-if="marginLoaded"
+        :norm="norm"
+        @close="marginDialog?.close()"
+        @solved="collectSpecial('unlisted-berth')"
+      />
     </dialog>
   </main>
 </template>

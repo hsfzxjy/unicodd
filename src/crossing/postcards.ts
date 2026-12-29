@@ -2,7 +2,30 @@ import { chapters, stages, storyChapters } from './stages.ts'
 import { hasLogbookCard } from './logbookCards.ts'
 import type { Port } from './voyage.ts'
 
-export type PostcardKind = 'voyage' | 'challenge' | 'knowledge'
+export type PostcardKind = 'voyage' | 'challenge' | 'knowledge' | 'special'
+export const specialCards = [
+  {
+    id: 'unlisted-berth',
+    title: 'The unlisted berth',
+    caption: 'A last entry in the ledger.',
+    mark: 'I',
+  },
+  { id: 'fifth-sail', title: 'The fifth sail', caption: 'Four names. Five sails.', mark: 'II' },
+  {
+    id: 'night-signal',
+    title: 'A light for Nell',
+    caption: 'Some messages need no words.',
+    mark: 'III',
+  },
+  {
+    id: 'every-star',
+    title: 'Beyond every star',
+    caption: 'Not even the fog could hide a single light.',
+    mark: 'IV',
+  },
+] as const
+export type SpecialCardId = (typeof specialCards)[number]['id']
+export const specialCard = (id: string) => specialCards.find((card) => card.id === id)
 export type Postcard = {
   kind: PostcardKind
   id: string
@@ -11,7 +34,7 @@ export type Postcard = {
   unread?: true
 }
 export type SharedDestination =
-  { kind: 'challenge' | 'knowledge'; index: number } | { kind: 'voyage' }
+  { kind: 'challenge' | 'knowledge'; index: number } | { kind: 'voyage' } | { kind: 'collection' }
 
 const storageKey = 'unicodd.crossing.postcards.v1'
 export const minimums: Record<string, number> = {
@@ -54,6 +77,7 @@ export const chapterForCard = (card: Postcard) =>
     : chapters.find((c) => c.stops.some((s) => s.name === card.id))
 
 export function cardTitle(card: Postcard) {
+  if (card.kind === 'special') return specialCard(card.id)?.title ?? 'Sealed postcard'
   if (card.id === 'crossing') return 'Daybreak'
   if (card.id === 'all-stops') return 'Every light'
   const chapter = chapterForCard(card)
@@ -61,6 +85,7 @@ export function cardTitle(card: Postcard) {
 }
 
 function valid(card: Postcard) {
+  if (card.kind === 'special') return !!specialCard(card.id)
   if (card.kind === 'voyage')
     return (
       card.id === 'crossing' || card.id === 'all-stops' || chapters.some((c) => c.name === card.id)
@@ -164,7 +189,8 @@ export function shareURL(card: Postcard, base: string) {
   if (!['http:', 'https:'].includes(url.protocol)) return ''
   url.search = ''
   url.hash = ''
-  if (card.kind === 'knowledge') url.hash = 'card=' + slug(card.id)
+  if (card.kind === 'special') url.hash = 'postcards'
+  else if (card.kind === 'knowledge') url.hash = 'card=' + slug(card.id)
   else if (card.kind === 'challenge') url.hash = 'challenge=' + slug(card.id)
   else {
     const chapter = chapterForCard(card)
@@ -174,6 +200,7 @@ export function shareURL(card: Postcard, base: string) {
 }
 
 export function sharedDestination(hash: string): SharedDestination | undefined {
+  if (hash === '#postcards') return { kind: 'collection' }
   if (hash === '#voyage') return { kind: 'voyage' }
   const match = /^#(challenge|card)=([a-z0-9-]+)$/.exec(hash)
   if (!match) return

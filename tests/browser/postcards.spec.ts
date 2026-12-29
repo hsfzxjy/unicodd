@@ -97,3 +97,17 @@ test('new postcards are announced until their preview has been opened', async ({
   await page.reload()
   await expect(page.locator('.postcard-badge')).toHaveCount(0)
 })
+
+test('the rare collection advertises four sealed postcards without granting them', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/#postcards')
+  const collection = page.getByRole('dialog', { name: 'Postcards' })
+  await expect(collection.getByRole('button', { name: /Secrets 0 \/ 4/ })).toBeVisible()
+  await expect(collection.locator('.secret-tile.sealed')).toHaveCount(4)
+  await page.screenshot({ path: testInfo.outputPath('sealed-collection.png') })
+  expect(
+    await page.evaluate(() => localStorage.getItem('unicodd.crossing.postcards.v1')),
+  ).toBeNull()
+})

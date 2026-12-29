@@ -3,6 +3,7 @@ import { stages, chapters } from '../src/crossing/stages'
 import {
   collectCard,
   minimums,
+  specialCards,
   shareURL,
   sharedDestination,
   slug,
@@ -34,6 +35,20 @@ describe('postcards', () => {
     expect(cards).toEqual([
       { kind: 'challenge', id: 'The Bottleneck', moves: 10, date: '2026-12-30' },
     ])
+  })
+  it('collects each rare postcard once; links never unlock a discovery', () => {
+    const cards: Postcard[] = []
+    expect(specialCards).toHaveLength(4)
+    for (const { id } of specialCards) {
+      const card = { kind: 'special' as const, id, unread: true as const }
+      expect(collectCard(cards, card)).toBe(true)
+      expect(collectCard(cards, card)).toBe(false)
+      expect(sharedDestination(new URL(shareURL(card, 'https://game.example/')).hash)).toEqual({
+        kind: 'collection',
+      })
+    }
+    expect(cards).toHaveLength(4)
+    expect(collectCard(cards, { kind: 'special', id: 'missing' })).toBe(false)
   })
   it('uses current host and path, never stale query, arbitrary routes or local file URLs', () => {
     const bases = [

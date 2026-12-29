@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { printSpecial } from './specialArt'
 import { printCoast, printLogbookPlate } from './postcardCoast'
 import { cardTitle, chapterForCard, minimums, type Postcard, stageForCard } from './postcards'
 import { storyProgress, stages, storyChapters } from './stages'
@@ -414,11 +415,11 @@ async function puzzlePreview(c: Ctx, stage: Stage) {
       940,
     )
 }
-function drawQR(c: Ctx, url: string, reading: boolean) {
+function drawQR(c: Ctx, url: string, reading: boolean, limit = 232, label?: string) {
   if (!url) return
   const qr = QRCode.create(url, { errorCorrectionLevel: 'Q' }),
     size = qr.modules.size,
-    scale = Math.floor(232 / (size + 12)),
+    scale = Math.floor(limit / (size + 12)),
     outer = (size + 12) * scale
   const x = 1010 - outer,
     y = H - 56 - outer
@@ -431,7 +432,7 @@ function drawQR(c: Ctx, url: string, reading: boolean) {
         c.fillRect(x + (col + 6) * scale, y + (row + 6) * scale, scale, scale)
   text(
     c,
-    reading ? 'SCAN TO READ' : 'SCAN TO PLAY',
+    label ?? (reading ? 'SCAN TO READ' : 'SCAN TO PLAY'),
     x + outer / 2,
     y - 19,
     18,
@@ -447,6 +448,13 @@ export async function renderPostcard(canvas: HTMLCanvasElement, card: Postcard, 
   const c = canvas.getContext('2d')!
   c.fillStyle = paper
   c.fillRect(0, 0, W, H)
+  if (card.kind === 'special') {
+    await printSpecial(c, card)
+    if (url) text(c, new URL(url).host, 70, 1284, 22, '#697f76', sans, 500, 'left', 650)
+    else text(c, 'Offline copy', 70, 1284, 22, '#697f76', sans, 500)
+    drawQR(c, url, false, 196, 'SCAN TO DISCOVER')
+    return
+  }
   const stage = stageForCard(card),
     chapter = chapterForCard(card)
   const final = card.id === 'crossing' || card.id === 'all-stops'

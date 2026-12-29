@@ -12,6 +12,7 @@ const props = defineProps<{
   veteran?: boolean
   printing?: boolean
 }>()
+const emit = defineEmits<{ discovered: [] }>()
 const crossing = computed(() => Math.max(0, Math.min(1, props.progress)))
 const light = computed(() => harbourLight(crossing.value, props.ending))
 const boatPosition = computed(() => 15 + crossing.value * 55)
@@ -61,6 +62,7 @@ function tapTower() {
     tapCount = 0
   }
   if (++tapCount < 5) return
+  emit('discovered')
   const frames: [boolean, number][] = []
   for (const [i, letter] of ['-.', '.', '.-..', '.-..'].entries()) {
     for (const [j, mark] of [...letter].entries()) {

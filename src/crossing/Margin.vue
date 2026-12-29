@@ -7,7 +7,7 @@ import Fleet from './Fleet.vue'
 import { sound } from './foley'
 
 const props = defineProps<{ norm: Normalize }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; solved: [] }>()
 const frames = ref<Board[]>([initial(margin)])
 const cursor = ref(0)
 const revision = ref(0)
@@ -17,6 +17,7 @@ function sail(_from: number, _to: number, next: Board) {
   frames.value.splice(cursor.value + 1, Infinity, next)
   cursor.value++
   sound(lit.value ? 'lit' : 'drop')
+  if (lit.value) emit('solved')
 }
 function rewind(index: number) {
   cursor.value = index

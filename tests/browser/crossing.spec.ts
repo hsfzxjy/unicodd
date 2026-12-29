@@ -15,6 +15,9 @@ async function start(page: Page) {
 
 test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ page }) => {
   await start(page)
+  await expect(page.locator('.lamp-key')).toHaveCount(0)
+  await expect(dock(page, 0).locator('.flag')).toHaveCount(0)
+  await expect(dock(page, 1).locator('.flag')).toBeVisible()
   await dock(page, 0).dragTo(dock(page, 1))
   const next = page.getByRole('button', { name: 'Sail on' })
   await expect(next).toBeVisible()

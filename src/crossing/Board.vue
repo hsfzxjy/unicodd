@@ -275,15 +275,11 @@ function release(e: PointerEvent) {
             </span>
           </span>
         </span>
-        <span class="readouts">
-          <span class="flag" :class="{ empty: !dock.goal }">
+        <span v-if="dock.goal || (reachable(i) && board[i])" class="readouts">
+          <span v-if="dock.goal" class="flag">
             <Flag :size="13" aria-hidden="true" />
-            <bdi>{{ dock.goal ? glyph(dock.goal) : '∅' }}</bdi>
-            <Check
-              v-if="dock.goal && matched(board[i], dock.goal, norm)"
-              :size="13"
-              aria-hidden="true"
-            />
+            <bdi>{{ glyph(dock.goal) }}</bdi>
+            <Check v-if="matched(board[i], dock.goal, norm)" :size="13" aria-hidden="true" />
           </span>
           <span v-if="reachable(i) && board[i]" class="forecast" aria-hidden="true">
             <ArrowDown :size="13" />
@@ -520,18 +516,6 @@ function release(e: PointerEvent) {
   background: #ffda92;
   color: #10283a;
   box-shadow: 0 2px 3px #03182680;
-}
-.flag.empty {
-  color: #a4c4ca;
-  background: #102c3c;
-  box-shadow: none;
-  padding-block: 0;
-  min-height: 22px;
-  min-width: 29px;
-  font: 500 15px/1 system-ui;
-}
-.flag.empty svg {
-  display: none;
 }
 .station {
   bottom: calc(100% + 9px);

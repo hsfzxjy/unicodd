@@ -3,7 +3,6 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import {
   Map,
   Radio,
-  Flag,
   Undo2,
   Redo2,
   RotateCcw,
@@ -274,10 +273,6 @@ function replay() {
       <div class="radio" aria-live="polite">
         <span class="speaker"><Radio :size="17" /> Nell</span>
         <span>{{ lit ? stage.reply : stage.radio }}</span>
-      </div>
-      <div v-if="stage.docks.length" class="lamp-key">
-        <span class="goal-tag"><Flag :size="14" /> Goal</span><span>∅ Empty</span
-        ><span v-if="!lit">↓ Arrival</span>
       </div>
       <component
         :is="boardView"

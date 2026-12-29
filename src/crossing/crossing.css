@@ -362,28 +362,6 @@ dialog [aria-current] {
   }
 }
 
-.lamp-key {
-  margin-top: 10px;
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  font: 600 13px/1.2 system-ui;
-  color: #b7d2d5;
-}
-.lamp-key > span:last-child:not(.goal-tag) {
-  color: #9af4df;
-}
-.goal-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  background: #ffda92;
-  color: #10283a;
-  border-radius: 4px;
-  font: 700 13px/1.25 system-ui;
-}
-
 .voyage-dialog,
 .book-dialog {
   width: min(94%, 755px);

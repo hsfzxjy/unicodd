@@ -37,13 +37,30 @@ const wires = computed(() =>
     const shownGroups = incoming ? groups(incoming) : currentGroups
     let stable = 0
     while (stable < currentGroups.length && currentGroups[stable] === shownGroups[stable]) stable++
-    const unitBytes = gate.encoding === 'UTF-8' ? 1 : gate.encoding === 'UTF-16' ? 2 : 4
+    const isGrapheme = gate.encoding === 'Grapheme'
+    const unitBytes =
+      gate.encoding === 'UTF-8' || isGrapheme ? 1 : gate.encoding === 'UTF-16' ? 2 : 4
+    const capacity = gate.width * unitBytes
+    const unit = isGrapheme ? 'group' : 'bytes'
+    const quantity = (n: number) => n + ' ' + (isGrapheme ? 'group' : n === 1 ? 'byte' : 'bytes')
     const form = gate.form === 'NFC' ? 'Press' : gate.form === 'NFD' ? 'Split' : ''
-    const width = gate.encoding === 'Grapheme' ? '1 group' : gate.width + ' × ' + unitBytes + 'B'
-    const gateName = [gate.encoding, width, form].filter(Boolean).join(' · ')
-    const action = active ? 'Cancel' : preview ? 'Send ' + read(preview.prefix) + ' to' : 'Choose'
-    const taken =
-      preview?.tiles.reduce((total, tile) => total + (tile.fits ? tile.units : 0), 0) ?? 0
+    const accepted = incoming && preview ? preview.tiles.filter((tile) => tile.fits) : []
+    const segments = accepted.map((tile) => tile.units * unitBytes)
+    const taken = segments.reduce((total, size) => total + size, 0)
+    const capacityLabel = (preview ? taken + '/' : '') + capacity + ' ' + unit
+    const next = preview?.tiles.find((tile) => !tile.fits)
+    const details = [
+      quantity(capacity) + ' per trip',
+      ...(preview
+        ? [
+            taken + ' used',
+            ...accepted.map((tile, i) => read(tile.glyph) + ': ' + quantity(segments[i])),
+          ]
+        : []),
+      ...(next ? ['Next ' + read(next.glyph) + ' needs ' + quantity(next.units * unitBytes)] : []),
+    ].join('; ')
+    const gateName = [gate.encoding, details, form].filter(Boolean).join(' · ')
+    const action = active ? 'Cancel' : incoming ? 'Send to' : preview ? 'Unavailable' : 'Choose'
     return {
       gate,
       active,
@@ -52,7 +69,10 @@ const wires = computed(() =>
       incoming,
       shownGroups,
       stable,
-      width,
+      capacity,
+      capacityLabel,
+      details,
+      segments,
       form,
       taken,
       label:
@@ -125,9 +145,18 @@ function choose(row: number) {
           <Radio :size="16" aria-hidden="true" />
           {{ wireName(row) }}
           <span class="encoding">{{ wire.gate.encoding }}</span>
-          <span class="width">{{ wire.width }}</span>
-          <span class="socket" aria-hidden="true">
-            <i v-for="n in wire.gate.width" :key="n" :class="{ filled: wire.taken >= n }"></i>
+          <span class="capacity" :title="wire.details" aria-hidden="true">
+            <span class="capacity-label">{{ wire.capacityLabel }}</span>
+            <span class="capacity-bar" :style="{ '--capacity': wire.capacity }">
+              <i
+                v-for="(size, i) in wire.segments"
+                :key="i"
+                class="occupied"
+                :data-size="size"
+                :style="{ gridColumn: 'span ' + size }"
+              ></i>
+              <i v-for="n in wire.capacity - wire.taken" :key="'empty-' + n" class="free"></i>
+            </span>
           </span>
           <span v-if="wire.form" class="form">{{ wire.form }}</span>
           <X v-if="wire.active" :size="17" />
@@ -178,7 +207,9 @@ function choose(row: number) {
     <div class="feedback" aria-live="polite">
       <span v-if="lit" class="fact">{{ stage.fact }}</span>
       <span v-else-if="error" class="error">{{ error }}</span>
-      <span v-else-if="source !== undefined">Dashed pieces show each queue after arrival.</span>
+      <span v-else-if="source !== undefined"
+        >The bar shows space used. Dashed pieces show the arrival.</span
+      >
       <span v-else>{{ stage.instruction ?? 'Choose a queue, then a receiver.' }}</span>
     </div>
   </div>
@@ -202,7 +233,7 @@ function choose(row: number) {
 .wire {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  grid-template-rows: 18px 34px;
+  grid-template-rows: minmax(18px, auto) 34px;
   gap: 3px 8px;
   background: #102c3e;
   color: #e7f2ef;
@@ -230,12 +261,14 @@ function choose(row: number) {
 .queue,
 .pennant,
 .target,
-.socket {
+.capacity {
   display: flex;
   align-items: center;
 }
 .station {
-  gap: 5px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 4px;
   color: #b6dada;
   font-size: 13px;
 }
@@ -246,10 +279,41 @@ function choose(row: number) {
   margin-left: 6px;
   color: #f9f1dc;
 }
-.width {
+.capacity {
+  flex: none;
+  gap: 4px;
+  white-space: nowrap;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+}
+.capacity-label {
+  min-width: 8ch;
+  text-align: right;
+}
+.capacity-bar {
+  --byte: 6px;
+  display: grid;
+  grid-template-columns: repeat(var(--capacity), var(--byte));
+  height: 10px;
+  gap: 1px;
+}
+.capacity-bar i {
+  display: block;
+  min-width: 0;
+  border: 1px solid #74b6b5;
+  border-radius: 2px;
+}
+.capacity-bar .free {
+  border-color: #537c87;
+  background: #0c2535;
+}
+.capacity-bar .occupied {
+  border-color: #8ceadc;
+  background: #8ceadc;
+}
+.capacity-bar .occupied:nth-child(even) {
+  border-color: #63b5ab;
+  background: #63b5ab;
 }
 .form {
   color: #ffda92;
@@ -374,20 +438,6 @@ function choose(row: number) {
 .grouped .target .group.joined > bdi:last-child {
   box-shadow: none;
 }
-.socket {
-  gap: 2px;
-  justify-content: center;
-}
-.socket i {
-  width: 8px;
-  height: 8px;
-  border-radius: 1px;
-  background: transparent;
-  border: 1px solid #74b6b5;
-}
-.socket i.filled {
-  background: #8ceadc;
-}
 .queue .cell.ghost {
   border: 1px dashed #74b6b5;
   background: transparent;
@@ -438,7 +488,7 @@ function choose(row: number) {
   .wire {
     padding: 6px 7px;
     gap: 1px 5px;
-    grid-template-rows: 18px 32px;
+    grid-template-rows: minmax(18px, auto) 32px;
   }
   .station {
     font-size: 12px;
@@ -485,11 +535,12 @@ function choose(row: number) {
   .station svg:last-child {
     display: none;
   }
-  .socket {
-    gap: 1px;
+  .capacity {
+    gap: 3px;
+    font-size: 11px;
   }
-  .socket i {
-    width: 6px;
+  .capacity-bar {
+    --byte: 5px;
   }
   .encoding {
     margin-left: 1px;

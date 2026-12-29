@@ -1045,6 +1045,7 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
   await page.getByRole('button', { name: 'Voyage' }).click()
   await page.getByRole('button', { name: 'Daybreak' }).click()
   await expect(page.getByRole('heading', { name: 'Daybreak' })).toBeVisible()
+  await expect(page.locator('.torches')).toHaveCount(0)
   await expect(page.locator('.guiding-light')).toHaveCSS('opacity', '0')
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(unlock).toHaveAttribute('aria-checked', 'true')

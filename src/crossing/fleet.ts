@@ -251,8 +251,8 @@ export const fleetStages: Stage[] = [
   },
   {
     name: 'Double booking',
-    radio: 'They’ve finished ringing the bell. Now Lev wants its rope.',
-    reply: 'Oh. They’re stringing something up between the masts.',
+    radio: 'They’ve finished ringing the bell. Lev wants a hand with the rope.',
+    reply: 'There. The bell’s back on the deck.',
     fact: 'When leading letters tie at the English number pier, the numeric suffix determines the order. Å2 and A02 still tie.',
     docks: [],
     routes: [],
@@ -283,8 +283,8 @@ export const fleetStages: Stage[] = [
   },
   {
     name: 'Home lights',
-    radio: 'They’ve all brought torches. Can you see what they’re spelling?',
-    reply: 'OUR GIRLS. Oh, hell. Now I can’t see to tie up.',
+    radio: 'The quay’s just ahead. Can you clear those last berths?',
+    reply: 'All clear. See you on the quay, Tower.',
     fact: 'Å2 and A02 tie at the English number pier, but Swedish sorts A before Å even when their numbers match.',
     docks: [],
     routes: [],

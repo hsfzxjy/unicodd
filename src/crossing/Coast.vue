@@ -80,25 +80,6 @@ onMounted(() => {
 watch([crossing, () => props.intro, () => props.ending], aimLight, { flush: 'post' })
 onBeforeUnmount(() => resizeObserver?.disconnect())
 
-// Each point is a torch. Leave a wider gap between the two words.
-const letters = [
-  ['0110', '1001', '1001', '1001', '0110'],
-  ['1001', '1001', '1001', '1001', '0110'],
-  ['1110', '1001', '1110', '1010', '1001'],
-  ['0111', '1000', '1011', '1001', '0111'],
-  ['111', '010', '010', '010', '111'],
-  ['1110', '1001', '1110', '1010', '1001'],
-  ['1000', '1000', '1000', '1000', '1111'],
-  ['0111', '1000', '0110', '0001', '1110'],
-]
-const torches = letters.flatMap((rows, letter) =>
-  rows.flatMap((row, y) =>
-    [...row].flatMap((point, x) =>
-      point === '1' ? [{ x: letter * 6 + (letter > 2 ? 3 : 0) + x, y }] : [],
-    ),
-  ),
-)
-
 // Keep the print texture fixed as the ferry crosses the water.
 function scatter(count: number, seed: number) {
   let state = seed
@@ -466,12 +447,6 @@ const birds = [
           />
         </g>
       </svg>
-      <svg v-if="home" class="torches" viewBox="-1 -1 51 7">
-        <g v-for="({ x, y }, i) in torches" :key="i" :transform="`translate(${x} ${y})`">
-          <circle r=".52" fill="#ffc365" />
-          <circle r=".37" fill="#fffada" />
-        </g>
-      </svg>
       <div v-if="crossing >= 4 / 40" class="trawlers" :style="{ left: boatPosition + '%' }">
         <svg viewBox="0 0 64 34">
           <path fill="#102b40" d="M5 22L17 23 22 17H34L37 22H47L58 18 52 27 42 29H11z" />
@@ -817,7 +792,6 @@ const birds = [
     0 0 28px #ffae6680,
     0 0 75px #ffaf524d;
 }
-.torches,
 .gulls,
 .tower,
 .village,
@@ -844,13 +818,7 @@ const birds = [
     transform: translate(80%, -27%);
   }
 }
-.torches {
-  left: 67%;
-  bottom: 49%;
-  width: min(29vw, 32vh, 310px);
-  filter: drop-shadow(0 1px 1px #18254c) drop-shadow(0 0 2px #552733) drop-shadow(0 0 5px #ffd486);
-  animation: kindle 1s ease-out both;
-}
+
 @keyframes kindle {
   from {
     opacity: 0;
@@ -1116,11 +1084,6 @@ const birds = [
   transition: filter 1.6s ease-in-out;
 }
 @media (max-aspect-ratio: 4/5) {
-  .torches {
-    width: 31vw;
-    left: 61%;
-    bottom: 39%;
-  }
   .panorama {
     --tower-height: min(56%, 28vw, max(46px, calc(100% - 68px)));
     --tower-base: 17%;
@@ -1151,11 +1114,6 @@ const birds = [
   }
 }
 @media (max-height: 520px) {
-  .torches {
-    width: min(30vw, 26vh);
-    left: 61%;
-    bottom: 46%;
-  }
   .moon {
     height: 20%;
   }

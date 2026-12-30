@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { renderPostcard } from './postcardRender'
-import { ArrowLeft, Download, Link, Share2, X } from '@lucide/vue'
+import { ArrowLeft, ChevronRight, Download, Link, Share2, X } from '@lucide/vue'
 import {
   cardTitle,
   chapterForCard,
@@ -13,8 +13,13 @@ import {
   type PostcardKind,
 } from './postcards'
 
-const props = defineProps<{ cards: Postcard[]; selected?: Postcard; special?: boolean }>()
-const emit = defineEmits<{ close: []; seen: [key: string] }>()
+const props = defineProps<{
+  cards: Postcard[]
+  selected?: Postcard
+  special?: boolean
+  continueLabel?: string
+}>()
+const emit = defineEmits<{ close: []; seen: [key: string]; proceed: [] }>()
 const selected = ref<Postcard | undefined>(props.selected)
 const active = ref<PostcardKind>(props.selected?.kind ?? (props.special ? 'special' : 'voyage'))
 const categories: { kind: PostcardKind; title: string }[] = [
@@ -144,12 +149,16 @@ function subtitle(card: Postcard) {
 </script>
 
 <template>
-  <div class="postcards">
+  <div class="postcards" :class="{ 'postcard-reward': continueLabel }">
     <header class="postcard-heading">
-      <button v-if="selected" aria-label="Postcard collection" @click="selected = undefined">
+      <button
+        v-if="selected && !continueLabel"
+        aria-label="Postcard collection"
+        @click="selected = undefined"
+      >
         <ArrowLeft :size="20" />
       </button>
-      <h2 id="postcards-heading">Postcards</h2>
+      <h2 id="postcards-heading">{{ continueLabel ? 'New postcard' : 'Postcards' }}</h2>
       <span v-if="!selected" class="postcard-count">{{ cards.length }}</span>
       <button aria-label="Close postcards" @click="emit('close')"><X :size="21" /></button>
     </header>
@@ -157,6 +166,11 @@ function subtitle(card: Postcard) {
       <div class="postcard-preview" :class="{ loading: busy }">
         <img v-if="image" :src="image" :alt="cardTitle(selected) + ' postcard'" />
         <span v-else-if="busy" role="status">Printing your postcard…</span>
+      </div>
+      <div v-if="continueLabel" class="postcard-continue">
+        <button class="primary" @click="emit('proceed')">
+          {{ continueLabel }} <ChevronRight :size="17" />
+        </button>
       </div>
       <div class="postcard-actions">
         <button :disabled="!image" @click="download"><Download :size="18" /> Save PNG</button>
@@ -573,6 +587,17 @@ function subtitle(card: Postcard) {
   height: auto;
   border-radius: 3px;
   box-shadow: 0 3px 12px #061820;
+}
+.postcard-reward .postcard-preview img {
+  width: auto;
+  max-width: 100%;
+  max-height: min(49dvh, 540px);
+  object-fit: contain;
+}
+.postcard-continue {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
 }
 .postcard-preview.loading {
   color: #b5d7d4;

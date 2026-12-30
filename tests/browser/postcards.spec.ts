@@ -1,4 +1,9 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import initWasm from '../../src/lib/wasm/pkg/unicodd_core.js'
+import { chapters, stages } from '../../src/crossing/stages.ts'
+import { boardKind, initial, move, solved, type Stage } from '../../src/crossing/rules.ts'
+import { fleetStamps, stampAction, unpack } from '../../src/crossing/fleet.ts'
 
 test('earned knowledge is collected and rendered on demand with a current share link', async ({
   page,
@@ -110,4 +115,140 @@ test('the rare collection advertises four sealed postcards without granting them
   expect(
     await page.evaluate(() => localStorage.getItem('unicodd.crossing.postcards.v1')),
   ).toBeNull()
+})
+
+type Step = [number, number]
+function solveRewardStop(stage: Stage): Step[] {
+  const norm = (v: string, f: 'NFC' | 'NFD') => v.normalize(f)
+  const first = initial(stage)
+  const queue = [{ board: first, path: [] as Step[] }]
+  const visited = new Set([JSON.stringify(first)])
+  for (const { board, path } of queue) {
+    if (solved(stage, board, norm)) return path
+    const actions: Step[] = []
+    if (stage.print) {
+      for (let from = 0; from < [...board[0]].length * 3; from++)
+        for (const to of stage.print.dies.keys()) actions.push([from, to])
+    } else if (stage.fleet) {
+      for (const from of stage.fleet.piers.keys()) {
+        for (const to of stage.fleet.piers.keys()) actions.push([from, to])
+        for (const die of fleetStamps(stage.fleet).keys())
+          for (const slot of unpack(board[from]).keys())
+            actions.push([stampAction(stage.fleet, die, from), slot])
+      }
+    }
+    for (const step of actions) {
+      const result = move(stage, board, ...step, norm)
+      if ('error' in result) continue
+      const key = JSON.stringify(result.board)
+      if (visited.has(key)) continue
+      visited.add(key)
+      queue.push({ board: result.board, path: [...path, step] })
+    }
+  }
+  throw Error('Unreachable stop: ' + stage.name)
+}
+async function seedRewardChapter(page: Page, current: Stage, completed: Stage[], unreadId: string) {
+  await initWasm({
+    module_or_path: await readFile(
+      new URL('../../src/lib/wasm/pkg/unicodd_core_bg.wasm', import.meta.url),
+    ),
+  })
+  const saved = {
+    chart: JSON.stringify(
+      stages.map((s) => {
+        const k = boardKind(s)
+        return k === 'lights' ? [s.docks, s.routes] : [k, s[k]]
+      }),
+    ),
+    current: stages.indexOf(current),
+    logs: stages.map((s) => {
+      const proof = completed.includes(s) ? solveRewardStop(s) : undefined
+      return { steps: proof ?? [], cursor: proof?.length ?? 0, proof }
+    }),
+  }
+  await page.addInitScript(
+    ({ saved, unreadId }) => {
+      if (!localStorage.getItem('unicodd.crossing.v3')) {
+        localStorage.setItem('unicodd.crossing.v3', JSON.stringify(saved))
+        localStorage.setItem(
+          'unicodd.crossing.postcards.v1',
+          JSON.stringify([{ kind: 'knowledge', id: unreadId, unread: true }]),
+        )
+      }
+    },
+    { saved, unreadId },
+  )
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: current.name, exact: true })).toBeVisible()
+}
+async function playRewardStop(page: Page, stage: Stage) {
+  for (const [a, b] of solveRewardStop(stage)) {
+    if (stage.print) {
+      const first = Math.floor(a / 3),
+        last = first + (a % 3)
+      await page.locator('[data-print="' + first + '"]').click()
+      if (last !== first) await page.locator('[data-print="' + last + '"]').click()
+      await page.locator('[data-die="' + b + '"]').click()
+    } else {
+      await page.locator('[data-fleet="' + a + '"] .name').click()
+      await page.locator('[data-fleet="' + b + '"] .name').click()
+      await page.locator('[data-boat]').evaluateAll(async (es) => {
+        await Promise.all(
+          es.flatMap((e) => e.getAnimations().map((a) => a.finished.catch(() => {}))),
+        )
+      })
+    }
+  }
+}
+test('chapter completion presents knowledge and voyage cards in order even with existing unreads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const chapter = chapters.find((c) => c.name === 'Print')!
+  const last = chapter.stops.at(-1)!
+  await seedRewardChapter(page, last, chapter.stops.slice(0, -1), 'Old brass')
+  await expect(page.locator('.postcard-badge')).toHaveText('1')
+  await playRewardStop(page, last)
+  const knowledge = page.getByRole('dialog', { name: 'New card', exact: true })
+  const postcard = page.getByRole('dialog', { name: 'New postcard' })
+  await expect(knowledge).toBeVisible()
+  await expect(postcard).toBeHidden()
+  await expect(page.locator('.postcard-toast')).toHaveCount(0)
+  await knowledge.getByRole('button', { name: 'Next card' }).click()
+  await expect(knowledge).toBeHidden()
+  await expect(postcard.getByRole('img', { name: 'Print postcard' })).toBeVisible()
+  await expect(postcard.getByRole('button', { name: 'Sail on' })).toBeVisible()
+  await expect(page.locator('.postcard-badge')).toHaveText('2')
+  await postcard.getByRole('button', { name: 'Sail on' }).click()
+  await expect(page.getByRole('heading', { name: 'Last in line', exact: true })).toBeVisible()
+  await expect(postcard).toBeHidden()
+  await page.reload()
+  await expect(postcard).toBeHidden()
+  await expect(page.locator('.postcard-badge')).toHaveText('2')
+})
+test('expert stop and chapter awards are shown sequentially without stacking or replaying', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const chapter = chapters.find((c) => c.expertOf === 'Fleet')!
+  const normal = chapters.find((c) => c.name === 'Fleet')!
+  const last = chapter.stops.at(-1)!
+  await seedRewardChapter(
+    page,
+    last,
+    [...normal.stops, ...chapter.stops.slice(0, -1)],
+    'Last in line',
+  )
+  await playRewardStop(page, last)
+  const postcard = page.getByRole('dialog', { name: 'New postcard' })
+  await expect(postcard.getByRole('img', { name: last.name + ' postcard' })).toBeVisible()
+  await postcard.getByRole('button', { name: 'Next card' }).click()
+  await expect(postcard.getByRole('img', { name: 'Fleet · Expert postcard' })).toBeVisible()
+  await postcard.getByRole('button', { name: 'Chart' }).click()
+  await expect(postcard).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Voyage' })).toBeVisible()
+  await expect(page.locator('.postcard-toast')).toHaveCount(0)
+  await page.reload()
+  await expect(postcard).toBeHidden()
 })

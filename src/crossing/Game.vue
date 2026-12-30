@@ -38,6 +38,7 @@ import Margin from './Margin.vue'
 import Postcards from './Postcards.vue'
 import SharedStop from './SharedStop.vue'
 import {
+  cardTitle,
   collectCard,
   collectVoyage,
   loadPostcards,
@@ -99,14 +100,55 @@ function persistVoyage() {
 const stage = computed(() => stages[state.current])
 const acts = computed(() => chart(stages, state.logs, chapters, development && preview.value))
 const postcards = reactive(loadPostcards())
+const pulse = ref(0)
+const toastCards = ref<Postcard[]>([])
+const toastVisible = ref(false)
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+const toastText = computed(() =>
+  toastCards.value.length === 1
+    ? 'New postcard · ' + cardTitle(toastCards.value[0])
+    : toastCards.value.length + ' new postcards',
+)
+const rewardBatch = ref<{ index: number | null; knowledge?: number; cards: Postcard[] }>()
+const postcardRewardMode = ref(false)
+let advanceAfterPostcard = false
+function clearToast() {
+  if (toastTimer !== undefined) clearTimeout(toastTimer)
+  toastTimer = undefined
+  toastCards.value = []
+  toastVisible.value = false
+}
+function resumeToast() {
+  if (!toastCards.value.length || rewardBatch.value || document.querySelector('dialog[open]'))
+    return
+  if (toastTimer !== undefined) clearTimeout(toastTimer)
+  toastVisible.value = true
+  toastTimer = setTimeout(clearToast, 2600)
+}
+function notifySpecial(card: Postcard) {
+  toastCards.value.push(card)
+  pulse.value++
+  resumeToast()
+}
+function openToast() {
+  const card = toastCards.value.length === 1 ? toastCards.value[0] : undefined
+  clearToast()
+  showPostcards(card, !card)
+}
+onBeforeUnmount(clearToast)
 function collectSpecial(id: SpecialCardId) {
   if (preview.value) return
-  if (collectCard(postcards, { kind: 'special', id, date: today(), unread: true }))
+  const card: Postcard = { kind: 'special', id, date: today(), unread: true }
+  if (collectCard(postcards, card)) {
     savePostcards(postcards)
+    notifySpecial(card)
+  }
 }
 const unreadPostcards = computed(() => postcards.filter((c) => c.unread).length)
 function markPostcardSeen(key: string) {
   const card = postcards.find((c) => postcardKey(c) === key)
+  if (rewardBatch.value)
+    rewardBatch.value.cards = rewardBatch.value.cards.filter((c) => postcardKey(c) !== key)
   if (card?.unread) {
     delete card.unread
     savePostcards(postcards)
@@ -122,7 +164,9 @@ const openingSpecial = ref(false)
 const sharedDialog = ref<HTMLDialogElement>()
 const sharedIndex = ref<number>()
 const sharedRevision = ref(0)
-function showPostcards(card?: Postcard, special = false) {
+function showPostcards(card?: Postcard, special = false, reward = false) {
+  postcardRewardMode.value = reward
+  advanceAfterPostcard = false
   openingSpecial.value = special
   cancelReward()
   openingPostcard.value =
@@ -134,18 +178,36 @@ function showPostcards(card?: Postcard, special = false) {
   })
 }
 function closePostcards() {
+  const wasReward = postcardRewardMode.value
+  const advance = advanceAfterPostcard
+  postcardRewardMode.value = false
+  advanceAfterPostcard = false
   postcardsOpen.value = false
+  if (wasReward && !rewardBatch.value?.cards.length) {
+    const index = rewardBatch.value?.index
+    rewardBatch.value = undefined
+    if (advance && index === state.current && lit.value) proceed()
+  }
   clearShareHash('knowledge')
   clearShareHash('collection')
+  afterDialogClosed()
 }
 function guestCompleted(moves: number) {
   if (sharedIndex.value === undefined) return
   const id = stages[sharedIndex.value].name
+  const isNew = !postcards.some((c) => c.kind === 'challenge' && c.id === id)
   if (
     Object.hasOwn(minimums, id) &&
     collectCard(postcards, { kind: 'challenge', id, moves, date: today(), unread: true })
-  )
+  ) {
     savePostcards(postcards)
+    if (isNew) {
+      const card = postcards.find((c) => c.kind === 'challenge' && c.id === id)!
+      pulse.value++
+      rewardBatch.value = { index: null, cards: [card] }
+      scheduleRewards()
+    }
+  }
 }
 function guestPostcard() {
   if (sharedIndex.value !== undefined) {
@@ -246,6 +308,7 @@ function showMargin() {
 }
 function closeMargin() {
   if (!book.value?.open) book.value?.showModal()
+  afterDialogClosed()
 }
 const home = chapters.find((port) => port.name === 'Fleet')!.stops.at(-1)!
 // Sailing is driven by arrival at a new stop, never by solving the current board.
@@ -264,6 +327,68 @@ function cancelReward() {
   rewardTimer = undefined
 }
 onBeforeUnmount(cancelReward)
+function clearRewards() {
+  cancelReward()
+  rewardBatch.value = undefined
+}
+function presentRewards() {
+  const batch = rewardBatch.value
+  if (!batch || rewardMode.value || postcardRewardMode.value || postcardsOpen.value) return
+  if (batch.index !== null && (state.current !== batch.index || !lit.value)) {
+    clearRewards()
+    return
+  }
+  // A shared challenge may remain underneath its own reward, but never stack
+  // two reward cards or interrupt another dialog.
+  if (
+    Array.from(document.querySelectorAll('dialog[open]')).some(
+      (d) => batch.index !== null || d !== sharedDialog.value,
+    )
+  )
+    return
+  if (batch.knowledge !== undefined) {
+    const index = batch.knowledge
+    delete batch.knowledge
+    showBook(index, true)
+    return
+  }
+  const card = batch.cards.shift()
+  if (card) showPostcards(card, false, true)
+  else {
+    rewardBatch.value = undefined
+    resumeToast()
+  }
+}
+function scheduleRewards() {
+  cancelReward()
+  rewardTimer = setTimeout(() => {
+    rewardTimer = undefined
+    presentRewards()
+  }, 420)
+}
+function afterDialogClosed() {
+  nextTick(() => {
+    presentRewards()
+    resumeToast()
+  })
+}
+function closeChart() {
+  clearShareHash('voyage')
+  afterDialogClosed()
+}
+function closeShared() {
+  clearShareHash('challenge')
+  afterDialogClosed()
+}
+function closeBook() {
+  rewardMode.value = false
+  afterDialogClosed()
+}
+function proceedFromPostcard() {
+  advanceAfterPostcard = true
+  postcardDialog.value?.close()
+}
+
 const hasCard = computed(() => !!stage.value && hasLogbookCard(stage.value.name))
 const currentPostcard = computed(
   () =>
@@ -286,6 +411,7 @@ function showBook(index = -1, reward = false) {
   cancelReward()
   cardIndex.value = index
   rewardMode.value = reward
+  if (rewardBatch.value?.knowledge === index) delete rewardBatch.value.knowledge
   if (index === state.current) freshCard.value = false
   bookRevision.value++
   nextTick(() => {
@@ -311,7 +437,7 @@ watch(preferences, () => savePreferences(preferences))
 const settingsDialog = ref<HTMLDialogElement>()
 function togglePreview() {
   if (!development) return
-  cancelReward()
+  clearRewards()
   clearGhost()
   announcement.value = ''
   freshCard.value = false
@@ -337,7 +463,7 @@ function showSettings() {
   settingsDialog.value?.showModal()
 }
 function open(index: number) {
-  cancelReward()
+  clearRewards()
   clearGhost()
   if (index !== state.current) sound('sail')
   dialog.value?.close()
@@ -367,7 +493,9 @@ function sail(from: number, to: number, board: Position) {
       .map((port) => port.name)
       .join(' · ')
   }
+  let newRewards: Postcard[] = []
   if (lit.value && !preview.value) {
+    const before = new Set(postcards.map(postcardKey))
     const date = today()
     let changed = collectVoyage(postcards, acts.value, state.logs, date)
     if (act.value.expertOf)
@@ -379,30 +507,27 @@ function sail(from: number, to: number, board: Position) {
           date,
           unread: true,
         }) || changed
-    if (changed) savePostcards(postcards)
+    if (changed) {
+      savePostcards(postcards)
+      newRewards = postcards.filter(
+        (c) => !before.has(postcardKey(c)) && c.kind !== 'knowledge' && c.kind !== 'special',
+      )
+      if (newRewards.length) pulse.value++
+    }
   }
   sound(lit.value ? 'lit' : (stage.value.docks[to]?.kind ?? 'drop'))
   persistVoyage()
-  if (newlySolved && hasCard.value) {
-    const completed = state.current
-    cancelReward()
-    // Let the bell strike and the solved board register before showing the card.
-    rewardTimer = setTimeout(() => {
-      rewardTimer = undefined
-      if (
-        state.current === completed &&
-        lit.value &&
-        !dialog.value?.open &&
-        !book.value?.open &&
-        !keyDialog.value?.open &&
-        !settingsDialog.value?.open
-      )
-        showBook(completed, true)
-    }, 420)
+  if ((newlySolved && hasCard.value) || newRewards.length) {
+    rewardBatch.value = {
+      index: state.current,
+      ...(newlySolved && hasCard.value ? { knowledge: state.current } : {}),
+      cards: newRewards,
+    }
+    scheduleRewards()
   }
 }
 function rewind(cursor: number) {
-  cancelReward()
+  clearRewards()
   clearGhost()
   log.value.cursor = cursor
   revision.value++
@@ -414,13 +539,33 @@ const proceedLabel = computed(() =>
 )
 function proceed() {
   cancelReward()
+  if (
+    rewardBatch.value?.index === state.current &&
+    (rewardBatch.value.knowledge !== undefined || rewardBatch.value.cards.length)
+  ) {
+    presentRewards()
+    return
+  }
+  clearRewards()
   if (finalBonus.value) showVoyage()
   else open(stage.value === home ? stages.length : state.current + 1)
 }
 function proceedFromCard() {
+  const more = !!rewardBatch.value?.cards.length
   book.value?.close()
-  if (lit.value) proceed()
+  if (!more && lit.value) proceed()
 }
+const knowledgeContinue = computed(() =>
+  rewardBatch.value?.cards.length ? 'Next card' : proceedLabel.value,
+)
+const postcardContinue = computed(() =>
+  rewardBatch.value?.cards.length
+    ? 'Next card'
+    : rewardBatch.value?.index !== null && rewardBatch.value?.index === state.current && lit.value
+      ? proceedLabel.value
+      : 'Done',
+)
+
 function replay() {
   for (const entry of state.logs) {
     entry.steps = []
@@ -512,7 +657,9 @@ function replay() {
           :title="unreadPostcards ? unreadPostcards + ' new postcards' : 'Postcards'"
           @click="showPostcards()"
         >
-          <ImageIcon :size="18" /><span>Postcards</span>
+          <ImageIcon :key="pulse" :class="{ 'postcard-pulse': pulse > 0 }" :size="18" /><span
+            >Postcards</span
+          >
           <i
             v-if="unreadPostcards"
             class="postcard-badge"
@@ -526,6 +673,12 @@ function replay() {
         </button>
       </div>
     </header>
+    <div v-if="toastVisible" :key="pulse" class="postcard-toast" role="status">
+      <button type="button" @click="openToast">
+        <ImageIcon :size="17" aria-hidden="true" /><span>{{ toastText }}</span
+        ><ChevronRight :size="16" />
+      </button>
+    </div>
     <section v-if="state.current < 0 || ending" class="cover">
       <h1 ref="heading" tabindex="-1">{{ ending ? 'Daybreak' : 'UNICODD' }}</h1>
       <div v-if="!ending" class="cover-subtitle">The Night Crossing</div>
@@ -621,7 +774,12 @@ function replay() {
         </button>
       </div>
     </section>
-    <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-heading">
+    <dialog
+      ref="settingsDialog"
+      class="settings-dialog"
+      aria-labelledby="settings-heading"
+      @close="afterDialogClosed"
+    >
       <div class="title">
         <h2 id="settings-heading">Settings</h2>
         <button aria-label="Close settings" @click="settingsDialog?.close()">
@@ -681,19 +839,20 @@ function replay() {
         <button class="primary" @click="settingsDialog?.close()">Done <Check :size="18" /></button>
       </div>
     </dialog>
-    <dialog v-if="stage" ref="keyDialog" class="rules-dialog" aria-labelledby="rules-heading">
+    <dialog
+      v-if="stage"
+      ref="keyDialog"
+      class="rules-dialog"
+      aria-labelledby="rules-heading"
+      @close="afterDialogClosed"
+    >
       <div class="title">
         <h2 id="rules-heading">{{ act.name }} · Rules</h2>
         <button aria-label="Close rules" @click="keyDialog?.close()"><X :size="21" /></button>
       </div>
       <RuleGuide :stage="stage" />
     </dialog>
-    <dialog
-      ref="dialog"
-      class="voyage-dialog"
-      aria-labelledby="voyage-heading"
-      @close="clearShareHash('voyage')"
-    >
+    <dialog ref="dialog" class="voyage-dialog" aria-labelledby="voyage-heading" @close="closeChart">
       <Chart
         :key="chartRevision"
         :ports="acts"
@@ -709,12 +868,13 @@ function replay() {
       class="book-dialog"
       :class="{ 'reward-opening': rewardMode }"
       aria-labelledby="logbook-heading"
+      @close="closeBook"
     >
       <Logbook
         :key="bookRevision"
         :ports="acts"
         :initial="cardIndex"
-        :continue-label="rewardMode ? proceedLabel : undefined"
+        :continue-label="rewardMode ? knowledgeContinue : undefined"
         @close="book?.close()"
         @proceed="proceedFromCard"
         @margin="showMargin"
@@ -724,6 +884,7 @@ function replay() {
     <dialog
       ref="postcardDialog"
       class="postcard-dialog"
+      :class="{ 'reward-opening': postcardRewardMode }"
       aria-labelledby="postcards-heading"
       @close="closePostcards"
     >
@@ -733,6 +894,8 @@ function replay() {
         :cards="postcards"
         :selected="openingPostcard"
         :special="openingSpecial"
+        :continue-label="postcardRewardMode ? postcardContinue : undefined"
+        @proceed="proceedFromPostcard"
         @seen="markPostcardSeen"
         @close="postcardDialog?.close()"
       />
@@ -741,7 +904,7 @@ function replay() {
       ref="sharedDialog"
       class="shared-dialog"
       aria-labelledby="shared-heading"
-      @close="clearShareHash('challenge')"
+      @close="closeShared"
     >
       <SharedStop
         v-if="sharedIndex !== undefined"

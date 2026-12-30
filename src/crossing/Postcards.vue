@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { renderPostcard } from './postcardRender'
+import LogbookPlate from './LogbookPlate.vue'
+import { logbookCards } from './logbookCards'
 import { harbourLight } from './light'
 import { stages, storyProgress } from './stages'
 import { ArrowLeft, CheckCheck, ChevronRight, Download, Link, Share2, X } from '@lucide/vue'
@@ -361,11 +363,21 @@ function subtitle(card: Postcard) {
             :class="card.kind"
             @click="read(card)"
           >
-            <span class="mini-sky" :style="thumbnailScene(card)"
+            <LogbookPlate
+              v-if="card.kind === 'knowledge'"
+              :plate="logbookCards[card.id]?.plate"
+              :port="logbookCards[card.id]?.chapter ?? ''"
+              :index="chapterForCard(card)?.stops.findIndex((stop) => stop.name === card.id) ?? 0"
+              thumbnail
+            />
+            <span v-else class="mini-sky" :style="thumbnailScene(card)"
               ><i></i><b></b><em></em><small v-if="card.unread" class="new-mark">New</small></span
             >
             <strong>{{ cardTitle(card) }}</strong>
-            <span>{{ subtitle(card) }}</span>
+            <span v-if="card.kind === 'knowledge'" class="knowledge-caption">
+              {{ subtitle(card) }}<small v-if="card.unread" class="new-mark">New</small>
+            </span>
+            <span v-else>{{ subtitle(card) }}</span>
             <small v-if="card.date">{{ card.date }}</small>
           </button>
         </div>
@@ -482,7 +494,7 @@ function subtitle(card: Postcard) {
 .postcard-thumbnail strong {
   font: 500 17px/1.2 var(--font-display);
 }
-.postcard-thumbnail > span:not(.mini-sky) {
+.postcard-thumbnail > span:not(.mini-sky):not(.plate) {
   font-size: 11px;
   color: #536b67;
   font-weight: var(--weight-normal);
@@ -519,6 +531,21 @@ function subtitle(card: Postcard) {
   border-radius: 50%;
   flex: none;
   background: #ffda92;
+}
+.knowledge-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+}
+.knowledge-caption .new-mark {
+  margin: 0;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #ffd990;
+  color: #123341;
+  font: 750 10px/1.2 system-ui;
 }
 .mini-sky .new-mark {
   position: absolute;

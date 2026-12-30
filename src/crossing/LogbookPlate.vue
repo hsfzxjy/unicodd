@@ -10,13 +10,19 @@ defineProps<{
   port: string
   index: number
   compact?: boolean
+  thumbnail?: boolean
   printing?: boolean
 }>()
 </script>
 
 <template>
-  <span class="plate" :class="[port, { compact, printing }]" :aria-hidden="compact || undefined">
+  <span
+    class="plate"
+    :class="[port, { compact, thumbnail, printing }]"
+    :aria-hidden="compact || thumbnail || undefined"
+  >
     <svg
+      v-if="!thumbnail"
       class="plate-lines"
       viewBox="0 0 360 112"
       fill="none"
@@ -30,7 +36,7 @@ defineProps<{
         <path d="M5 8H132M228 8H355" opacity=".38" />
       </g>
     </svg>
-    <svg class="plate-compass" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+    <svg v-if="!thumbnail" class="plate-compass" viewBox="0 0 44 44" fill="none" aria-hidden="true">
       <circle cx="22" cy="22" r="20" stroke="currentColor" opacity=".22" />
       <path d="M22 6L26 18L38 22L26 26L22 38L18 26L6 22L18 18Z" fill="currentColor" opacity=".35" />
     </svg>
@@ -185,6 +191,56 @@ defineProps<{
 }
 .compact .operator.symbol {
   font-size: 14px;
+}
+/* Collection tiles show the knowledge itself, without the decorative scene.
+   Longer operation labels sit above the two examples on narrow cards. */
+.thumbnail {
+  width: 100%;
+  min-height: 72px;
+  background: #e9dcbd;
+  border: 1px solid #c6b38c;
+  border-radius: 3px;
+  padding: 4px;
+}
+.thumbnail .engraving {
+  gap: 3px;
+  padding: 0;
+}
+.thumbnail .operand {
+  font-size: clamp(12px, 9cqi, 19px);
+  line-height: 1.3;
+  padding: 5px 2px;
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  align-items: center;
+  box-shadow: none;
+}
+.thumbnail .operator {
+  font-size: clamp(10px, 6cqi, 12px);
+  padding: 1px;
+  max-width: none;
+}
+.thumbnail .operator.symbol {
+  font-size: clamp(15px, 10cqi, 21px);
+}
+.thumbnail .engraving:has(.operator:not(.symbol)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+}
+.thumbnail .operator:not(.symbol) {
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+.thumbnail .engraving:has(.operator:not(.symbol)) .operand:first-child {
+  grid-row: 2;
+  grid-column: 1;
+}
+.thumbnail .engraving:has(.operator:not(.symbol)) .operand:last-child {
+  grid-row: 2;
+  grid-column: 2;
 }
 .printing {
   width: 470px;

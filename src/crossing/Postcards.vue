@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { renderPostcard } from './postcardRender'
-import { ArrowLeft, ChevronRight, Download, Link, Share2, X } from '@lucide/vue'
+import { ArrowLeft, CheckCheck, ChevronRight, Download, Link, Share2, X } from '@lucide/vue'
 import {
   cardTitle,
   chapterForCard,
@@ -19,7 +19,7 @@ const props = defineProps<{
   special?: boolean
   continueLabel?: string
 }>()
-const emit = defineEmits<{ close: []; seen: [key: string]; proceed: [] }>()
+const emit = defineEmits<{ close: []; seen: [key: string]; seenAll: []; proceed: [] }>()
 const selected = ref<Postcard | undefined>(props.selected)
 const active = ref<PostcardKind>(props.selected?.kind ?? (props.special ? 'special' : 'voyage'))
 const categories: { kind: PostcardKind; title: string }[] = [
@@ -160,9 +160,24 @@ function subtitle(card: Postcard) {
       </button>
       <h2 id="postcards-heading">{{ continueLabel ? 'New postcard' : 'Postcards' }}</h2>
       <span v-if="!selected" class="postcard-count">{{ cards.length }}</span>
+      <button
+        v-if="!selected"
+        class="mark-all-read"
+        aria-label="Mark all as read"
+        title="Mark all as read"
+        :disabled="!cards.some((c) => c.unread)"
+        @click="emit('seenAll')"
+      >
+        <CheckCheck :size="19" aria-hidden="true" /><span>Mark all read</span>
+      </button>
       <button aria-label="Close postcards" @click="emit('close')"><X :size="21" /></button>
     </header>
-    <template v-if="selected">
+    <div
+      v-if="selected"
+      class="postcard-scroll postcard-detail"
+      tabindex="0"
+      aria-label="Postcard details"
+    >
       <div class="postcard-preview" :class="{ loading: busy }">
         <img v-if="image" :src="image" :alt="cardTitle(selected) + ' postcard'" />
         <span v-else-if="busy" role="status">Printing your postcard…</span>
@@ -191,7 +206,7 @@ function subtitle(card: Postcard) {
       <p v-else class="postcard-status">
         Offline copy. Open the hosted game to include a shareable QR code.
       </p>
-    </template>
+    </div>
     <template v-else>
       <div class="postcard-tabs" role="group" aria-label="Postcard categories">
         <button
@@ -212,127 +227,153 @@ function subtitle(card: Postcard) {
           ></i>
         </button>
       </div>
-      <template v-if="active === 'special'">
-        <p class="secret-note">
-          Four postcards lie beyond the charted voyage. Find them in your own way.
+      <div
+        :key="active"
+        class="postcard-scroll postcard-collection"
+        tabindex="0"
+        aria-label="Postcard collection contents"
+      >
+        <template v-if="active === 'special'">
+          <p class="secret-note">
+            Four postcards lie beyond the charted voyage. Find them in your own way.
+          </p>
+          <div class="secret-grid">
+            <template v-for="slot in specialCards" :key="slot.id">
+              <button
+                v-if="visible.find((c) => c.id === slot.id)"
+                class="secret-tile"
+                :class="'secret-' + slot.mark"
+                @click="read(visible.find((c) => c.id === slot.id)!)"
+              >
+                <span class="secret-face">
+                  <svg class="secret-mini" viewBox="0 0 80 64" aria-hidden="true">
+                    <g v-if="slot.mark === 'I'">
+                      <path
+                        d="M5 11Q23 5 40 14Q57 5 75 11V51Q57 46 40 55Q23 46 5 51Z"
+                        fill="#e5cc98"
+                        stroke="#f7e4ba"
+                      />
+                      <path
+                        d="M40 14V55M12 22L32 26M12 30L32 34M48 26L68 22M48 34L68 30"
+                        stroke="#79513a"
+                        fill="none"
+                      />
+                      <circle cx="65" cy="48" r="8" fill="#a84e42" stroke="#dbbb7c" />
+                    </g>
+                    <g v-else-if="slot.mark === 'II'">
+                      <circle cx="56" cy="15" r="10" fill="#c7dcdf" opacity=".5" />
+                      <path
+                        d="M40 10V43M36 12L15 41H36ZM44 18L63 41H44ZM11 43H69L59 50H22Z"
+                        fill="#c7dcdf"
+                        stroke="#d8ebea"
+                      />
+                      <path d="M5 56H28M35 54H65M25 60H58" stroke="#c7dcdf" opacity=".5" />
+                    </g>
+                    <g v-else-if="slot.mark === 'III'">
+                      <path d="M41 17L2 38H78Z" fill="#ffe3a5" opacity=".3" />
+                      <path d="M33 23H47L53 53H27Z" fill="#f3d6a3" />
+                      <path d="M32 24H48L50 33H30ZM29 43H51L53 50H27Z" fill="#b45b4d" />
+                      <path d="M32 15H48V23H32Z" fill="#ffedb6" />
+                      <path d="M30 15L40 7L50 15Z" fill="#b45b4d" />
+                    </g>
+                    <g v-else>
+                      <circle cx="40" cy="30" r="20" fill="#f6d7a5" stroke="#f8e9c3" />
+                      <path d="M7 43H73M7 50H73M15 57H65" stroke="#f8e9c3" opacity=".7" />
+                      <path
+                        d="M18 23Q28 16 39 25Q50 16 61 23M35 35Q42 30 50 36Q57 31 65 35"
+                        stroke="#754d47"
+                        stroke-width="2"
+                        fill="none"
+                      />
+                    </g>
+                  </svg>
+                  <small v-if="visible.find((c) => c.id === slot.id)?.unread" class="secret-new"
+                    >New</small
+                  >
+                </span>
+                <strong>{{ slot.title }}</strong>
+                <small>Discovered</small>
+              </button>
+              <div v-else class="secret-tile sealed" aria-label="Undiscovered special postcard">
+                <span class="secret-face">
+                  <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="25"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1"
+                    />
+                    <path
+                      d="M32 6L37 27L58 32L37 37L32 58L27 37L6 32L27 27Z"
+                      fill="none"
+                      stroke="currentColor"
+                    />
+                    <path
+                      d="M32 16L35 29L48 32L35 35L32 48L29 35L16 32L29 29Z"
+                      fill="currentColor"
+                      opacity=".45"
+                    />
+                  </svg>
+                </span>
+                <strong>Sealed postcard</strong>
+                <small>Undiscovered</small>
+              </div>
+            </template>
+          </div>
+        </template>
+        <p v-else-if="!visible.length" class="postcard-empty">
+          {{
+            active === 'voyage'
+              ? 'Complete a passage to collect a postcard.'
+              : active === 'challenge'
+                ? 'Solve an expert stop to record your best crossing.'
+                : 'Discover Unicode knowledge to collect cards.'
+          }}
         </p>
-        <div class="secret-grid">
-          <template v-for="slot in specialCards" :key="slot.id">
-            <button
-              v-if="visible.find((c) => c.id === slot.id)"
-              class="secret-tile"
-              :class="'secret-' + slot.mark"
-              @click="read(visible.find((c) => c.id === slot.id)!)"
-            >
-              <span class="secret-face">
-                <svg class="secret-mini" viewBox="0 0 80 64" aria-hidden="true">
-                  <g v-if="slot.mark === 'I'">
-                    <path
-                      d="M5 11Q23 5 40 14Q57 5 75 11V51Q57 46 40 55Q23 46 5 51Z"
-                      fill="#e5cc98"
-                      stroke="#f7e4ba"
-                    />
-                    <path
-                      d="M40 14V55M12 22L32 26M12 30L32 34M48 26L68 22M48 34L68 30"
-                      stroke="#79513a"
-                      fill="none"
-                    />
-                    <circle cx="65" cy="48" r="8" fill="#a84e42" stroke="#dbbb7c" />
-                  </g>
-                  <g v-else-if="slot.mark === 'II'">
-                    <circle cx="56" cy="15" r="10" fill="#c7dcdf" opacity=".5" />
-                    <path
-                      d="M40 10V43M36 12L15 41H36ZM44 18L63 41H44ZM11 43H69L59 50H22Z"
-                      fill="#c7dcdf"
-                      stroke="#d8ebea"
-                    />
-                    <path d="M5 56H28M35 54H65M25 60H58" stroke="#c7dcdf" opacity=".5" />
-                  </g>
-                  <g v-else-if="slot.mark === 'III'">
-                    <path d="M41 17L2 38H78Z" fill="#ffe3a5" opacity=".3" />
-                    <path d="M33 23H47L53 53H27Z" fill="#f3d6a3" />
-                    <path d="M32 24H48L50 33H30ZM29 43H51L53 50H27Z" fill="#b45b4d" />
-                    <path d="M32 15H48V23H32Z" fill="#ffedb6" />
-                    <path d="M30 15L40 7L50 15Z" fill="#b45b4d" />
-                  </g>
-                  <g v-else>
-                    <circle cx="40" cy="30" r="20" fill="#f6d7a5" stroke="#f8e9c3" />
-                    <path d="M7 43H73M7 50H73M15 57H65" stroke="#f8e9c3" opacity=".7" />
-                    <path
-                      d="M18 23Q28 16 39 25Q50 16 61 23M35 35Q42 30 50 36Q57 31 65 35"
-                      stroke="#754d47"
-                      stroke-width="2"
-                      fill="none"
-                    />
-                  </g>
-                </svg>
-                <small v-if="visible.find((c) => c.id === slot.id)?.unread" class="secret-new"
-                  >New</small
-                >
-              </span>
-              <strong>{{ slot.title }}</strong>
-              <small>Discovered</small>
-            </button>
-            <div v-else class="secret-tile sealed" aria-label="Undiscovered special postcard">
-              <span class="secret-face">
-                <svg viewBox="0 0 64 64" aria-hidden="true">
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r="25"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1"
-                  />
-                  <path
-                    d="M32 6L37 27L58 32L37 37L32 58L27 37L6 32L27 27Z"
-                    fill="none"
-                    stroke="currentColor"
-                  />
-                  <path
-                    d="M32 16L35 29L48 32L35 35L32 48L29 35L16 32L29 29Z"
-                    fill="currentColor"
-                    opacity=".45"
-                  />
-                </svg>
-              </span>
-              <strong>Sealed postcard</strong>
-              <small>Undiscovered</small>
-            </div>
-          </template>
-        </div>
-      </template>
-      <p v-else-if="!visible.length" class="postcard-empty">
-        {{
-          active === 'voyage'
-            ? 'Complete a passage to collect a postcard.'
-            : active === 'challenge'
-              ? 'Solve an expert stop to record your best crossing.'
-              : 'Discover Unicode knowledge to collect cards.'
-        }}
-      </p>
-      <div v-else class="postcard-grid">
-        <button
-          v-for="card in visible"
-          :key="postcardKey(card)"
-          class="postcard-thumbnail"
-          :class="card.kind"
-          @click="read(card)"
-        >
-          <span class="mini-sky"
-            ><i></i><b></b><em></em><small v-if="card.unread" class="new-mark">New</small></span
+        <div v-else class="postcard-grid">
+          <button
+            v-for="card in visible"
+            :key="postcardKey(card)"
+            class="postcard-thumbnail"
+            :class="card.kind"
+            @click="read(card)"
           >
-          <strong>{{ cardTitle(card) }}</strong>
-          <span>{{ subtitle(card) }}</span>
-          <small v-if="card.date">{{ card.date }}</small>
-        </button>
+            <span class="mini-sky"
+              ><i></i><b></b><em></em><small v-if="card.unread" class="new-mark">New</small></span
+            >
+            <strong>{{ cardTitle(card) }}</strong>
+            <span>{{ subtitle(card) }}</span>
+            <small v-if="card.date">{{ card.date }}</small>
+          </button>
+        </div>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
+.postcards {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(92dvh - 30px);
+  overflow: hidden;
+}
+.postcard-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 5px;
+}
+.postcard-scroll:focus-visible {
+  outline: 1px solid #93f4e3;
+  outline-offset: -1px;
+}
 .postcard-heading {
+  flex: 0 0 auto;
   position: static;
   display: flex;
   align-items: center;
@@ -347,12 +388,22 @@ function subtitle(card: Postcard) {
   padding: 0 5px;
   min-width: 32px;
 }
+.mark-all-read {
+  white-space: nowrap;
+  font-size: 12px;
+  color: #ffda92;
+  gap: 5px;
+}
+.mark-all-read:disabled {
+  color: #79999e;
+}
 .postcard-count {
   color: #b5d7d4;
   font-size: 14px;
   font-weight: 600;
 }
 .postcard-tabs {
+  flex: 0 0 auto;
   display: flex;
   border-bottom: 1px solid #52757d;
   gap: 5px;
@@ -673,6 +724,11 @@ function subtitle(card: Postcard) {
     font-size: 12px;
     gap: 4px;
     padding-inline: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .mark-all-read span {
+    display: none;
   }
 }
 @media (max-width: 355px) {

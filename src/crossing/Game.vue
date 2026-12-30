@@ -154,6 +154,12 @@ function markPostcardSeen(key: string) {
     savePostcards(postcards)
   }
 }
+function markAllPostcardsSeen() {
+  if (!unreadPostcards.value) return
+  for (const card of postcards) delete card.unread
+  clearToast()
+  savePostcards(postcards)
+}
 const trueLogs = normalSnapshot?.logs ?? state.logs
 if (collectVoyage(postcards, chart(stages, trueLogs, chapters), trueLogs)) savePostcards(postcards)
 const postcardDialog = ref<HTMLDialogElement>()
@@ -897,6 +903,7 @@ function replay() {
         :continue-label="postcardRewardMode ? postcardContinue : undefined"
         @proceed="proceedFromPostcard"
         @seen="markPostcardSeen"
+        @seen-all="markAllPostcardsSeen"
         @close="postcardDialog?.close()"
       />
     </dialog>

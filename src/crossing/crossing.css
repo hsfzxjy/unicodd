@@ -778,7 +778,7 @@ dialog [aria-current] {
 .postcard-dialog {
   width: min(94%, 740px);
   max-height: 92dvh;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 12px 18px 16px;
 }
 .shared-dialog {

@@ -207,10 +207,10 @@ export const buntingStages: Stage[] = [
     instruction: 'The camera cuts in UTF-16 units. A double stitch takes two.',
     fact: 'The camera skips three UTF-16 code units, not three Unicode characters. A cut inside a surrogate pair is invalid.',
     bunting: {
-      start: '🇺🇨🔧🧑🇦🇸' + join + '🇲🇽',
+      start: '🇺🇨🔧🧑🇦🇸' + join,
       views: [
-        full(null, null, '🇺🇸', '🇲🇽'),
-        { name: 'Camera', cut: 3, unit: 'utf16', flags: ['🔧', '🇨🇦', null, '🇲🇽'] },
+        full(null, null, '🇺🇸'),
+        { name: 'Camera', cut: 3, unit: 'utf16', flags: ['🔧', '🇨🇦', null] },
       ],
     },
     docks: [],

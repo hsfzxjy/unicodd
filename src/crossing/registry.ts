@@ -12,7 +12,7 @@ export const registryStages: Stage[] = [
       stamps: ['press'],
       piers: [
         pier('en', 3, '3 9 ⑩', '11 12', true),
-        pier('en', 3, '11 2', '2 3 9'),
+        pier('en', 3, '11', '3 9'),
         pier('arrival', 2, '12', '10'),
       ],
     },
@@ -27,9 +27,9 @@ export const registryStages: Stage[] = [
     fleet: {
       stamps: ['lower'],
       piers: [
-        pier('tr', 3, 'a I ı', 'j'),
-        pier('en', 3, 'j k', 'a i k'),
-        pier('arrival', 2, 'b', 'b ı'),
+        pier('tr', 3, 'b ı j', 'i k'),
+        pier('en', 3, 'a', 'a ı'),
+        pier('arrival', 2, 'I k', 'j b'),
       ],
     },
     docks: [],

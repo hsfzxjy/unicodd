@@ -5,7 +5,7 @@ import { ArrowLeft, Download, Link, Share2, X } from '@lucide/vue'
 import {
   cardTitle,
   chapterForCard,
-  minimums,
+  postcardOptimal,
   postcardKey,
   shareURL,
   specialCards,
@@ -133,7 +133,7 @@ async function share() {
 }
 function subtitle(card: Postcard) {
   if (card.kind === 'special') return 'A rare discovery'
-  if (card.kind === 'challenge') return card.moves + ' moves · optimal ' + minimums[card.id]
+  if (card.kind === 'challenge') return card.moves + ' moves · optimal ' + postcardOptimal(card)
   const c = chapterForCard(card)
   return card.kind === 'knowledge'
     ? (c?.name ?? 'Knowledge')

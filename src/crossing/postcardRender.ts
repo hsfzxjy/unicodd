@@ -2,7 +2,13 @@ import QRCode from 'qrcode'
 import { printSpecial } from './specialArt'
 import { printVoyage } from './voyageArt'
 import { printCoast, printLogbookPlate } from './postcardCoast'
-import { cardTitle, chapterForCard, minimums, type Postcard, stageForCard } from './postcards'
+import {
+  cardTitle,
+  chapterForCard,
+  postcardOptimal,
+  type Postcard,
+  stageForCard,
+} from './postcards'
 import { storyProgress, stages } from './stages'
 import type { Stage } from './rules'
 import { logbookCards } from './logbookCards'
@@ -491,7 +497,7 @@ export async function renderPostcard(canvas: HTMLCanvasElement, card: Postcard, 
     text(c, chapter?.expertOf ?? 'Expert', 70, 575, 29, ink, sans, 600)
     text(c, String(card.moves ?? '—'), 80, 653, 78, ink, serif, 650)
     text(c, 'MOVES', 220, 656, 26, gold, sans, 700)
-    text(c, 'OPTIMAL  ' + (minimums[card.id] ?? '—'), 1005, 655, 31, ink, sans, 700, 'right')
+    text(c, 'OPTIMAL  ' + (postcardOptimal(card) ?? '—'), 1005, 655, 31, ink, sans, 700, 'right')
     await puzzlePreview(c, stage)
   } else if (card.kind === 'knowledge' && stage) {
     const detail = logbookCards[stage.name]

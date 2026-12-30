@@ -1405,7 +1405,7 @@ test('direct routes bypass intermediate docks visibly without changing legal mov
   await page.setViewportSize({ width: 320, height: 568 })
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Take the watch' })).toBeVisible()
-  for (const name of ['Undertow', 'Borrowed Lamp', 'Double Lock']) {
+  for (const name of ['Borrowed Lamp', 'Double Lock']) {
     const index = stages.findIndex((s) => s.name === name)
     await page.evaluate(
       (i) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(i)),
@@ -1421,7 +1421,15 @@ test('direct routes bypass intermediate docks visibly without changing legal mov
     expect(midpoint).toBeGreaterThan(110)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   }
-  const index = stages.findIndex((s) => s.name === 'Undertow')
+  const removed = stages.findIndex((s) => s.name === 'Undertow')
+  await page.evaluate(
+    (i) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(i)),
+    removed,
+  )
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Undertow', exact: true })).toBeVisible()
+  await expect(page.locator('[data-route="6-5"]')).toHaveCount(0)
+  const index = stages.findIndex((s) => s.name === 'Double Lock')
   await page.evaluate(
     (i) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(i)),
     index,

@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { stages, chapters } from '../src/crossing/stages'
 import {
   collectCard,
   minimums,
+  loadPostcards,
+  postcardOptimal,
   specialCards,
   shareURL,
   sharedDestination,
@@ -28,14 +30,42 @@ describe('postcards', () => {
       collectCard(cards, {
         kind: 'challenge',
         id: 'The Bottleneck',
-        moves: 10,
+        moves: minimums['The Bottleneck'],
         date: '2026-12-30',
       }),
     ).toBe(true)
     expect(cards).toEqual([
-      { kind: 'challenge', id: 'The Bottleneck', moves: 10, date: '2026-12-30' },
+      {
+        kind: 'challenge',
+        id: 'The Bottleneck',
+        moves: minimums['The Bottleneck'],
+        optimal: minimums['The Bottleneck'],
+        date: '2026-12-30',
+      },
     ])
   })
+  it('keeps a previously awarded challenge postcard with its historical optimum', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify([{ kind: 'challenge', id: 'Double Lock', moves: 21 }]),
+    })
+    try {
+      const cards = loadPostcards()
+      expect(cards).toHaveLength(1)
+      expect(postcardOptimal(cards[0])).toBe(21)
+      expect(collectCard(cards, { kind: 'challenge', id: 'Double Lock', moves: 21 })).toBe(false)
+      expect(
+        collectCard(cards, {
+          kind: 'challenge',
+          id: 'Double Lock',
+          moves: minimums['Double Lock'],
+        }),
+      ).toBe(true)
+      expect(postcardOptimal(cards[0])).toBe(minimums['Double Lock'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('collects each rare postcard once; links never unlock a discovery', () => {
     const cards: Postcard[] = []
     expect(specialCards).toHaveLength(4)

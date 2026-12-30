@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { available, save, voyage } from '../src/crossing/voyage.ts'
+import { legacyStages } from '../src/crossing/legacyStages.ts'
 import initWasm from '../src/lib/wasm/pkg/unicodd_core.js'
 import { chapters, storyChapters, stages } from '../src/crossing/stages.ts'
 import {
@@ -131,6 +132,44 @@ describe('The Night Crossing', () => {
     expect(available(stages, logs, stages.length, chapters)).toBe(false)
     earn('Fleet', port('Fleet').stops.length)
     expect(available(stages, logs, stages.length, chapters)).toBe(true)
+  })
+
+  it('keeps verified historical completion without pretending it solves the redesigned board', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    try {
+      const old = legacyStages['Hull numbers'].stage
+      const revised = stages.find((stage) => stage.name === old.name)!
+      // A previously released board's proof, not a solution to the current puzzle.
+      const proof: [number, number][] = [
+        [0, 1],
+        [0, 1],
+        [1, 0],
+        [1, 0],
+        [0, 1],
+      ]
+      const later = stages.find((stage) => stage.name === 'Double booking')!
+      const previous = voyage([old, later], norm)
+      previous.logs[0].proof = proof
+      previous.current = 1
+      save(previous, [old, later])
+      const restored = voyage([revised, later], norm)
+      expect(restored.current).toBe(1)
+      expect(restored.logs[0].legacyProof).toEqual(proof)
+      expect(restored.logs[0].proof).toBeUndefined()
+      expect(restored.logs[0].frames).toEqual([initial(revised)])
+      expect(available([revised, later], restored.logs, 1)).toBe(true)
+      save(restored, [revised, later])
+      expect(voyage([revised, later], norm).logs[0].legacyProof).toEqual(proof)
+      restored.logs[0].legacyProof = [[99, 0]]
+      save(restored, [revised, later])
+      expect(voyage([revised, later], norm).logs[0].legacyProof).toBeUndefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('migrates original 47-stop saves without invalidating their verified proofs', () => {
@@ -276,6 +315,49 @@ describe('The Night Crossing', () => {
       positions = next
     }
   })
+  it.each([
+    ['Undertow', 17],
+    ['Double Lock', 28],
+  ] as const)('uses every dock in an optimal crossing of %s', (name, minimum) => {
+    const level = stages.find((item) => item.name === name)!
+    const cache = new Map<string, string>()
+    const fastNorm: Normalize = (value, form) => {
+      const key = form + value
+      if (!cache.has(key)) cache.set(key, norm(value, form))
+      return cache.get(key)!
+    }
+    const nodes = [{ board: initial(level), depth: 0, docks: 0 }]
+    const ids = new Map([[JSON.stringify(nodes[0].board), 0]])
+    let reached = 0
+    let best = Infinity
+    for (const n of nodes) {
+      if (n.depth > best) break
+      if (solved(level, n.board, fastNorm)) {
+        best = n.depth
+        reached |= n.docks
+        continue
+      }
+      if (n.depth >= best) continue
+      for (const [a, b] of level.routes)
+        for (const [from, to] of [
+          [a, b],
+          [b, a],
+        ]) {
+          const r = move(level, n.board, from, to, fastNorm)
+          if ('error' in r) continue
+          const key = JSON.stringify(r.board)
+          const mask = n.docks | (1 << from) | (1 << to)
+          const id = ids.get(key)
+          if (id === undefined) {
+            ids.set(key, nodes.length)
+            nodes.push({ board: r.board, depth: n.depth + 1, docks: mask })
+          } else if (nodes[id].depth === n.depth + 1) nodes[id].docks |= mask
+        }
+    }
+    expect(best).toBe(minimum)
+    expect(reached).toBe((1 << level.docks.length) - 1)
+  })
+
   it('negates an arrow and distinguishes canonical equality from compatibility', () => {
     expect(move(stage, ['\u0338', '→', '', ''], 0, 1, norm)).toEqual({
       board: ['', '↛', '', ''],

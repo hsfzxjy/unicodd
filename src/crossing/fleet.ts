@@ -240,7 +240,7 @@ export const fleetStages: Stage[] = [
     fact: 'Text sorting puts 10 before 2. Numeric sorting puts 2 before 10 and treats 02 and 2 as tied.',
     docks: [],
     routes: [],
-    fleet: { piers: [pier('en', 3, '10 11 2', '10 2'), pier('en', 3, '02', '02 11', true)] },
+    fleet: { piers: [pier('en', 3, '10 11', '10 2'), pier('en', 3, '02 2', '02 11', true)] },
   },
   {
     name: 'Double booking',

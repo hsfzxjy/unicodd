@@ -1,6 +1,7 @@
 import { chapters, stages, storyChapters } from './stages.ts'
 import { hasLogbookCard } from './logbookCards.ts'
 import type { Port } from './voyage.ts'
+import { legacyStages } from './legacyStages.ts'
 
 export type PostcardKind = 'voyage' | 'challenge' | 'knowledge' | 'special'
 export const specialCards = [
@@ -31,6 +32,7 @@ export type Postcard = {
   id: string
   date?: string
   moves?: number
+  optimal?: number
   unread?: true
 }
 export type SharedDestination =
@@ -40,7 +42,7 @@ const storageKey = 'unicodd.crossing.postcards.v1'
 export const minimums: Record<string, number> = {
   'Borrowed Lamp': 12,
   'Narrow Passage': 13,
-  'Double Lock': 21,
+  'Double Lock': 28,
   'Measured Echo': 11,
   'Thin Channel': 12,
   'Choked Signal': 14,
@@ -53,15 +55,15 @@ export const minimums: Record<string, number> = {
   'Last Impression': 5,
   'Thin Brass': 6,
   'Final Ink': 6,
-  'One Free Berth': 7,
-  'Dotted Mooring': 9,
-  'The Bottleneck': 10,
+  'One Free Berth': 13,
+  'Dotted Mooring': 14,
+  'The Bottleneck': 13,
   'Broken Pennant': 8,
   'Measure Twice': 11,
   'Flag Relay': 12,
   'Number Ledger': 7,
   'Dotted Ledger': 9,
-  'The Last Register': 9,
+  'The Last Register': 13,
 }
 
 export const slug = (name: string) =>
@@ -84,6 +86,10 @@ export function cardTitle(card: Postcard) {
   return card.kind === 'voyage' && chapter?.expertOf ? chapter.expertOf + ' · Expert' : card.id
 }
 
+export function postcardOptimal(card: Postcard) {
+  return card.optimal ?? minimums[card.id]
+}
+
 function valid(card: Postcard) {
   if (card.kind === 'special') return !!specialCard(card.id)
   if (card.kind === 'voyage')
@@ -95,7 +101,10 @@ function valid(card: Postcard) {
     card.kind === 'challenge' &&
     Object.hasOwn(minimums, card.id) &&
     Number.isSafeInteger(card.moves) &&
-    card.moves! >= minimums[card.id] &&
+    (card.optimal === undefined ||
+      card.optimal === minimums[card.id] ||
+      card.optimal === legacyStages[card.id]?.minimum) &&
+    card.moves! >= postcardOptimal(card) &&
     card.moves! <= 10000
   )
 }
@@ -106,14 +115,21 @@ export function loadPostcards(): Postcard[] {
     if (!Array.isArray(data)) return []
     const cards: Postcard[] = []
     for (const item of data) {
-      if (!item || typeof item.id !== 'string' || !valid(item)) continue
+      if (!item || typeof item.id !== 'string') continue
+      if (item.kind === 'challenge' && item.optimal === undefined) {
+        const previousMinimum = legacyStages[item.id]?.minimum
+        if (previousMinimum !== undefined) item.optimal = previousMinimum
+      }
+      if (!valid(item)) continue
       collectCard(cards, {
         kind: item.kind,
         id: item.id,
         ...(typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
           ? { date: item.date }
           : {}),
-        ...(item.kind === 'challenge' ? { moves: item.moves } : {}),
+        ...(item.kind === 'challenge'
+          ? { moves: item.moves, ...(item.optimal !== undefined ? { optimal: item.optimal } : {}) }
+          : {}),
         ...(item.unread === true ? { unread: true as const } : {}),
       })
     }
@@ -141,14 +157,27 @@ export function today() {
 }
 
 export function collectCard(cards: Postcard[], card: Postcard) {
+  if (
+    card.kind === 'challenge' &&
+    legacyStages[card.id]?.minimum !== undefined &&
+    card.optimal === undefined
+  ) {
+    card = { ...card, optimal: minimums[card.id] }
+  }
   if (!valid(card)) return false
   const previous = cards.find((c) => postcardKey(c) === postcardKey(card))
   if (!previous) {
     cards.push(card)
     return true
   }
-  if (card.kind === 'challenge' && card.moves! < previous.moves!) {
+  if (
+    card.kind === 'challenge' &&
+    ((postcardOptimal(card) === postcardOptimal(previous) && card.moves! < previous.moves!) ||
+      (postcardOptimal(card) === minimums[card.id] &&
+        postcardOptimal(previous) !== minimums[card.id]))
+  ) {
     previous.moves = card.moves
+    if (card.optimal !== undefined) previous.optimal = card.optimal
     previous.date = card.date
     if (card.unread) previous.unread = true
     return true
@@ -159,7 +188,7 @@ export function collectCard(cards: Postcard[], card: Postcard) {
 export function collectVoyage(
   cards: Postcard[],
   ports: Port[],
-  logs: { proof?: unknown[] }[],
+  logs: { proof?: unknown[]; legacyProof?: unknown[] }[],
   date?: string,
 ) {
   let changed = false
@@ -170,8 +199,16 @@ export function collectVoyage(
     for (const stage of port.completedStops) {
       if (hasLogbookCard(stage.name)) add({ kind: 'knowledge', id: stage.name })
       if (port.expertOf) {
-        const proof = logs[stages.indexOf(stage)]?.proof
-        if (proof) add({ kind: 'challenge', id: stage.name, moves: proof.length })
+        const log = logs[stages.indexOf(stage)]
+        if (log?.proof) add({ kind: 'challenge', id: stage.name, moves: log.proof.length })
+        else if (log?.legacyProof && legacyStages[stage.name]?.minimum !== undefined) {
+          add({
+            kind: 'challenge',
+            id: stage.name,
+            moves: log.legacyProof.length,
+            optimal: legacyStages[stage.name].minimum,
+          })
+        }
       }
     }
     if (port.completed === port.stops.length) add({ kind: 'voyage', id: port.name })

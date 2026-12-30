@@ -1,35 +1,52 @@
 import { boardKind, initial, move, solved, type Board, type Normalize, type Stage } from './rules'
 
 import type { Chapter } from './stages.ts'
+import { legacyStages } from './legacyStages.ts'
 
 type Step = [number, number]
-type Log = { steps: Step[]; cursor: number; frames: Board[]; proof?: Step[] }
+type Log = { steps: Step[]; cursor: number; frames: Board[]; proof?: Step[]; legacyProof?: Step[] }
+
+function completed(log: Log | undefined) {
+  return !!(log?.proof || log?.legacyProof)
+}
 const key = 'unicodd.crossing.v3'
 
+function signature(stage: Stage) {
+  const kind = boardKind(stage)
+  return kind === 'lights' ? [stage.docks, stage.routes] : [kind, stage[kind]]
+}
+
 function chartKey(stages: Stage[]) {
-  return JSON.stringify(
-    stages.map((stage) => {
-      const kind = boardKind(stage)
-      return kind === 'lights' ? [stage.docks, stage.routes] : [kind, stage[kind]]
-    }),
-  )
+  return JSON.stringify(stages.map(signature))
+}
+
+function checkedProof(stage: Stage, steps: unknown, norm: Normalize): Step[] | undefined {
+  if (!Array.isArray(steps) || steps.length > 10000) return
+  let board = initial(stage)
+  for (const step of steps) {
+    if (!Array.isArray(step) || step.length !== 2 || !step.every(Number.isInteger)) return
+    const result = move(stage, board, step[0], step[1], norm)
+    if ('error' in result) return
+    board = result.board
+  }
+  return solved(stage, board, norm) ? steps : undefined
 }
 
 export function available(stages: Stage[], logs: Log[], index: number, chapters: Chapter[] = []) {
   if (index === stages.length) {
     const home = chapters.find((chapter) => chapter.name === 'Fleet')?.stops.at(-1) ?? stages.at(-1)
-    return !!home && !!logs[stages.indexOf(home)]?.proof
+    return !!home && completed(logs[stages.indexOf(home)])
   }
   const stage = stages[index]
   if (!stage) return false
   const previous = stages[index - 1]
   const chapter = chapters.find((chapter) => chapter.stops.includes(stage))
   if (!chapter)
-    return !previous || boardKind(previous) !== boardKind(stage) || !!logs[index - 1].proof
-  if (chapter.stops[0] !== stage) return !!logs[index - 1].proof
+    return !previous || boardKind(previous) !== boardKind(stage) || completed(logs[index - 1])
+  if (chapter.stops[0] !== stage) return completed(logs[index - 1])
   return Object.entries(chapter.requires ?? {}).every(([name, count]) => {
     const port = chapters.find((chapter) => chapter.name === name)
-    return port && port.stops.slice(0, count).every((stop) => logs[stages.indexOf(stop)]?.proof)
+    return port && port.stops.slice(0, count).every((stop) => completed(logs[stages.indexOf(stop)]))
   })
 }
 
@@ -52,7 +69,7 @@ export function chart(
     const stops = unlockAll
       ? chapter.stops
       : chapter.stops.filter((_, i) => available(stages, logs, start + i, chapters))
-    const completedStops = chapter.stops.filter((_, i) => logs[start + i]?.proof)
+    const completedStops = chapter.stops.filter((_, i) => completed(logs[start + i]))
     return {
       ...chapter,
       start,
@@ -84,7 +101,13 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
     }
     let current = saved.current === previous.length ? stages.length : -1
     for (const [i, log] of logs.entries()) {
-      const oldIndex = previousIndexes.get(JSON.stringify(chart[i]))?.shift()
+      const legacy = legacyStages[stages[i].name]?.stage
+      let oldIndex = previousIndexes.get(JSON.stringify(chart[i]))?.shift()
+      let oldBoard = false
+      if (oldIndex === undefined && legacy) {
+        oldIndex = previousIndexes.get(JSON.stringify(signature(legacy)))?.shift()
+        oldBoard = oldIndex !== undefined
+      }
       if (oldIndex === undefined) continue
       if (oldIndex === saved.current) current = i
       const source = saved.logs[oldIndex]
@@ -94,6 +117,11 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
         source.steps.length > 10000
       )
         continue
+      // A changed puzzle starts fresh. Its old verified completion still unlocks
+      // subsequent stops, but is never treated as a solution to the new board.
+      if (legacy)
+        log.legacyProof = checkedProof(legacy, oldBoard ? source.proof : source.legacyProof, norm)
+      if (oldBoard) continue
       for (const step of source.steps) {
         if (!Array.isArray(step) || step.length !== 2 || !step.every(Number.isInteger)) break
         const result = move(stages[i], log.frames.at(-1)!, step[0], step[1], norm)
@@ -103,23 +131,7 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
       }
       if (Number.isInteger(source.cursor))
         log.cursor = Math.max(0, Math.min(log.steps.length, source.cursor))
-      if (!Array.isArray(source.proof) || source.proof.length > 10000) continue
-      let board = initial(stages[i])
-      let valid = true
-      for (const step of source.proof) {
-        if (!Array.isArray(step) || step.length !== 2 || !step.every(Number.isInteger)) {
-          valid = false
-          break
-        }
-        const result = move(stages[i], board, step[0], step[1], norm)
-        if ('error' in result) {
-          valid = false
-          break
-        }
-        board = result.board
-      }
-      if (!valid || !solved(stages[i], board, norm)) continue
-      log.proof = source.proof
+      log.proof = checkedProof(stages[i], source.proof, norm)
     }
     if (available(stages, logs, current, chapters)) {
       state.current = current
@@ -138,7 +150,12 @@ export function save(state: ReturnType<typeof voyage>, stages: Stage[]) {
       JSON.stringify({
         chart,
         current: state.current,
-        logs: state.logs.map(({ steps, cursor, proof }) => ({ steps, cursor, proof })),
+        logs: state.logs.map(({ steps, cursor, proof, legacyProof }) => ({
+          steps,
+          cursor,
+          proof,
+          legacyProof,
+        })),
       }),
     )
   } catch {

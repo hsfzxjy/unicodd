@@ -41,6 +41,7 @@ export async function printCoast(
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     await nextTick()
     const element = host.querySelector<HTMLElement>('.coast')!
+    await Promise.all(Array.from(element.querySelectorAll('img'), (img) => img.decode()))
     // SVG descendants are cloned as a single SVG subtree by the renderer;
     // preserve the authored computed SVG opacity and lettering inline as well.
     for (const node of element.querySelectorAll<SVGElement>('svg *')) {

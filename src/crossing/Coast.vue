@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { beamRadiance, guideRay, harbourLight } from './light'
+import { guideRay, harbourLight } from './light'
+import beamTexture from './beam.png?inline'
 
 const props = defineProps<{
   progress: number
@@ -42,7 +43,6 @@ const home = computed(() => props.ending)
 const panorama = ref<HTMLElement>()
 const beamSource = ref<HTMLElement>()
 const beamTarget = ref<HTMLElement>()
-const beamCanvas = ref<HTMLCanvasElement>()
 const beamStyle = ref<Record<string, string>>({})
 const signal = ref<boolean | null>(null)
 let tapCount = 0
@@ -94,34 +94,34 @@ function aimLight() {
     '--beam-shear': ray.shear.toFixed(6) + 'rad',
   }
 }
-function paintBeamTexture() {
-  const canvas = beamCanvas.value
-  const context = canvas?.getContext('2d')
-  if (!canvas || !context) return
-  const { width, height } = canvas
-  const image = context.createImageData(width, height)
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const a = beamRadiance(y / (height - 1), (x / (width - 1)) * 2 - 1)
-      const offset = (y * width + x) * 4
-      image.data[offset] = 255
-      image.data[offset + 1] = 227
-      image.data[offset + 2] = 164
-      image.data[offset + 3] = Math.round(a * 255)
-    }
-  }
-  context.putImageData(image, 0, 0)
+// Mobile browsers can discard rendering resources and resize the layout
+// while suspended. The static image is re-decodable; remeasure only the
+// geometry when the page becomes visible again, without remounting the scene.
+let resumeFrame: number | undefined
+function resumeLight() {
+  if (document.visibilityState !== 'visible') return
+  if (resumeFrame !== undefined) cancelAnimationFrame(resumeFrame)
+  resumeFrame = requestAnimationFrame(() => {
+    resumeFrame = undefined
+    aimLight()
+  })
 }
 onMounted(() => {
-  paintBeamTexture()
   aimLight()
+  document.addEventListener('visibilitychange', resumeLight)
+  window.addEventListener('pageshow', resumeLight)
   if (panorama.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(aimLight)
     resizeObserver.observe(panorama.value)
   }
 })
 watch([crossing, () => props.intro, () => props.ending], aimLight, { flush: 'post' })
-onBeforeUnmount(() => resizeObserver?.disconnect())
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  document.removeEventListener('visibilitychange', resumeLight)
+  window.removeEventListener('pageshow', resumeLight)
+  if (resumeFrame !== undefined) cancelAnimationFrame(resumeFrame)
+})
 
 // Keep the print texture fixed as the ferry crosses the water.
 function scatter(count: number, seed: number) {
@@ -413,7 +413,7 @@ const birds = [
         <i ref="beamSource" class="beam-marker source"></i>
         <i ref="beamTarget" class="beam-marker target"></i>
         <div class="light-ray">
-          <canvas ref="beamCanvas" class="beam" width="320" height="320"></canvas>
+          <img :src="beamTexture" class="beam" width="320" height="320" alt="" draggable="false" />
           <div class="beam-spot">
             <svg class="beam-ripples" viewBox="0 0 140 30" preserveAspectRatio="none" fill="none">
               <g stroke="#ffe1a1" stroke-linecap="round">

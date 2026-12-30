@@ -10,6 +10,7 @@ import {
 import { storyChapters, stages } from '../../src/crossing/stages.ts'
 import { hasLogbookCard } from '../../src/crossing/logbookCards.ts'
 import { boardKind } from '../../src/crossing/rules.ts'
+import { beamRadiance } from '../../src/crossing/light.ts'
 import {
   cableInitial,
   cableMove,
@@ -30,6 +31,68 @@ async function start(page: Page) {
   await page.getByRole('button', { name: 'Take the watch' }).click()
   await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
 }
+
+async function beamAlpha(page: Page) {
+  return page.locator('img.beam').evaluate(async (element) => {
+    const image = element as HTMLImageElement
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    return context.getImageData(160, 160, 1, 1).data[3]
+  })
+}
+
+test('the mobile lighthouse beam survives a suspended page and restored viewport', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  try {
+    await start(page)
+    const beam = page.locator('img.beam')
+    const expected = Math.round(beamRadiance(160 / 319, (160 / 319) * 2 - 1) * 255)
+    expect(await beamAlpha(page)).toBe(expected)
+    const source = await beam.getAttribute('src')
+    expect(source).toMatch(/^data:image\/png;base64,/)
+    const session = await page.context().newCDPSession(page)
+    try {
+      for (const width of [360, 390, 320, 390]) {
+        await session.send('Page.setWebLifecycleState', { state: 'frozen' })
+        await session.send('Page.setWebLifecycleState', { state: 'active' })
+        await page.setViewportSize({ width, height: 844 })
+        await page.evaluate(() => {
+          document.dispatchEvent(new Event('visibilitychange'))
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+        })
+        await expect(beam).toBeVisible()
+        await expect(beam).toHaveAttribute('src', source!)
+        expect(await beamAlpha(page)).toBe(expected)
+        await expect(page.locator('canvas.beam')).toHaveCount(0)
+        await expect
+          .poll(() =>
+            page.locator('.beam-spot').evaluate((spot) => {
+              const target = document.querySelector('.beam-marker.target')!
+              const a = spot.getBoundingClientRect(),
+                b = target.getBoundingClientRect()
+              return Math.abs(a.left + a.width / 2 - b.left)
+            }),
+          )
+          .toBeLessThan(3)
+      }
+    } finally {
+      await session.detach()
+    }
+    await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
+  } finally {
+    await page.close()
+  }
+})
 
 test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ page }) => {
   await start(page)
@@ -55,14 +118,8 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
     .poll(async () => Math.abs((await spot.evaluate(centerX)) - (await marker.evaluate(centerX))))
     .toBeLessThan(3)
   await expect(page.locator('.guiding-light')).not.toHaveCSS('animation-name', 'none')
-  await expect(page.locator('canvas.beam')).toHaveCount(1)
-  expect(
-    await page
-      .locator('canvas.beam')
-      .evaluate(
-        (e) => (e as HTMLCanvasElement).getContext('2d')!.getImageData(160, 160, 1, 1).data[3],
-      ),
-  ).toBeGreaterThan(0)
+  await expect(page.locator('img.beam')).toHaveCount(1)
+  expect(await beamAlpha(page)).toBe(Math.round(beamRadiance(160 / 319, (160 / 319) * 2 - 1) * 255))
   await expect(page.locator('.lamp-key')).toHaveCount(0)
   await expect(dock(page, 0).locator('.flag')).toHaveCount(0)
   await expect(dock(page, 1).locator('.flag')).toBeVisible()

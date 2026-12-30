@@ -50,10 +50,21 @@ const wires = computed(() =>
     const unit = isGrapheme ? 'group' : 'bytes'
     const quantity = (n: number) => n + ' ' + (isGrapheme ? 'group' : n === 1 ? 'byte' : 'bytes')
     const form = gate.form ?? ''
-    const accepted = incoming && preview ? preview.tiles.filter((tile) => tile.fits) : []
+    const accepted = preview ? preview.tiles.filter((tile) => tile.fits) : []
     const segments = accepted.map((tile) => tile.units * unitBytes)
     const taken = segments.reduce((total, size) => total + size, 0)
-    const capacityLabel = taken + '/' + capacity + ' ' + unit
+    const capacityLabel = preview
+      ? taken + '/' + capacity + ' ' + unit
+      : capacity + ' ' + (isGrapheme ? 'group' : 'B')
+    const goalGroups = groups(gate.goal)
+    const prefixMatches = (values: string[]) => {
+      let n = 0
+      while (n < goalGroups.length && values[n] === goalGroups[n]) n++
+      return n
+    }
+    const matchedPrefix = prefixMatches(currentGroups)
+    const projectedPrefix = prefixMatches(shownGroups)
+    const load = [...(incoming || text)].length
     const next = preview?.tiles.find((tile) => !tile.fits)
     const details = [
       quantity(capacity) + ' per trip',
@@ -77,6 +88,14 @@ const wires = computed(() =>
       stable,
       capacity,
       capacityLabel,
+      accepted,
+      goalGroups,
+      matchedPrefix,
+      projectedPrefix,
+      load,
+      isGrapheme,
+      blockedHead: preview && !accepted.length ? next?.glyph : undefined,
+      blockedSize: next ? quantity(next.units * unitBytes) : undefined,
       details,
       segments,
       form,
@@ -91,6 +110,9 @@ const wires = computed(() =>
         read(text) +
         ', goal ' +
         read(gate.goal) +
+        ', ' +
+        load +
+        ' of 6 queue pieces' +
         (incoming ? ', after arrival ' + read(incoming) : '') +
         (result && 'error' in result ? ', ' + result.error : ''),
     }
@@ -159,20 +181,32 @@ function choose(row: number) {
           </span>
           <span
             class="capacity"
-            :class="{ concealed: !wire.result }"
+            :class="{ previewing: !!wire.result }"
             :title="wire.details"
             aria-hidden="true"
           >
             <span class="capacity-label">{{ wire.capacityLabel }}</span>
-            <span class="capacity-bar" :style="{ '--capacity': wire.capacity }">
+            <span
+              class="capacity-bar"
+              :class="{ concealed: !wire.result, grapheme: wire.isGrapheme }"
+              :style="{
+                '--capacity': wire.capacity,
+                '--byte': wire.isGrapheme ? '26px' : '11px',
+              }"
+            >
               <i
                 v-for="(size, i) in wire.segments"
                 :key="i"
                 class="occupied"
                 :data-size="size"
                 :style="{ gridColumn: 'span ' + size }"
-              ></i>
+                ><bdi>{{ glyph(wire.accepted[i].glyph) }}</bdi></i
+              >
               <i v-for="n in wire.capacity - wire.taken" :key="'empty-' + n" class="free"></i>
+              <span v-if="wire.blockedHead" class="blocked-head" :title="wire.blockedSize"
+                ><bdi>{{ glyph(wire.blockedHead) }}</bdi>
+                {{ wire.blockedSize?.replace(' bytes', 'B').replace(' byte', 'B') }}</span
+              >
             </span>
           </span>
         </span>
@@ -205,10 +239,15 @@ function choose(row: number) {
           </span>
           <span class="target">
             <span
-              v-for="(group, i) in groups(wire.gate.goal)"
+              v-for="(group, i) in wire.goalGroups"
               :key="i"
               class="group"
-              :class="{ joined: [...group].length > 1 }"
+              :class="{
+                joined: [...group].length > 1,
+                'matched-piece': i < wire.matchedPrefix,
+                'projected-match':
+                  i >= wire.matchedPrefix && i < wire.projectedPrefix && !!wire.incoming,
+              }"
             >
               <bdi v-for="(letter, j) in [...group]" :key="j">{{ glyph(letter) }}</bdi>
             </span>
@@ -220,9 +259,7 @@ function choose(row: number) {
     <div class="feedback" aria-live="polite">
       <span v-if="lit" class="fact">{{ stage.fact }}</span>
       <span v-else-if="error" class="error">{{ error }}</span>
-      <span v-else-if="source !== undefined"
-        >The bar shows space used. Dashed pieces show the arrival.</span
-      >
+      <span v-else-if="source !== undefined">Packet to send · Dashed arrival</span>
       <span v-else>{{ stage.instruction ?? 'Choose a queue, then a receiver.' }}</span>
     </div>
   </div>
@@ -255,6 +292,7 @@ function choose(row: number) {
   border-radius: 9px;
   justify-items: start;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 .wire:disabled {
   opacity: 1;
@@ -320,29 +358,54 @@ function choose(row: number) {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.capacity.concealed {
+.capacity-bar.concealed {
   visibility: hidden;
 }
 .capacity-label {
   min-width: 8ch;
   text-align: right;
 }
+.capacity:not(.previewing) .capacity-label {
+  text-align: left;
+}
 .capacity-bar {
-  --byte: 6px;
   display: grid;
   grid-template-columns: repeat(var(--capacity), var(--byte));
-  height: 10px;
+  height: 18px;
   gap: 1px;
+  position: relative;
 }
 .capacity-bar i {
-  display: block;
+  display: grid;
+  place-items: center;
   min-width: 0;
   border: 1px solid #74b6b5;
   border-radius: 2px;
+  overflow: hidden;
+  font:
+    600 12px/1 Georgia,
+    'Segoe UI Symbol',
+    serif;
+  font-style: normal;
+  color: #113a43;
 }
 .capacity-bar .free {
   border-color: #537c87;
   background: #0c2535;
+}
+.blocked-head {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  align-items: center;
+  gap: 2px;
+  background: #321f27;
+  color: #ffbda0;
+  font-size: 10px;
+  border-radius: 2px;
+  white-space: nowrap;
 }
 .capacity-bar .occupied {
   border-color: #8ceadc;
@@ -431,6 +494,12 @@ function choose(row: number) {
   width: 23px;
   height: 25px;
   border: 1px solid #ba965a;
+}
+.target .matched-piece > bdi {
+  box-shadow: inset 0 -3px #9d7835;
+}
+.target .projected-match > bdi {
+  border-bottom: 2px dashed #99732d;
 }
 .grouped .group.joined {
   gap: 0;
@@ -571,9 +640,6 @@ function choose(row: number) {
     gap: 3px;
     font-size: 11px;
   }
-  .capacity-bar {
-    --byte: 5px;
-  }
   .encoding {
     margin-left: 1px;
   }
@@ -605,7 +671,7 @@ function choose(row: number) {
     height: 28px;
   }
   .feedback {
-    min-height: 0;
+    min-height: 2.6em;
     font-size: 13px;
   }
 }

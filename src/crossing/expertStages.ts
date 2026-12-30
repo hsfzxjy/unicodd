@@ -225,26 +225,9 @@ export const expertStages: Record<string, Stage[]> = {
       routes: [],
       cable: {
         lines: [
-          {
-            encoding: 'UTF-8',
-            width: 2,
-            start: 'É',
-            goal: 'ÁE',
-          },
-          {
-            encoding: 'UTF-16',
-            width: 1,
-            form: 'NFD',
-            start: 'ÉA',
-            goal: 'E',
-          },
-          {
-            encoding: 'UTF-32',
-            width: 2,
-            form: 'NFC',
-            start: 'B',
-            goal: 'B́',
-          },
+          { encoding: 'UTF-8', width: 2, start: 'É', goal: 'Á' },
+          { encoding: 'UTF-16', width: 1, form: 'NFD', start: 'A', goal: 'E' },
+          { encoding: 'UTF-32', width: 2, form: 'NFC', start: 'B', goal: 'B' },
         ],
       },
     },
@@ -256,24 +239,9 @@ export const expertStages: Record<string, Stage[]> = {
       routes: [],
       cable: {
         lines: [
-          {
-            encoding: 'UTF-8',
-            width: 4,
-            start: 'Aé灯',
-            goal: '⚓灯',
-          },
-          {
-            encoding: 'UTF-16',
-            width: 1,
-            start: '🐟C',
-            goal: 'A',
-          },
-          {
-            encoding: 'UTF-32',
-            width: 2,
-            start: '⚓',
-            goal: 'C🐟é',
-          },
+          { encoding: 'UTF-8', width: 4, start: 'Aé', goal: '⚓' },
+          { encoding: 'UTF-16', width: 1, start: '🐟C', goal: 'A' },
+          { encoding: 'UTF-32', width: 2, start: '⚓', goal: 'C🐟é' },
         ],
       },
     },
@@ -286,24 +254,9 @@ export const expertStages: Record<string, Stage[]> = {
       routes: [],
       cable: {
         lines: [
-          {
-            encoding: 'UTF-8',
-            width: 3,
-            start: 'AéB',
-            goal: 'C',
-          },
-          {
-            encoding: 'UTF-16',
-            width: 1,
-            start: '🐟',
-            goal: 'A灯',
-          },
-          {
-            encoding: 'UTF-32',
-            width: 1,
-            start: 'C灯',
-            goal: 'Bé🐟',
-          },
+          { encoding: 'UTF-8', width: 3, start: 'Aé', goal: 'éA' },
+          { encoding: 'UTF-16', width: 1, start: '🐟', goal: 'C' },
+          { encoding: 'UTF-32', width: 1, start: 'C灯', goal: '🐟灯' },
         ],
       },
     },

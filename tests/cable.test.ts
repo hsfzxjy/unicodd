@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { expertStages } from '../src/crossing/expertStages.ts'
 import { narrowsStages } from '../src/crossing/narrows.ts'
 import {
   cableInitial,
@@ -21,6 +22,42 @@ describe('Radio signals', () => {
       expect(cableSolved(cable!, cableInitial(cable!))).toBe(false)
     },
   )
+
+  it.each([
+    ['Weather report', 4],
+    ['Long wave', 5],
+    ['Wrong shore', 5],
+    ['Double image', 4],
+    ['Open channel', 6],
+    ['Measured Echo', 7],
+    ['Thin Channel', 9],
+    ['Choked Signal', 9],
+  ] as const)('keeps the revised %s puzzle small but multi-step', (name, minimum) => {
+    const spec = [...cableStages, ...expertStages.Radio].find((s) => s.name === name)!.cable!
+    const start = cableInitial(spec)
+    const transforms = spec.lines.some((line) => line.form)
+    expect(
+      start.flatMap((s) => [...(transforms ? s.normalize('NFD') : s)]).length,
+    ).toBeLessThanOrEqual(5)
+    const queue = [{ board: start, depth: 0 }]
+    const seen = new Set([JSON.stringify(start)])
+    for (const { board, depth } of queue) {
+      if (cableSolved(spec, board)) {
+        expect(depth).toBe(minimum)
+        return
+      }
+      for (const from of board.keys())
+        for (const to of board.keys()) {
+          const result = cableMove(spec, board, from, to)
+          if ('error' in result) continue
+          const key = JSON.stringify(result.board)
+          if (seen.has(key)) continue
+          seen.add(key)
+          queue.push({ board: result.board, depth: depth + 1 })
+        }
+    }
+    throw Error('No solution')
+  })
 
   it('counts UTF-8 bytes, UTF-16 units and UTF-32 scalars', () => {
     const text = 'AÅ灯🐟'

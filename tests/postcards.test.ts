@@ -92,6 +92,30 @@ describe('postcards', () => {
     }
   })
 
+  it('retains old Radio Expert cards, but replaces them when the new board is solved', () => {
+    const old = [
+      ['Measured Echo', 11],
+      ['Thin Channel', 12],
+      ['Choked Signal', 14],
+    ] as const
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify(old.map(([id, moves]) => ({ kind: 'challenge', id, moves }))),
+    })
+    try {
+      const cards = loadPostcards()
+      expect(cards.map(postcardOptimal)).toEqual([11, 12, 14])
+      for (const [i, [id]] of old.entries()) {
+        expect(
+          collectCard(cards, { kind: 'challenge', id, moves: minimums[id], unread: true }),
+        ).toBe(true)
+        expect(postcardOptimal(cards[i])).toBe(minimums[id])
+        expect(cards[i].unread).toBe(true)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('collects each rare postcard once; links never unlock a discovery', () => {
     const cards: Postcard[] = []
     expect(specialCards).toHaveLength(4)

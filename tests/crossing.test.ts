@@ -402,7 +402,7 @@ describe('The Night Crossing', () => {
     expect(solved(stage, ['', '', 'é'], norm)).toBe(false)
   })
 
-  it('preserves each historical expert board proof through successive redesigns', () => {
+  it('preserves historical board proofs through successive redesigns', () => {
     const storage = new Map<string, string>()
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -426,7 +426,14 @@ describe('The Night Crossing', () => {
           for (let j = i; queue[j].parent >= 0; j = queue[j].parent) path.push(queue[j].step!)
           return path.reverse()
         }
-        for (const [a, b] of level.routes) {
+        const routes = level.cable
+          ? [
+              [0, 1],
+              [0, 2],
+              [1, 2],
+            ]
+          : level.routes
+        for (const [a, b] of routes) {
           for (const [from, to] of [
             [a, b],
             [b, a],
@@ -443,14 +450,26 @@ describe('The Night Crossing', () => {
       throw new Error('Historical board no longer solvable')
     }
     try {
-      for (const name of ['Borrowed Lamp', 'Narrow Passage', 'Double Lock']) {
+      for (const name of [
+        'Borrowed Lamp',
+        'Narrow Passage',
+        'Double Lock',
+        'Weather report',
+        'Long wave',
+        'Wrong shore',
+        'Double image',
+        'Open channel',
+        'Measured Echo',
+        'Thin Channel',
+        'Choked Signal',
+      ]) {
         const current = stages.find((stage) => stage.name === name)!
         const versions = legacyVersions(name)
         expect(versions.length).toBe(name === 'Double Lock' ? 2 : 1)
         for (const version of versions) {
           storage.clear()
           const proof = proofFor(version.stage)
-          expect(proof.length).toBe(version.minimum)
+          if (version.minimum !== undefined) expect(proof.length).toBe(version.minimum)
           const old = voyage([version.stage], norm)
           old.current = 0
           old.logs[0].proof = proof

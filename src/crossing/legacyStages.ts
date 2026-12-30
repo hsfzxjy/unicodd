@@ -3,6 +3,137 @@ import type { Stage } from './rules.ts'
 // Shipped board specifications, retained solely to verify historical completion records.
 // No solution paths are stored here.
 export const legacyStages: Record<string, { stage: Stage; minimum?: number }> = {
+  'Weather report': {
+    stage: {
+      name: 'Weather report',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 4, start: '灯AB', goal: 'B⚓C' },
+          { encoding: 'UTF-16', width: 2, start: '🐟', goal: 'A🐟' },
+          { encoding: 'UTF-32', width: 2, start: '⚓C', goal: '灯' },
+        ],
+      },
+    },
+  },
+  'Long wave': {
+    stage: {
+      name: 'Long wave',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 4, start: '🐟A', goal: 'A⚓' },
+          { encoding: 'UTF-16', width: 2, start: 'BÅ⚓', goal: 'B' },
+          { encoding: 'UTF-32', width: 2, start: 'C', goal: 'Å🐟C' },
+        ],
+      },
+    },
+  },
+  'Wrong shore': {
+    stage: {
+      name: 'Wrong shore',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 4, start: 'A🐟', goal: 'A' },
+          { encoding: 'UTF-16', width: 2, start: '灯ÅB', goal: '⚓Å灯B' },
+          { encoding: 'UTF-32', width: 2, start: '⚓', goal: '🐟' },
+        ],
+      },
+    },
+  },
+  'Double image': {
+    stage: {
+      name: 'Double image',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 4, start: 'ÉA', goal: 'B' },
+          { encoding: 'UTF-16', width: 2, start: '🐟', goal: 'AÉ', form: 'NFC' },
+          { encoding: 'UTF-32', width: 2, start: '⚓B', goal: '🐟⚓', form: 'NFD' },
+        ],
+      },
+    },
+  },
+  'Open channel': {
+    stage: {
+      name: 'Open channel',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 4, start: 'É⚓', goal: 'B', form: 'NFC' },
+          { encoding: 'UTF-16', width: 2, start: 'A', goal: '🐟⚓É', form: 'NFD' },
+          { encoding: 'UTF-32', width: 2, start: '🐟B', goal: 'A' },
+        ],
+      },
+    },
+  },
+  'Measured Echo': {
+    stage: {
+      name: 'Measured Echo',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 2, start: 'É', goal: 'ÁE' },
+          { encoding: 'UTF-16', width: 1, form: 'NFD', start: 'ÉA', goal: 'E' },
+          { encoding: 'UTF-32', width: 2, form: 'NFC', start: 'B', goal: 'B́' },
+        ],
+      },
+    },
+    minimum: 11,
+  },
+  'Thin Channel': {
+    stage: {
+      name: 'Thin Channel',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 4, start: 'Aé灯', goal: '⚓灯' },
+          { encoding: 'UTF-16', width: 1, start: '🐟C', goal: 'A' },
+          { encoding: 'UTF-32', width: 2, start: '⚓', goal: 'C🐟é' },
+        ],
+      },
+    },
+    minimum: 12,
+  },
+  'Choked Signal': {
+    stage: {
+      name: 'Choked Signal',
+      radio: '',
+      reply: '',
+      docks: [],
+      routes: [],
+      cable: {
+        lines: [
+          { encoding: 'UTF-8', width: 3, start: 'AéB', goal: 'C' },
+          { encoding: 'UTF-16', width: 1, start: '🐟', goal: 'A灯' },
+          { encoding: 'UTF-32', width: 1, start: 'C灯', goal: 'Bé🐟' },
+        ],
+      },
+    },
+    minimum: 14,
+  },
   Undertow: {
     stage: {
       name: 'Undertow',

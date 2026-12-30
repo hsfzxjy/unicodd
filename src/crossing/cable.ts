@@ -167,7 +167,7 @@ export const cableStages: Stage[] = [
     name: 'Double image',
     radio: 'Same call sign on both sets. One’s coming through in two parts.',
     reply: 'That’s the fishing fleet. What are they doing out this late?',
-    instruction: 'The gate measures first. Watch what the Press and Split deliver.',
+    instruction: 'The gate measures first. Watch what NFC and NFD deliver.',
     fact: 'É uses one UTF-16 code unit; decomposed E plus acute uses two. NFC and NFD preserve its canonical identity.',
     cable: channel(['E\u0301A', '🐟', '⚓B'], ['B', 'AÉ', '🐟⚓'], [undefined, 'NFC', 'NFD']),
     docks: [],

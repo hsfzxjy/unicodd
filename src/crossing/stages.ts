@@ -45,7 +45,7 @@ const lights: Stage[] = [
     radio: 'From out here those two look the same. Dad used to call them us.',
     reply: 'He always did get us mixed up in the fog.',
     fact: 'É fits in one code point or two. Both spellings look alike.',
-    instruction: 'Two lights, two spellings. Watch what lands on Split.',
+    instruction: 'Two lights, two spellings. Watch what lands at NFD.',
     docks: [
       dock('00', 'É', 'E'),
       dock('20', 'E' + acute, 'E'),
@@ -66,7 +66,7 @@ const lights: Stage[] = [
     radio: 'The near lights are clear. Can you get that last little mark across the water?',
     reply: 'There. I can make out the steps now.',
     instruction: 'Waves only let letters through.',
-    fact: 'The Press makes Â from A and a circumflex. Split gives the two pieces back.',
+    fact: 'NFC composes A and a circumflex into Â. NFD gives the two pieces back.',
     docks: [
       dock('00', circumflex),
       dock('01', 'A', 'A', 'press'),
@@ -83,7 +83,7 @@ const lights: Stage[] = [
     name: 'Low hum',
     radio: 'Two little marks still to go. What’s that hum on your set?',
     reply: 'Both lights are clear now. That hum’s still there, low as a bell.',
-    fact: 'On A, either order of these two marks composes to Ậ. Split gives A, dot below, then circumflex.',
+    fact: 'On A, either order of these two marks composes to Ậ. NFD gives A, dot below, then circumflex.',
     docks: [
       dock('00', circumflex),
       dock('02', dotBelow),
@@ -106,7 +106,7 @@ const lights: Stage[] = [
     name: 'Customs',
     radio: 'One passenger on our last run. He said he came to see UNICODD home.',
     reply: 'He brought a folding chair. Sitting right out on the car deck.',
-    fact: 'Ậ contains two combining marks. Split separates them; the dot can move to O and the circumflex to E.',
+    fact: 'Ậ contains two combining marks. NFD separates them; the dot can move to O and the circumflex to E.',
     docks: [
       dock('00', 'Ậ', 'A'),
       dock('01', '', '', 'split'),
@@ -152,7 +152,7 @@ const lights: Stage[] = [
     name: 'Undertow',
     radio: 'The last lights are still wrong. You’re breaking up, Tower.',
     reply: 'Lamps clear. I’m losing your voice. I’ll try the spare set.',
-    fact: 'Split decomposes Ậ into A, dot below and circumflex in canonical order. Press can compose those pieces again.',
+    fact: 'NFD decomposes Ậ into A, dot below and circumflex in canonical order. NFC can compose those pieces again.',
     docks: [
       dock('00', 'Ậ', 'Â'),
       dock('02', 'E', 'Ệ'),

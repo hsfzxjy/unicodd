@@ -49,7 +49,7 @@ const wires = computed(() =>
     const capacity = gate.width * unitBytes
     const unit = isGrapheme ? 'group' : 'bytes'
     const quantity = (n: number) => n + ' ' + (isGrapheme ? 'group' : n === 1 ? 'byte' : 'bytes')
-    const form = gate.form === 'NFC' ? 'Press' : gate.form === 'NFD' ? 'Split' : ''
+    const form = gate.form ?? ''
     const accepted = incoming && preview ? preview.tiles.filter((tile) => tile.fits) : []
     const segments = accepted.map((tile) => tile.units * unitBytes)
     const taken = segments.reduce((total, size) => total + size, 0)

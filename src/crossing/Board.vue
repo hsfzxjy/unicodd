@@ -103,12 +103,15 @@ function blocked(i: number) {
   const outcome = outcomes.value[i]
   return outcome && 'error' in outcome && outcome.error.endsWith('slot is full.')
 }
+function stationForm(kind: Stage['docks'][number]['kind']) {
+  return kind === 'press' ? 'NFC' : kind === 'split' ? 'NFD' : undefined
+}
 function label(i: number) {
   const dock = docks.value[i]
   const text = props.board[i]
   return [
     'Dock ' + (i + 1),
-    dock.kind,
+    stationForm(dock.kind),
     describe(text) || 'empty',
     'goal ' + (describe(dock.goal ?? '') || 'empty'),
     text && 'carries ' + describe(cargo(text)),
@@ -243,7 +246,7 @@ function release(e: PointerEvent) {
         @pointerdown="start($event, i)"
         @click="$event.detail === 0 && choose(i)"
       >
-        <span v-if="dock.kind" class="station">{{ dock.kind }}</span>
+        <span v-if="dock.kind" class="station">{{ stationForm(dock.kind) }}</span>
         <span class="face" :class="{ loose: isMark(board[i]), multiple: tabs(board[i]).length }">
           <bdi v-if="board[i]" class="reading">{{ glyph(board[i]) }}</bdi>
           <span v-if="tabs(board[i]).length" class="tabs" aria-hidden="true">

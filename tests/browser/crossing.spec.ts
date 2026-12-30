@@ -1670,3 +1670,32 @@ test('stop names stay centred independently of the chapter count', async ({ page
     }
   }
 })
+
+test('normalizing docks and receivers use the standard Unicode names', async ({ page }) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+  await start(page)
+  for (const [i, stage] of stages.entries()) {
+    if (!stage.docks.some((dock) => dock.kind) && !stage.cable?.lines.some((gate) => gate.form))
+      continue
+    await page.evaluate((n) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(n)), i)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: stage.name, exact: true })).toBeVisible()
+    for (const [j, spec] of stage.docks.entries()) {
+      const label = spec.kind === 'press' ? 'NFC' : spec.kind === 'split' ? 'NFD' : undefined
+      if (!label) continue
+      await expect(dock(page, j).locator('.station')).toHaveText(label)
+      await expect(dock(page, j)).toHaveAccessibleName(new RegExp(label))
+    }
+    for (const [j, spec] of (stage.cable?.lines ?? []).entries()) {
+      if (!spec.form) continue
+      const receiver = page.locator(`[data-wire="${j}"]`)
+      await expect(receiver.locator('.form')).toHaveText(spec.form)
+      await expect(receiver).toHaveAccessibleName(new RegExp(spec.form))
+    }
+    await page.getByRole('button', { name: 'Rules' }).click()
+    const rules = page.getByRole('dialog', { name: /Rules/ })
+    await expect(rules).not.toContainText(/\b(?:Press|Split)\b/)
+    await expect(rules).toContainText(/NFC|NFD/)
+    await rules.getByRole('button', { name: 'Close rules' }).click()
+  }
+})

@@ -61,11 +61,11 @@ const rows = computed<Row[]>(() => {
       ...(stage.cable.lines.some((g) => g.form)
         ? [
             {
-              title: 'Press / Split at arrival',
+              title: 'NFC / NFD on arrival',
               before: ['E', '◌́'],
               after: ['É'],
-              action: 'Press',
-              note: 'Split is the reverse: separate the letter and mark.',
+              action: 'NFC',
+              note: 'NFD decomposes É into E and the separate mark.',
             },
           ]
         : []),
@@ -306,17 +306,17 @@ const rows = computed<Row[]>(() => {
     })
   if (stage.docks.some((dock) => dock.kind === 'press'))
     result.push({
-      title: 'Press joins the pieces',
+      title: 'NFC composes the pieces',
       before: ['E', '◌́'],
       after: ['É'],
-      action: 'Press',
+      action: 'NFC',
     })
   if (stage.docks.some((dock) => dock.kind === 'split'))
     result.push({
-      title: 'Split separates the pieces',
+      title: 'NFD decomposes the pieces',
       before: ['É'],
       after: ['E', '◌́'],
-      action: 'Split',
+      action: 'NFD',
     })
   if (stage.routes.some((route) => route[2] === 'swell'))
     result.push({

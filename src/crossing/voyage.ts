@@ -83,7 +83,7 @@ export function chart(
 
 export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = []) {
   const logs: Log[] = stages.map((stage) => ({ steps: [], cursor: 0, frames: [initial(stage)] }))
-  const state = { current: -1, logs }
+  const state = { current: -1, lastPlayed: -1, logs }
   try {
     const saved = JSON.parse(
       localStorage.getItem(key) ?? localStorage.getItem('unicodd.crossing.v2') ?? 'null',
@@ -100,6 +100,8 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
       previousIndexes.set(signature, indexes)
     }
     let current = saved.current === previous.length ? stages.length : -1
+    const savedLast = Number.isInteger(saved.lastPlayed) ? saved.lastPlayed : saved.current
+    let lastPlayed = -1
     for (const [i, log] of logs.entries()) {
       const legacy = legacyStages[stages[i].name]?.stage
       let oldIndex = previousIndexes.get(JSON.stringify(chart[i]))?.shift()
@@ -110,6 +112,7 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
       }
       if (oldIndex === undefined) continue
       if (oldIndex === saved.current) current = i
+      if (oldIndex === savedLast) lastPlayed = i
       const source = saved.logs[oldIndex]
       if (
         !available(stages, logs, i, chapters) ||
@@ -136,6 +139,11 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
     if (available(stages, logs, current, chapters)) {
       state.current = current
     }
+    // The cover is a view, not a stop. Restore the most recent real stop
+    // using the same verified signature mapping as the voyage itself.
+    if (state.current >= 0 && state.current < stages.length) state.lastPlayed = state.current
+    else if (lastPlayed >= 0 && available(stages, logs, lastPlayed, chapters))
+      state.lastPlayed = lastPlayed
   } catch {
     // Storage may be disabled or a previous save may be malformed.
   }
@@ -150,6 +158,8 @@ export function save(state: ReturnType<typeof voyage>, stages: Stage[]) {
       JSON.stringify({
         chart,
         current: state.current,
+        lastPlayed:
+          state.current >= 0 && state.current < stages.length ? state.current : state.lastPlayed,
         logs: state.logs.map(({ steps, cursor, proof, legacyProof }) => ({
           steps,
           cursor,

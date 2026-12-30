@@ -92,8 +92,10 @@ describe('The Night Crossing', () => {
       const restored = voyage(changed, norm)
       const shifted = voyage([changed[0], lights, sign], norm)
       expect(shifted.current).toBe(2)
+      expect(shifted.lastPlayed).toBe(2)
       expect(shifted.logs[2].proof).toEqual([[6, 0]])
       expect(restored.current).toBe(1)
+      expect(restored.lastPlayed).toBe(1)
       expect(restored.logs[0].proof).toBeUndefined()
       expect(restored.logs[1].frames[1]).toEqual(['ON THE\u00a0SEA'])
       expect(restored.logs[1].proof).toEqual([[6, 0]])
@@ -132,6 +134,33 @@ describe('The Night Crossing', () => {
     expect(available(stages, logs, stages.length, chapters)).toBe(false)
     earn('Fleet', port('Fleet').stops.length)
     expect(available(stages, logs, stages.length, chapters)).toBe(true)
+  })
+
+  it('stores the last real stop through the cover, without unlocking inaccessible stops', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    try {
+      const fresh = voyage(stages, norm, chapters)
+      expect(fresh.lastPlayed).toBe(-1)
+      fresh.logs[0].proof = [[0, 1]]
+      fresh.current = 1
+      save(fresh, stages)
+      const playing = voyage(stages, norm, chapters)
+      expect(playing.lastPlayed).toBe(1)
+      playing.current = -1
+      save(playing, stages)
+      const restored = voyage(stages, norm, chapters)
+      expect(restored.current).toBe(-1)
+      expect(restored.lastPlayed).toBe(1)
+      restored.lastPlayed = 2 // Not unlocked until Crosswind is solved.
+      save(restored, stages)
+      expect(voyage(stages, norm, chapters).lastPlayed).toBe(-1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps verified historical completion without pretending it solves the redesigned board', () => {

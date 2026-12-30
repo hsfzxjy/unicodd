@@ -1413,6 +1413,11 @@ test('Voyage returns to the cover without losing completed or in-progress stops'
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem('unicodd.crossing.v3')!).logs),
   ).toEqual(logs)
+  await page.getByRole('button', { name: 'Take the watch' }).click()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Voyage' }).click()
+  await voyage.getByRole('button', { name: 'Cover', exact: true }).click()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'UNICODD', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Voyage' }).click()
@@ -1421,7 +1426,8 @@ test('Voyage returns to the cover without losing completed or in-progress stops'
     'page',
   )
   await expect(voyage.getByRole('button', { name: /First light.*Completed/ })).toBeEnabled()
-  await voyage.getByRole('button', { name: /Crosswind.*Available/ }).click()
+  await voyage.getByRole('button', { name: 'Close voyage' }).click()
+  await page.getByRole('button', { name: 'Take the watch' }).click()
   await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
   expect(

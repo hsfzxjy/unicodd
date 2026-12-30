@@ -69,11 +69,13 @@ const state = reactive(voyage(stages, props.norm, chapters))
 const development = import.meta.env.DEV
 const preview = ref(false)
 const previewKey = 'unicodd.crossing.dev-preview'
+const previewLastKey = 'unicodd.crossing.dev-preview-last'
 let normalSnapshot: ReturnType<typeof voyage> | undefined
 function enterPreview(index = state.current) {
   normalSnapshot = JSON.parse(JSON.stringify(state))
   preview.value = true
   state.current = index
+  if (index >= 0 && index < stages.length) state.lastPlayed = index
 }
 if (development) {
   try {
@@ -81,6 +83,16 @@ if (development) {
     const index = Number(saved)
     if (saved !== null && Number.isInteger(index) && index >= -1 && index <= stages.length) {
       enterPreview(index)
+      const prior = sessionStorage.getItem(previewLastKey)
+      const last = Number(prior)
+      if (
+        index === -1 &&
+        prior !== null &&
+        Number.isInteger(last) &&
+        last >= 0 &&
+        last < stages.length
+      )
+        state.lastPlayed = last
     }
   } catch {
     // Preview can still be used without session storage.
@@ -90,6 +102,7 @@ function persistVoyage() {
   if (development && preview.value) {
     try {
       sessionStorage.setItem(previewKey, String(state.current))
+      sessionStorage.setItem(previewLastKey, String(state.lastPlayed))
     } catch {
       // The temporary copy remains usable without storage.
     }
@@ -454,6 +467,7 @@ function togglePreview() {
     preview.value = false
     try {
       sessionStorage.removeItem(previewKey)
+      sessionStorage.removeItem(previewLastKey)
     } catch {
       // No stored preview to clear.
     }
@@ -474,6 +488,7 @@ function open(index: number) {
   if (index !== state.current) sound('sail')
   dialog.value?.close()
   state.current = index
+  if (index >= 0 && index < stages.length) state.lastPlayed = index
   announcement.value = ''
   freshCard.value = false
   revision.value++
@@ -572,6 +587,16 @@ const postcardContinue = computed(() =>
       : 'Done',
 )
 
+function startWatch() {
+  const last = state.lastPlayed
+  open(
+    last >= 0 &&
+      last < stages.length &&
+      (preview.value || available(stages, state.logs, last, chapters))
+      ? last
+      : 0,
+  )
+}
 function replay() {
   for (const entry of state.logs) {
     entry.steps = []
@@ -706,7 +731,7 @@ function replay() {
       <button v-if="ending" class="primary" @click="replay">
         Sail again <ChevronRight :size="18" />
       </button>
-      <button v-else class="primary" @click="open(0)">
+      <button v-else class="primary" @click="startWatch">
         Take the watch <ChevronRight :size="18" />
       </button>
       <nav class="cover-links" aria-label="GitHub links">

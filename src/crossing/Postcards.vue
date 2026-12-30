@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { renderPostcard } from './postcardRender'
+import { harbourLight } from './light'
+import { stages, storyProgress } from './stages'
 import { ArrowLeft, CheckCheck, ChevronRight, Download, Link, Share2, X } from '@lucide/vue'
 import {
   cardTitle,
   chapterForCard,
+  stageForCard,
   postcardOptimal,
   postcardKey,
   shareURL,
@@ -71,6 +74,24 @@ onBeforeUnmount(() => {
   revision++
   clearImage()
 })
+// Miniatures are lightweight CSS scenes driven by the same story position
+// as the printable card; the full PNG is still rendered only when opened.
+function thumbnailScene(card: Postcard) {
+  const final = card.id === 'crossing' || card.id === 'all-stops'
+  const stop = stageForCard(card) ?? chapterForCard(card)?.stops.at(-1)
+  const progress = final ? 1 : stop ? storyProgress(stages.indexOf(stop)) : 0
+  const light = harbourLight(progress, final)
+  const sun = light.sunOpacity > light.moonOpacity
+  return {
+    '--mini-dawn': `${light.dawn * 100}%`,
+    '--mini-twilight': `${Math.max(light.twilight, light.dawn) * 100}%`,
+    '--mini-disc-x': `${sun ? light.sunX : light.moonX}%`,
+    '--mini-disc-y': `${Math.min(54, sun ? light.sunY : light.moonY)}%`,
+    '--mini-disc-opacity': sun ? light.sunOpacity : light.moonOpacity,
+    '--mini-disc-color': sun ? '#ffe1a6' : '#dce7ed',
+    '--mini-boat-x': `${9 + 53 * progress}%`,
+  }
+}
 function read(card: Postcard) {
   active.value = card.kind
   selected.value = card
@@ -340,7 +361,7 @@ function subtitle(card: Postcard) {
             :class="card.kind"
             @click="read(card)"
           >
-            <span class="mini-sky"
+            <span class="mini-sky" :style="thumbnailScene(card)"
               ><i></i><b></b><em></em><small v-if="card.unread" class="new-mark">New</small></span
             >
             <strong>{{ cardTitle(card) }}</strong>
@@ -382,7 +403,7 @@ function subtitle(card: Postcard) {
 }
 .postcard-heading h2 {
   flex: 1;
-  font-size: clamp(26px, 5vw, 36px);
+  font-size: var(--dialog-heading);
 }
 .postcard-heading button {
   padding: 0 5px;
@@ -398,14 +419,14 @@ function subtitle(card: Postcard) {
   color: #79999e;
 }
 .postcard-count {
-  color: #b5d7d4;
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--text-secondary);
+  font-size: var(--ui-label);
+  font-weight: var(--weight-label);
 }
 .postcard-tabs {
   flex: 0 0 auto;
   display: flex;
-  border-bottom: 1px solid #52757d;
+  border-bottom: 1px solid #3e626e;
   gap: 5px;
 }
 .postcard-tabs button {
@@ -416,7 +437,8 @@ function subtitle(card: Postcard) {
   gap: 4px;
   border-radius: 0;
   border-bottom: 2px solid transparent;
-  font-size: 13px;
+  font-size: var(--ui-label);
+  color: var(--text-muted);
 }
 .postcard-tabs button[aria-pressed='true'] {
   color: #ffda92;
@@ -458,14 +480,12 @@ function subtitle(card: Postcard) {
   background: #fff6e1;
 }
 .postcard-thumbnail strong {
-  font:
-    600 18px/1.12 Georgia,
-    serif;
+  font: 500 17px/1.2 var(--font-display);
 }
 .postcard-thumbnail > span:not(.mini-sky) {
   font-size: 11px;
   color: #536b67;
-  font-weight: 600;
+  font-weight: var(--weight-normal);
 }
 .postcard-thumbnail small {
   font-size: 10px;
@@ -478,7 +498,19 @@ function subtitle(card: Postcard) {
   width: 100%;
   height: 52px;
   overflow: hidden;
+  border-radius: 2px;
   background: linear-gradient(#182743, #657083 67%, #2f6370 68%, #193a4c);
+  background: linear-gradient(
+    color-mix(in srgb, #15243d, #39778d var(--mini-dawn, 0%)),
+    color-mix(
+        in srgb,
+        color-mix(in srgb, #435573, #936e81 var(--mini-twilight, 0%)),
+        #f8b989 var(--mini-dawn, 0%)
+      )
+      66%,
+    #315b65 67%,
+    #183a4a
+  );
 }
 .category-dot {
   display: inline-block;
@@ -501,37 +533,45 @@ function subtitle(card: Postcard) {
 }
 .mini-sky i {
   position: absolute;
-  left: 25%;
-  top: 10%;
-  width: 13px;
-  height: 13px;
-  background: #f8e3b2;
+  left: var(--mini-disc-x, 25%);
+  top: var(--mini-disc-y, 10%);
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  background: var(--mini-disc-color, #f8e3b2);
+  opacity: var(--mini-disc-opacity, 1);
   border-radius: 100%;
 }
 .mini-sky b {
   position: absolute;
   bottom: 17%;
   right: 14%;
-  width: 12px;
-  height: 32px;
-  background: repeating-linear-gradient(#d8b89a 0 7px, #af6250 7px 11px);
+  width: 11px;
+  height: 27px;
+  background: repeating-linear-gradient(#d5bfa7 0 6px, #ab6558 6px 10px);
   clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
 }
 .mini-sky em {
   position: absolute;
   bottom: 12%;
-  left: 42%;
-  height: 11px;
-  width: 33%;
-  background: #f3d2a0;
-  border-bottom: 4px solid #b9634d;
-  clip-path: polygon(0 0, 100% 0, 90% 100%, 12% 100%);
+  left: var(--mini-boat-x, 42%);
+  height: 13px;
+  width: 25%;
 }
-.voyage .mini-sky {
-  background: linear-gradient(#2a4d62, #e3aa80 67%, #357780 68%, #193a4c);
+.mini-sky em::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0 0;
+  background: #c47758;
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 13% 100%);
 }
-.knowledge .mini-sky {
-  background: linear-gradient(#234f5d, #426f70 67%, #2f6370 68%, #193a4c);
+.mini-sky em::after {
+  content: '';
+  position: absolute;
+  inset: 1px 18% 5px 13%;
+  background: repeating-linear-gradient(90deg, #ecd7ae 0 3px, #8b7459 3px 5px);
+  border-top: 2px solid #b9634d;
+  border-radius: 2px 2px 0 0;
 }
 .secret-note {
   color: #d4c59b;

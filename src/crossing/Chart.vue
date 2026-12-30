@@ -290,7 +290,7 @@ function requirements(item: Port) {
 .summary {
   font: 600 13px/1.2 system-ui;
   font-variant-numeric: tabular-nums;
-  color: #a9c9cd;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 .overview {
@@ -309,7 +309,7 @@ function requirements(item: Port) {
   border: 1px solid #3b636c;
   border-radius: 8px;
   background-color: #112e3e;
-  background-image: radial-gradient(circle, #82b8b514 1px, transparent 1px);
+  background-image: radial-gradient(circle, #82b8b50b 1px, transparent 1px);
   background-size: 24px 24px;
 }
 .route-lines {
@@ -354,11 +354,11 @@ function requirements(item: Port) {
   min-width: 0;
   gap: 8px;
   padding: 10px;
-  background: #183946;
-  border: 1px solid #547f83;
+  background: #183641;
+  border: 1px solid #456b76;
   border-radius: 7px;
   color: #f3e7cc;
-  box-shadow: 0 3px 8px #06182660;
+  box-shadow: 0 2px 4px #06182640;
 }
 .port.side {
   border-color: #967f59;
@@ -382,9 +382,7 @@ function requirements(item: Port) {
 .port-heading strong {
   flex: 1;
   min-width: 0;
-  font:
-    600 19px/1.15 Georgia,
-    serif;
+  font: 500 18px/1.15 var(--font-display);
 }
 .chapter-number {
   color: #86aaad;
@@ -414,11 +412,11 @@ function requirements(item: Port) {
   position: relative;
   min-height: 31px;
   padding: 0;
-  border: 1px solid #609a98;
+  border: 1px solid #527e84;
   border-radius: 5px;
-  background: #204b55;
+  background: #20424d;
   color: #e2f1e8;
-  font: 700 13px/1 system-ui;
+  font: var(--weight-label) var(--ui-label)/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
   transition:
     background 120ms,
@@ -497,8 +495,8 @@ function requirements(item: Port) {
   flex-wrap: wrap;
   gap: 7px 17px;
   justify-content: center;
-  color: #b4cdd0;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--ui-caption);
 }
 .legend span {
   display: flex;

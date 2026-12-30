@@ -244,10 +244,8 @@ h3 span {
   padding-block: 26px;
 }
 section h3 {
-  font:
-    600 18px/1.35 Georgia,
-    serif;
-  color: #ffda92;
+  font: 500 18px/1.35 var(--font-display);
+  color: var(--text-muted);
   margin: 16px 0 6px;
 }
 .leaves {
@@ -269,10 +267,8 @@ section h3 {
   color: #112f40;
   border-radius: 4px;
   box-shadow:
-    inset 0 0 0 2px #e6c78b,
-    inset 0 0 0 4px #fff3d4,
-    inset 0 0 0 5px #c28959,
-    0 3px 0 #071820;
+    inset 0 0 0 1px #c6a26f,
+    0 2px 0 #071820;
   transition:
     transform 150ms ease,
     box-shadow 150ms ease;
@@ -281,21 +277,17 @@ section h3 {
   color: #112f40;
   transform: translateY(-2px);
   box-shadow:
-    inset 0 0 0 2px #e6c78b,
-    inset 0 0 0 4px #fff3d4,
-    inset 0 0 0 5px #a77545,
-    0 5px 0 #071820;
+    inset 0 0 0 1px #a77545,
+    0 4px 0 #071820;
 }
 .thumbnail-number {
-  font: 700 10px/1.25 system-ui;
+  font: var(--weight-label) 11px/1.25 var(--font-ui);
   letter-spacing: 0.12em;
   color: #835130;
 }
 .thumbnail-title {
   display: block;
-  font:
-    600 17px/1.18 Georgia,
-    serif;
+  font: 500 17px/1.18 var(--font-display);
   color: #112f40;
   min-height: 2.36em;
   text-wrap: balance;

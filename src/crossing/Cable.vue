@@ -251,7 +251,7 @@ function choose(row: number) {
   background: #102c3e;
   color: #e7f2ef;
   padding: 8px 10px 6px;
-  border: 1px solid #335968;
+  border: 1px solid #365362;
   border-radius: 9px;
   justify-items: start;
   touch-action: manipulation;
@@ -298,8 +298,8 @@ function choose(row: number) {
   max-width: 100%;
   flex-wrap: wrap;
   gap: 4px;
-  color: #b6dada;
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: var(--ui-label);
 }
 .station svg {
   color: #74dacc;
@@ -409,14 +409,14 @@ function choose(row: number) {
   justify-content: center;
   gap: 3px;
   padding: 4px 7px;
-  background: #ffda92;
-  color: #10283a;
+  background: var(--goal-gold);
+  color: var(--goal-ink);
   border-radius: 5px;
 }
 .pennant {
   gap: 4px;
   font-size: 12px;
-  font-weight: 750;
+  font-weight: var(--weight-strong);
 }
 .pennant svg:last-child:not(:first-child) {
   margin-left: auto;
@@ -495,9 +495,9 @@ function choose(row: number) {
   min-height: 2.8em;
   display: grid;
   place-items: center;
-  font-size: 15px;
+  font-size: var(--ui-feedback);
   line-height: 1.3;
-  color: #c6e0e1;
+  color: var(--text-muted);
   text-wrap: balance;
 }
 .arrived {

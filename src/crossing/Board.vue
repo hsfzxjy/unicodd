@@ -172,6 +172,7 @@ function release(e: PointerEvent) {
 <template>
   <div
     class="chart"
+    :class="{ sparse: stage.docks.length <= 3 }"
     @keydown.esc="reset"
     @pointermove="track"
     @pointerup="release"
@@ -491,8 +492,8 @@ function release(e: PointerEvent) {
 }
 .flag {
   min-width: 46px;
-  background: #ffda92;
-  color: #10283a;
+  background: var(--goal-gold);
+  color: var(--goal-ink);
   box-shadow: 0 2px 3px #03182680;
 }
 .station {
@@ -500,7 +501,7 @@ function release(e: PointerEvent) {
   background: #0b2333;
   padding: 1px 3px;
   border-radius: 3px;
-  color: #82dbd0;
+  color: var(--action-aqua);
   text-transform: uppercase;
   font: 700 11px/1.2 system-ui;
   letter-spacing: 0.12em;
@@ -559,17 +560,15 @@ function release(e: PointerEvent) {
   min-height: 2.8em;
   display: grid;
   place-items: center;
-  color: #c6e0e1;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: var(--ui-feedback);
   line-height: 1.3;
   padding: 0 8px;
 }
 .feedback bdi {
   color: #ffdfaa;
-  font:
-    bold 21px/1 Georgia,
-    serif;
-  margin-right: 4px;
+  font: 600 1em/1 var(--font-display);
+  margin-right: 3px;
 }
 .error {
   color: #ffbda0;
@@ -680,6 +679,16 @@ function release(e: PointerEvent) {
   .feedback {
     min-height: 0;
     font-size: 13px;
+  }
+}
+/* A sparse board should fill a comfortable visual field, not stretch a
+   tiny pair of lamps across the full desktop width. */
+@container board-space (min-height: 340px) {
+  .chart.sparse {
+    --size: clamp(50px, 12cqh, 66px);
+  }
+  .chart.sparse .map {
+    width: min(100%, calc(var(--columns) * 198px));
   }
 }
 </style>

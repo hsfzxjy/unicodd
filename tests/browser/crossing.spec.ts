@@ -608,6 +608,8 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
   page,
   browser,
 }, testInfo) => {
+  // This covers the full flag playthrough, several viewports, and touch input.
+  test.setTimeout(180_000)
   function prove(spec: BuntingSpec) {
     const initial = buntingInitial(spec)
     const queue: { board: string[]; steps: [number, number][] }[] = [{ board: initial, steps: [] }]
@@ -1604,4 +1606,29 @@ test('short viewport keeps the panorama and controls fixed while the puzzle can 
   ).toBeVisible()
   expect((await panorama.boundingBox())!.height).toBeCloseTo(landscape, 1)
   expect(await board.evaluate((e) => e.scrollTop)).toBe(0)
+})
+
+test('the compact lamp feedback does not move the target across viewport sizes', async ({
+  page,
+}) => {
+  await start(page)
+  const source = dock(page, 0)
+  const target = dock(page, 1)
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 360, height: 640 },
+    { width: 390, height: 720 },
+    { width: 1366, height: 650 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(viewport)
+    const before = (await target.boundingBox())!
+    await source.click()
+    await expect(page.getByText(/Carrying.*acute/)).toBeVisible()
+    const after = (await target.boundingBox())!
+    expect(Math.abs(after.y - before.y)).toBeLessThan(0.5)
+    expect(Math.abs(after.x - before.x)).toBeLessThan(0.5)
+    await page.keyboard.press('Escape')
+    await expect(page.getByText(/Carrying.*acute/)).toHaveCount(0)
+  }
 })

@@ -484,7 +484,8 @@ function release(e: PointerEvent) {
   margin-bottom: 7px;
 }
 .caption strong {
-  color: #d7edeb;
+  color: var(--text-muted);
+  font-weight: var(--weight-label);
 }
 .caption svg {
   color: #80e6c6;
@@ -588,7 +589,7 @@ function release(e: PointerEvent) {
   position: relative;
 }
 .pennant:not(:disabled):hover {
-  color: #10283a;
+  color: var(--goal-ink);
   background: #9ceadb;
 }
 .pennant:focus-visible {
@@ -643,8 +644,8 @@ function release(e: PointerEvent) {
   order: -1;
   padding: 4px 8px;
   width: fit-content;
-  background: #ffda92;
-  color: #10283a;
+  background: var(--goal-gold);
+  color: var(--goal-ink);
   border-radius: 6px;
   box-shadow: 0 2px #946939;
 }
@@ -667,14 +668,14 @@ function release(e: PointerEvent) {
   justify-content: center;
   min-width: 37px;
   height: 28px;
-  color: #10283a;
+  color: var(--goal-ink);
   border: 1px solid #ad7b4c;
   border-radius: 4px;
   padding: 1px 5px;
   font: 650 14px/1 system-ui;
 }
 .targets > span.met {
-  color: #10283a;
+  color: var(--goal-ink);
   background: #fff3d4;
   box-shadow: inset 0 -3px #4e908b;
 }
@@ -722,7 +723,7 @@ function release(e: PointerEvent) {
   border-color: #b7ffea;
 }
 .piece.related {
-  color: #10283a;
+  color: var(--goal-ink);
   background: #8adfce;
   border-color: #93ebd7;
 }
@@ -742,7 +743,7 @@ function release(e: PointerEvent) {
   color: #e3f6eb;
 }
 .locked .piece.related {
-  color: #10283a;
+  color: var(--goal-ink);
 }
 .piece.tied {
   color: #f6bf80;
@@ -845,8 +846,8 @@ function release(e: PointerEvent) {
   display: grid;
   place-items: center;
   min-height: 50px;
-  color: #c6e0e1;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: var(--ui-feedback);
   line-height: 1.3;
   text-wrap: balance;
 }

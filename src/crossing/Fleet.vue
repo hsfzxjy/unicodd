@@ -330,7 +330,7 @@ function release(event: PointerEvent) {
   padding: 4px 10px 6px;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid #64949e55;
+  border-bottom: 1px solid #53768055;
   border-radius: 0;
   color: #daebec;
   text-align: left;
@@ -347,16 +347,17 @@ function release(event: PointerEvent) {
   color: #7de4cd;
 }
 .name {
-  font-size: 15px;
-  font-weight: 700;
+  color: var(--text-muted);
+  font-size: var(--ui-control);
+  font-weight: var(--weight-label);
 }
 .goal {
   display: flex;
   align-items: center;
   gap: 7px;
   padding: 3px 8px;
-  background: #ffda92;
-  color: #10283a;
+  background: var(--goal-gold);
+  color: var(--goal-ink);
   border-radius: 5px;
   font:
     bold 20px/1.2 Georgia,
@@ -371,7 +372,7 @@ function release(event: PointerEvent) {
   display: inline-flex;
   gap: 3px;
   align-items: center;
-  font: 700 12px/1.2 system-ui;
+  font: var(--weight-label) var(--ui-caption)/1.2 var(--font-ui);
 }
 .stamps {
   display: flex;
@@ -381,11 +382,11 @@ function release(event: PointerEvent) {
 .stamp {
   position: relative;
   align-self: center;
-  border: 2px solid #ca9865;
-  background: linear-gradient(160deg, #93582d, #4a2d20);
-  box-shadow: 0 3px #371d16;
+  border: 1px solid #a87f55;
+  background: linear-gradient(160deg, #744827, #4a3024);
+  box-shadow: 0 2px #371d16;
   color: #fff3d4;
-  font-weight: 700;
+  font-weight: var(--weight-label);
 }
 .stamp[aria-pressed='true'],
 .stampable .sail {
@@ -519,10 +520,8 @@ function release(event: PointerEvent) {
 }
 .ranks {
   justify-self: end;
-  font:
-    600 16px/1.3 Georgia,
-    serif;
-  color: #c4dadd;
+  font: 500 15px/1.3 var(--font-display);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 .ranks > span {
@@ -574,8 +573,8 @@ function release(event: PointerEvent) {
   min-height: 2.8em;
   display: grid;
   place-items: center;
-  color: #c6e0e1;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: var(--ui-feedback);
   line-height: 1.3;
   padding: 0 8px;
 }

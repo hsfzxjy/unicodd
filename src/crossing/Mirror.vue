@@ -246,7 +246,7 @@ function trace(index: number) {
   padding-bottom: 48px;
 }
 .label {
-  font: 700 13px/1.1 system-ui;
+  font: var(--weight-label) var(--ui-label)/1.1 var(--font-ui);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -272,8 +272,8 @@ function trace(index: number) {
   text-align: center;
 }
 .target {
-  color: #10283a;
-  background: #ffda92;
+  color: var(--goal-ink);
+  background: var(--goal-gold);
   box-shadow: 0 3px #a47645;
 }
 .live {
@@ -297,7 +297,7 @@ function trace(index: number) {
   color: var(--ink);
 }
 .live .letters .trace {
-  color: #10283a;
+  color: var(--goal-ink);
 }
 .rail-label {
   position: absolute;
@@ -324,7 +324,7 @@ function trace(index: number) {
 }
 .letters .trace,
 .panel .trace {
-  color: #10283a;
+  color: var(--goal-ink);
   background: var(--ink);
   border-radius: 4px;
 }
@@ -467,8 +467,8 @@ function trace(index: number) {
   white-space: pre;
 }
 .width {
-  color: #b6dadd;
-  font: 600 13px system-ui;
+  color: var(--text-secondary);
+  font: var(--weight-label) var(--ui-label) var(--font-ui);
 }
 .words {
   font:
@@ -499,8 +499,8 @@ function trace(index: number) {
   min-height: 3em;
   display: grid;
   place-items: center;
-  color: #c6e0e1;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: var(--ui-feedback);
   line-height: 1.3;
   text-wrap: balance;
 }
@@ -653,6 +653,16 @@ function trace(index: number) {
   .words.long button {
     width: 28px;
     min-height: 34px;
+  }
+}
+@container board-space (max-width: 350px) {
+  .words.long {
+    max-width: 100%;
+    gap: 2px 0;
+  }
+  .words.long button {
+    width: 26px;
+    min-height: 32px;
   }
 }
 </style>

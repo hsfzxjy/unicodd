@@ -284,6 +284,16 @@ for (const viewport of [
     const tabs = modal.getByRole('group', { name: 'Postcard categories' })
     const contents = modal.locator('.postcard-collection')
     const readAll = modal.getByRole('button', { name: 'Mark all as read' })
+    // The #postcards route intentionally opens Secrets. Switch to Voyage first.
+    await tabs.getByRole('button', { name: /Voyage/ }).click()
+    await expect(modal.locator('.mini-sky')).toHaveCount(chapters.length)
+    const scenes = await modal
+      .locator('.mini-sky')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => (node as HTMLElement).style.getPropertyValue('--mini-boat-x')),
+      )
+    expect(new Set(scenes).size).toBeGreaterThan(4)
+    await expect(modal.getByRole('img', { name: 'Print postcard' })).toHaveCount(0)
     await tabs.getByRole('button', { name: /Knowledge/ }).click()
     await expect(readAll).toBeEnabled()
     await expect(modal.locator('.category-dot')).toHaveCount(4)

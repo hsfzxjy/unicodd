@@ -206,8 +206,8 @@ function apply(index: number) {
   justify-content: center;
 }
 .target {
-  color: #10283a;
-  background: #ffda92;
+  color: var(--goal-ink);
+  background: var(--goal-gold);
   padding: 6px 12px;
   max-width: 100%;
   border-radius: 6px;
@@ -222,7 +222,7 @@ function apply(index: number) {
   align-items: center;
   gap: 4px;
   margin-right: 4px;
-  font: 700 13px/1.2 system-ui;
+  font: var(--weight-label) var(--ui-label)/1.2 var(--font-ui);
 }
 .target .sample {
   min-width: 0.83em;
@@ -322,17 +322,15 @@ small {
   justify-items: center;
   align-items: center;
   width: 100%;
-  border: 2px solid #ba8b5a;
-  background: linear-gradient(160deg, #73482a, #3e291f);
-  box-shadow:
-    inset 0 0 0 1px #eac88655,
-    0 3px 0 #1a1d21;
+  border: 1px solid #a58055;
+  background: linear-gradient(160deg, #69442c, #402c24);
+  box-shadow: 0 2px 0 #1a1d21;
   border-radius: 6px;
   padding: 6px 2px 3px;
 }
 .name {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--ui-label);
+  font-weight: var(--weight-label);
 }
 .studs {
   gap: 5px;
@@ -397,8 +395,8 @@ small {
   min-height: 2.8em;
   display: grid;
   place-items: center;
-  color: #c6e0e1;
-  font-size: 15px;
+  color: var(--text-muted);
+  font-size: var(--ui-feedback);
   line-height: 1.3;
   padding: 0 8px;
 }

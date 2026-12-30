@@ -1,5 +1,8 @@
 type Cue = 'lift' | 'drop' | 'press' | 'split' | 'lit' | 'sail'
 
+// Raise the whole effects mix without changing cue balance or music volume.
+// The saved 0–100% preference is still a relative, linear gain control.
+const effectsGain = 1.6
 let volume = 1
 let context: AudioContext | undefined
 let output: GainNode | undefined
@@ -7,7 +10,8 @@ let grain: AudioBuffer | undefined
 
 export function setSoundVolume(value: number): void {
   volume = Math.min(1, Math.max(0, value))
-  if (output && context) output.gain.setTargetAtTime(volume, context.currentTime, 0.008)
+  if (output && context)
+    output.gain.setTargetAtTime(volume * effectsGain, context.currentTime, 0.008)
 }
 
 // Each cue has a short attack and an independent decay. Disconnect voices as they finish.
@@ -103,8 +107,16 @@ export function sound(cue: Cue): void {
     if (!context) {
       context = new AudioContext()
       output = context.createGain()
-      output.gain.value = volume
-      output.connect(context.destination)
+      output.gain.value = volume * effectsGain
+      // Catch loud coincident cues while leaving individual quiet sounds untouched.
+      const limiter = context.createDynamicsCompressor()
+      limiter.threshold.value = -4
+      limiter.knee.value = 0
+      limiter.ratio.value = 20
+      limiter.attack.value = 0.003
+      limiter.release.value = 0.08
+      output.connect(limiter)
+      limiter.connect(context.destination)
     }
     if (!output) return
     if (context.state === 'suspended') void context.resume().catch(() => {})

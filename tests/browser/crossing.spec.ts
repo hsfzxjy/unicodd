@@ -488,7 +488,7 @@ test('settings migrate mute preferences, adjust volumes and persist game-only re
         return Math.round(effects.gain.value * 100)
       }),
     )
-    .toBe(65)
+    .toBe(104) // 65% of the 1.6× effects gain
   await motion.click()
   await expect(motion).toHaveAttribute('aria-checked', 'true')
   await expect(page.locator('.clouds path').first()).toHaveCSS('animation-name', 'none')
@@ -1698,4 +1698,48 @@ test('normalizing docks and receivers use the standard Unicode names', async ({ 
     await expect(rules).toContainText(/NFC|NFD/)
     await rules.getByRole('button', { name: 'Close rules' }).click()
   }
+})
+
+test('sound effects have more headroom-controlled gain without changing the music setting', async ({
+  page,
+}) => {
+  // Capture the actual Web Audio master bus and HTMLAudioElement for independent volume checks.
+  await page.addInitScript(() => {
+    const createGain = AudioContext.prototype.createGain
+    const audio = window as Window & {
+      crossingAudio?: { effects?: GainNode; music?: HTMLAudioElement }
+    }
+    audio.crossingAudio = {}
+    AudioContext.prototype.createGain = function () {
+      const node = createGain.call(this)
+      audio.crossingAudio!.effects ??= node
+      return node
+    }
+    window.Audio = new Proxy(window.Audio, {
+      construct(target, args) {
+        const element = Reflect.construct(target, args) as HTMLAudioElement
+        audio.crossingAudio!.music = element
+        return element
+      },
+    })
+  })
+  await start(page)
+  await dock(page, 0).click()
+  const volumes = () =>
+    page.evaluate(() => {
+      const audio = (
+        window as Window & { crossingAudio?: { effects?: GainNode; music?: HTMLAudioElement } }
+      ).crossingAudio
+      return { effects: audio?.effects?.gain.value, music: audio?.music?.volume }
+    })
+  await expect.poll(async () => (await volumes()).effects).toBeCloseTo(1.6, 2)
+  expect((await volumes()).music).toBeCloseTo(0.2, 2)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const slider = settings.getByRole('slider', { name: 'Sound effects volume' })
+  await slider.fill('50')
+  await expect.poll(async () => (await volumes()).effects).toBeCloseTo(0.8, 2)
+  await slider.fill('0')
+  await expect.poll(async () => (await volumes()).effects).toBeCloseTo(0, 2)
+  expect((await volumes()).music).toBeCloseTo(0.2, 2)
 })

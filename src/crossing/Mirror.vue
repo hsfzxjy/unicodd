@@ -563,4 +563,96 @@ function trace(index: number) {
     font-size: 13px;
   }
 }
+@container board-space (min-height: 481px) and (max-height: 600px) {
+  .signs {
+    gap: 12px;
+    padding-block: 4px;
+  }
+  .track {
+    margin-bottom: 8px;
+  }
+  .poster {
+    gap: 6px;
+  }
+  .feedback {
+    min-height: 0;
+  }
+}
+@container board-space (max-height: 480px) {
+  .signs {
+    gap: 8px;
+    padding-block: 2px;
+  }
+  .track {
+    margin-bottom: 4px;
+  }
+  .poster {
+    gap: 4px;
+  }
+  .signs:has(.words.long) .poster {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .words.long button {
+    min-height: 32px;
+    width: 25px;
+  }
+  .words.long {
+    font-size: 11px;
+    gap: 1px 0;
+  }
+  .paper {
+    padding-block: 4px;
+  }
+  .threads {
+    height: 24px;
+  }
+  .feedback {
+    min-height: 0;
+    font-size: 13px;
+  }
+}
+/* Wide but short boards have room for the two signs side by side. Keep
+   the labels and the complete text readable instead of shrinking them. */
+@container board-space (min-width: 550px) and (max-height: 480px) {
+  .signs:has(.posters) {
+    width: min(100%, 740px);
+  }
+  .posters {
+    gap: 12px;
+  }
+  .poster {
+    grid-template-columns: repeat(2, auto);
+    grid-template-rows: auto 1fr;
+    gap: 5px;
+    font-size: clamp(13px, min(2.4cqw, 4.5cqh), 17px);
+    line-height: 1.25;
+  }
+  .poster .width {
+    grid-column: 1 / -1;
+  }
+  .paper {
+    padding-inline: 8px;
+  }
+  .words.long {
+    font-size: 13px;
+    max-width: 100%;
+    gap: 3px 0;
+  }
+  .words.long button {
+    width: 30px;
+    min-height: 36px;
+  }
+}
+@container board-space (max-width: 430px) {
+  .words.long {
+    max-width: min(100%, 306px);
+    font-size: 12px;
+    gap: 4px 0;
+  }
+  .words.long button {
+    width: 28px;
+    min-height: 34px;
+  }
+}
 </style>

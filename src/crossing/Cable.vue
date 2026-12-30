@@ -588,4 +588,25 @@ function choose(row: number) {
     font-size: 18px;
   }
 }
+@container board-space (max-height: 350px) {
+  .receiver {
+    gap: 4px;
+  }
+  .wires {
+    gap: 4px;
+    padding-block: 3px;
+  }
+  .wire {
+    padding-block: 3px;
+    grid-template-rows: minmax(17px, auto) 29px;
+  }
+  .cell,
+  .target bdi {
+    height: 28px;
+  }
+  .feedback {
+    min-height: 0;
+    font-size: 13px;
+  }
+}
 </style>

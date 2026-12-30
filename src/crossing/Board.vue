@@ -646,4 +646,40 @@ function release(e: PointerEvent) {
     font-size: 13px;
   }
 }
+@container board-space (min-height: 481px) {
+  .map {
+    height: max(
+      1px,
+      min(
+        calc(var(--rows) * clamp(129px, 17dvh, 176px)),
+        max(calc(var(--rows) * 101px), calc(100cqh - 205px))
+      )
+    );
+  }
+}
+@container board-space (max-height: 480px) {
+  .chart {
+    padding-block: 30px 65px;
+    --size: 44px;
+  }
+  .map {
+    height: max(1px, calc(var(--rows) * 101px));
+  }
+  .tabs bdi {
+    height: 20px;
+    width: 22px;
+    font-size: 18px;
+  }
+  .dock:has(.tabs) .readouts {
+    top: calc(100% + 25px);
+  }
+  .flag,
+  .forecast {
+    min-height: 22px;
+  }
+  .feedback {
+    min-height: 0;
+    font-size: 13px;
+  }
+}
 </style>

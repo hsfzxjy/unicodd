@@ -710,4 +710,35 @@ function release(event: PointerEvent) {
     font-size: 13px;
   }
 }
+@container board-space (max-height: 480px) {
+  .harbour {
+    gap: 1px;
+    padding-block: 0;
+  }
+  .pier {
+    padding-block: 0;
+  }
+  .waterline {
+    height: 44px;
+  }
+  .sail {
+    height: 26px;
+  }
+  .hull {
+    height: 9px;
+  }
+  .ranks,
+  .numbered .ranks {
+    font-size: 12px;
+    line-height: 1.12;
+  }
+  .goal {
+    padding-block: 0;
+    font-size: 16px;
+    gap: 3px;
+  }
+  .feedback {
+    font-size: 13px;
+  }
+}
 </style>

@@ -130,6 +130,9 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await page.mouse.down()
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 })
   await expect(page.locator('.traveller.held')).toBeVisible()
+  const held = (await page.locator('.traveller.held').boundingBox())!
+  expect(held.x + held.width / 2).toBeCloseTo(target.x + target.width / 2, 0)
+  expect(held.y + held.height * 0.65).toBeCloseTo(target.y + target.height / 2, 0)
   await page.mouse.up()
   await expect(page.locator('.traveller')).toHaveCount(0)
   await expect(dock(page, 1).locator('.reading')).toBeVisible()
@@ -637,7 +640,11 @@ test('Bunting aligns both views with one rope and previews the actual resulting 
     logs: stages.map((stage) => ({
       steps: [],
       cursor: 0,
-      ...(stage.bunting && buntingStages.indexOf(stage) < buntingStages.length - 1
+      // Only the preceding story stops are needed here; the expert stages
+      // have index -1 in buntingStages and must not trigger unrelated searches.
+      ...(stage.bunting &&
+      buntingStages.indexOf(stage) >= 0 &&
+      buntingStages.indexOf(stage) < buntingStages.length - 1
         ? { proof: prove(stage.bunting) }
         : {}),
     })),
@@ -1561,4 +1568,40 @@ test('level arrows stay in the title, respect unlocking, and preserve each board
     await expect(next).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
+})
+
+test('short viewport keeps the panorama and controls fixed while the puzzle can scroll', async ({
+  page,
+}) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+  await page.setViewportSize({ width: 320, height: 480 })
+  await start(page)
+  const panorama = page.locator('.panorama')
+  const original = (await panorama.boundingBox())!.height
+  const board = page.getByRole('region', { name: 'Puzzle board' })
+  const controls = page.getByRole('group', { name: 'Level controls' })
+  const index = stages.findIndex((s) => s.name === 'Dress ship')
+  await page.evaluate(
+    (n) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(n)),
+    index,
+  )
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dress ship' })).toBeVisible()
+  expect((await panorama.boundingBox())!.height).toBeCloseTo(original, 1)
+  await expect(controls.getByRole('button', { name: 'Restart' })).toBeInViewport()
+  expect(await board.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
+  await board.evaluate((e) => (e.scrollTop = e.scrollHeight))
+  expect(await board.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(controls.getByRole('button', { name: 'Restart' })).toBeInViewport()
+  await page.setViewportSize({ width: 844, height: 390 })
+  const landscape = (await panorama.boundingBox())!.height
+  await expect(controls.getByRole('button', { name: 'Restart' })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(390)
+  await page.getByRole('button', { name: 'Previous level' }).click()
+  await expect(
+    page.getByRole('heading', { name: stages[index - 1].name, exact: true }),
+  ).toBeVisible()
+  expect((await panorama.boundingBox())!.height).toBeCloseTo(landscape, 1)
+  expect(await board.evaluate((e) => e.scrollTop)).toBe(0)
 })

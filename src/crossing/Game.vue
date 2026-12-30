@@ -440,6 +440,7 @@ function showBook(index = -1, reward = false) {
 }
 const keyDialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
+const boardViewport = ref<HTMLElement>()
 const revision = ref(0)
 const preferences = reactive(loadPreferences())
 provide(motionPreference, toRef(preferences, 'reduceMotion'))
@@ -496,6 +497,7 @@ function open(index: number) {
   persistVoyage()
   nextTick(() => {
     heading.value?.focus({ preventScroll: true })
+    boardViewport.value?.scrollTo(0, 0)
     window.scrollTo(0, 0)
   })
 }
@@ -648,6 +650,7 @@ function replay() {
     :class="{
       compact: stage?.docks.length && stage.docks.length > 3,
       intro: state.current < 0,
+      playing: !!stage,
       'reduce-motion': preferences.reduceMotion,
     }"
   >
@@ -840,30 +843,40 @@ function replay() {
         </button>
         <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
       </div>
-      <component
-        :is="boardView"
-        :key="revision"
-        :norm="norm"
-        :stage="stage"
-        :board="position"
-        :lit="lit"
-        @sail="sail"
-        @lift="sound('lift')"
-      />
       <div
-        v-if="lit && (hasCard || announcement || currentPostcard)"
-        class="rewards"
-        aria-live="polite"
+        ref="boardViewport"
+        class="board-viewport"
+        role="region"
+        aria-label="Puzzle board"
+        tabindex="0"
       >
-        <button v-if="hasCard" class="earned" @click="showBook(state.current, freshCard)">
-          <BookMarked :size="17" /> {{ freshCard ? 'New card' : 'Read card' }}
-        </button>
-        <button v-if="currentPostcard" class="earned" @click="showPostcards(currentPostcard)">
-          <ImageIcon :size="17" /> Postcard
-        </button>
-        <button v-if="announcement" class="unlocked" @click="showVoyage">
-          {{ announcement }} unlocked <ChevronRight :size="16" />
-        </button>
+        <div class="board-content">
+          <component
+            :is="boardView"
+            :key="revision"
+            :norm="norm"
+            :stage="stage"
+            :board="position"
+            :lit="lit"
+            @sail="sail"
+            @lift="sound('lift')"
+          />
+          <div
+            v-if="lit && (hasCard || announcement || currentPostcard)"
+            class="rewards"
+            aria-live="polite"
+          >
+            <button v-if="hasCard" class="earned" @click="showBook(state.current, freshCard)">
+              <BookMarked :size="17" /> {{ freshCard ? 'New card' : 'Read card' }}
+            </button>
+            <button v-if="currentPostcard" class="earned" @click="showPostcards(currentPostcard)">
+              <ImageIcon :size="17" /> Postcard
+            </button>
+            <button v-if="announcement" class="unlocked" @click="showVoyage">
+              {{ announcement }} unlocked <ChevronRight :size="16" />
+            </button>
+          </div>
+        </div>
       </div>
     </section>
     <dialog

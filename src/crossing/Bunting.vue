@@ -950,4 +950,31 @@ function release(e: PointerEvent) {
     font-size: 13px;
   }
 }
+@container board-space (max-height: 480px) {
+  .rig {
+    gap: 3px;
+    padding-block: 0;
+  }
+  .dual {
+    --rope-clearance: 12px;
+  }
+  .caption {
+    margin-bottom: 3px;
+  }
+  .view.lower .caption {
+    margin-block: 3px 0;
+  }
+  .targets {
+    margin-bottom: 3px;
+    padding-block: 2px;
+  }
+  .hung {
+    min-height: 54px;
+    padding-bottom: 10px;
+  }
+  .feedback {
+    min-height: 0;
+    font-size: 13px;
+  }
+}
 </style>

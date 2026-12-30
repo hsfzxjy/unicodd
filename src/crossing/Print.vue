@@ -502,4 +502,30 @@ small {
     font-size: 13px;
   }
 }
+@container board-space (max-height: 480px) {
+  .machine {
+    gap: 6px;
+    padding-block: 2px;
+  }
+  .tile {
+    height: 48px;
+  }
+  .strip {
+    padding-block: 4px;
+  }
+  .stamps.crowded {
+    gap: 5px 9px;
+  }
+  .crowded .handle {
+    height: 12px;
+  }
+  .crowded .plate {
+    grid-template-rows: 1.3em 7px 27px;
+    padding-block: 3px;
+  }
+  .feedback {
+    min-height: 0;
+    font-size: 13px;
+  }
+}
 </style>

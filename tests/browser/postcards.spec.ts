@@ -184,8 +184,8 @@ async function seedRewardChapter(page: Page, current: Stage, completed: Stage[],
   await page.goto('/')
   await expect(page.getByRole('heading', { name: current.name, exact: true })).toBeVisible()
 }
-async function playRewardStop(page: Page, stage: Stage) {
-  for (const [a, b] of solveRewardStop(stage)) {
+async function playRewardStop(page: Page, stage: Stage, path = solveRewardStop(stage)) {
+  for (const [a, b] of path) {
     if (stage.print) {
       const first = Math.floor(a / 3),
         last = first + (a % 3)
@@ -254,6 +254,95 @@ test('expert stop and chapter awards are shown sequentially without stacking or 
   await page.reload()
   await expect(postcard).toBeHidden()
 })
+
+// Generate a real, reversible detour rather than invent a score or a proof.
+function slowerFleetPath(stage: Stage, path: Step[]): Step[] {
+  const norm = (v: string, f: 'NFC' | 'NFD') => v.normalize(f)
+  let board = initial(stage)
+  for (const [i, step] of path.entries()) {
+    for (const from of stage.fleet!.piers.keys()) {
+      for (const to of stage.fleet!.piers.keys()) {
+        const next = move(stage, board, from, to, norm)
+        if ('error' in next || solved(stage, next.board, norm)) continue
+        const back = move(stage, next.board, to, from, norm)
+        if (!('error' in back) && JSON.stringify(back.board) === JSON.stringify(board))
+          return [...path.slice(0, i), [from, to], [to, from], ...path.slice(i)]
+      }
+    }
+    const next = move(stage, board, ...step, norm)
+    if ('error' in next) throw Error(next.error)
+    board = next.board
+  }
+  throw Error('Expected a reversible detour')
+}
+
+for (const shared of [false, true]) {
+  test(
+    'expert record updates one card and reopens it: ' + (shared ? 'shared' : 'voyage'),
+    async ({ page }) => {
+      test.setTimeout(90000)
+      await page.setViewportSize({ width: shared ? 320 : 390, height: 844 })
+      const chapter = chapters.find((c) => c.expertOf === 'Fleet')!
+      const stage = chapter.stops[0]
+      if (shared) {
+        await initWasm({
+          module_or_path: await readFile(
+            new URL('../../src/lib/wasm/pkg/unicodd_core_bg.wasm', import.meta.url),
+          ),
+        })
+        await page.goto('/#challenge=one-free-berth')
+        await expect(page.getByRole('dialog', { name: stage.name })).toBeVisible()
+      } else {
+        await seedRewardChapter(
+          page,
+          stage,
+          chapters.find((c) => c.name === 'Fleet')!.stops,
+          'Last in line',
+        )
+      }
+      const optimal = solveRewardStop(stage)
+      const slower = slowerFleetPath(stage, optimal)
+      const stored = () =>
+        page.evaluate(
+          (id) =>
+            JSON.parse(localStorage.getItem('unicodd.crossing.postcards.v1') ?? '[]').filter(
+              (c: Postcard) => c.kind === 'challenge' && c.id === id,
+            ),
+          stage.name,
+        )
+      const restart = () => page.getByRole('button', { name: 'Restart', exact: true }).click()
+      await playRewardStop(page, stage, slower)
+      const first = page.getByRole('dialog', { name: 'New postcard' })
+      await expect(first.getByRole('img', { name: stage.name + ' postcard' })).toBeVisible()
+      expect(await stored()).toMatchObject([{ moves: slower.length }])
+      await first.getByRole('button', { name: 'Close postcards' }).click()
+      await restart()
+      await playRewardStop(page, stage, optimal)
+      const record = page.getByRole('dialog', { name: 'New record' })
+      await expect(record.getByRole('img', { name: stage.name + ' postcard' })).toBeVisible()
+      expect(await stored()).toMatchObject([{ moves: optimal.length }])
+      await record.getByRole('button', { name: 'Close postcards' }).click()
+      if (!shared) {
+        const best = await page.evaluate(
+          (i) => JSON.parse(localStorage.getItem('unicodd.crossing.v3')!).logs[i].proof.length,
+          stages.indexOf(stage),
+        )
+        expect(best).toBe(optimal.length)
+      }
+      await restart()
+      await playRewardStop(page, stage, optimal)
+      await page.waitForTimeout(650)
+      await expect(record).toBeHidden()
+      await expect(first).toBeHidden()
+      expect(await stored()).toMatchObject([{ moves: optimal.length }])
+      await page.reload()
+      await expect(record).toBeHidden()
+      expect(await stored()).toMatchObject([{ moves: optimal.length }])
+      if (shared)
+        expect(await page.evaluate(() => localStorage.getItem('unicodd.crossing.v3'))).toBeNull()
+    },
+  )
+}
 
 for (const viewport of [
   { width: 320, height: 568 },

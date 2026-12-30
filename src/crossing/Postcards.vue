@@ -23,6 +23,7 @@ const props = defineProps<{
   selected?: Postcard
   special?: boolean
   continueLabel?: string
+  recordReward?: boolean
 }>()
 const emit = defineEmits<{ close: []; seen: [key: string]; seenAll: []; proceed: [] }>()
 const selected = ref<Postcard | undefined>(props.selected)
@@ -181,7 +182,9 @@ function subtitle(card: Postcard) {
       >
         <ArrowLeft :size="20" />
       </button>
-      <h2 id="postcards-heading">{{ continueLabel ? 'New postcard' : 'Postcards' }}</h2>
+      <h2 id="postcards-heading">
+        {{ continueLabel ? (recordReward ? 'New record' : 'New postcard') : 'Postcards' }}
+      </h2>
       <span v-if="!selected" class="postcard-count">{{ cards.length }}</span>
       <button
         v-if="!selected"

@@ -123,7 +123,12 @@ const toastText = computed(() =>
     ? 'New postcard · ' + cardTitle(toastCards.value[0])
     : toastCards.value.length + ' new postcards',
 )
-const rewardBatch = ref<{ index: number | null; knowledge?: number; cards: Postcard[] }>()
+const rewardBatch = ref<{
+  index: number | null
+  knowledge?: number
+  cards: Postcard[]
+  record?: string
+}>()
 const postcardRewardMode = ref(false)
 let advanceAfterPostcard = false
 function clearToast() {
@@ -221,12 +226,14 @@ function guestCompleted(moves: number) {
     collectCard(postcards, { kind: 'challenge', id, moves, date: today(), unread: true })
   ) {
     savePostcards(postcards)
-    if (isNew) {
-      const card = postcards.find((c) => c.kind === 'challenge' && c.id === id)!
-      pulse.value++
-      rewardBatch.value = { index: null, cards: [card] }
-      scheduleRewards()
+    const card = postcards.find((c) => c.kind === 'challenge' && c.id === id)!
+    pulse.value++
+    rewardBatch.value = {
+      index: null,
+      cards: [card],
+      ...(isNew ? {} : { record: postcardKey(card) }),
     }
+    scheduleRewards()
   }
 }
 function guestPostcard() {
@@ -518,23 +525,33 @@ function sail(from: number, to: number, board: Position) {
       .join(' · ')
   }
   let newRewards: Postcard[] = []
+  let record: string | undefined
   if (lit.value && !preview.value) {
     const before = new Set(postcards.map(postcardKey))
     const date = today()
-    let changed = collectVoyage(postcards, acts.value, state.logs, date)
-    if (act.value.expertOf)
-      changed =
-        collectCard(postcards, {
-          kind: 'challenge',
-          id: stage.value.name,
-          moves: entry.cursor,
-          date,
-          unread: true,
-        }) || changed
+    let challengeChanged = false
+    if (act.value.expertOf) {
+      // The verified best replay also keeps the score recoverable from voyage history.
+      if (entry.proof && entry.cursor < entry.proof.length)
+        entry.proof = entry.steps.slice(0, entry.cursor)
+      const card: Postcard = {
+        kind: 'challenge',
+        id: stage.value.name,
+        moves: entry.cursor,
+        date,
+        unread: true,
+      }
+      challengeChanged = collectCard(postcards, card)
+      if (challengeChanged && before.has(postcardKey(card))) record = postcardKey(card)
+    }
+    const changed = collectVoyage(postcards, acts.value, state.logs, date) || challengeChanged
     if (changed) {
       savePostcards(postcards)
       newRewards = postcards.filter(
-        (c) => !before.has(postcardKey(c)) && c.kind !== 'knowledge' && c.kind !== 'special',
+        (c) =>
+          (!before.has(postcardKey(c)) || postcardKey(c) === record) &&
+          c.kind !== 'knowledge' &&
+          c.kind !== 'special',
       )
       if (newRewards.length) pulse.value++
     }
@@ -546,6 +563,7 @@ function sail(from: number, to: number, board: Position) {
       index: state.current,
       ...(newlySolved && hasCard.value ? { knowledge: state.current } : {}),
       cards: newRewards,
+      record,
     }
     scheduleRewards()
   }
@@ -1000,6 +1018,11 @@ function replay() {
         :selected="openingPostcard"
         :special="openingSpecial"
         :continue-label="postcardRewardMode ? postcardContinue : undefined"
+        :record-reward="
+          postcardRewardMode &&
+          !!openingPostcard &&
+          rewardBatch?.record === postcardKey(openingPostcard)
+        "
         @proceed="proceedFromPostcard"
         @seen="markPostcardSeen"
         @seen-all="markAllPostcardsSeen"

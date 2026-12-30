@@ -19,6 +19,7 @@ import {
   X,
   Music,
   BookMarked,
+  ChevronLeft,
   ChevronRight,
   Volume2,
   BookOpen,
@@ -571,6 +572,40 @@ function proceed() {
   if (finalBonus.value) showVoyage()
   else open(stage.value === home ? stages.length : state.current + 1)
 }
+// Main-voyage stops are consecutive; branch and expert sequences end at
+// the chart instead of stepping into an unrelated branch in the storage array.
+function canVisit(index: number) {
+  return (
+    index >= 0 &&
+    index <= stages.length &&
+    ((development && preview.value) || available(stages, state.logs, index, chapters))
+  )
+}
+const previousIndex = computed(() =>
+  act.value.requires && state.current === act.value.start ? -1 : state.current - 1,
+)
+const nextIndex = computed(() => (stage.value === home ? stages.length : state.current + 1))
+const canPrevious = computed(() => canVisit(previousIndex.value))
+const canNext = computed(() => (finalBonus.value ? lit.value : canVisit(nextIndex.value)))
+const nextName = computed(() =>
+  finalBonus.value ? 'Return to chart' : stage.value === home ? 'Dock' : 'Next level',
+)
+function previousLevel() {
+  if (!canPrevious.value) return
+  if (
+    rewardBatch.value?.index === state.current &&
+    (rewardBatch.value.knowledge !== undefined || rewardBatch.value.cards.length)
+  ) {
+    presentRewards()
+    return
+  }
+  open(previousIndex.value)
+}
+function nextLevel() {
+  if (!canNext.value) return
+  if (lit.value) proceed()
+  else open(nextIndex.value)
+}
 function proceedFromCard() {
   const more = !!rewardBatch.value?.cards.length
   book.value?.close()
@@ -745,15 +780,45 @@ function replay() {
       </nav>
     </section>
     <section v-else class="play">
-      <div class="title">
-        <span class="stop-count"
-          >{{ act.expertOf ?? act.name }}
-          <span
-            >{{ act.expertOf ? 'Expert ' : '' }}{{ state.current - act.start + 1 }} /
-            {{ act.stops.length }}</span
-          ></span
+      <div class="level-navigation" role="group" aria-label="Level navigation">
+        <button
+          class="level-arrow"
+          aria-label="Previous level"
+          :title="canPrevious ? 'Previous: ' + stages[previousIndex].name : 'No previous level'"
+          :disabled="!canPrevious"
+          @click="previousLevel"
         >
-        <h1 ref="heading" tabindex="-1">{{ stage.name }}</h1>
+          <ChevronLeft :size="24" aria-hidden="true" />
+        </button>
+        <div class="title">
+          <span class="stop-count"
+            >{{ act.expertOf ?? act.name }}
+            <span
+              >{{ act.expertOf ? 'Expert ' : '' }}{{ state.current - act.start + 1 }} /
+              {{ act.stops.length }}</span
+            ></span
+          >
+          <h1 ref="heading" tabindex="-1">{{ stage.name }}</h1>
+        </div>
+        <button
+          class="level-arrow"
+          :class="{ 'ready-to-sail': lit && canNext }"
+          :aria-label="nextName"
+          :title="
+            canNext
+              ? finalBonus
+                ? 'Return to chart'
+                : stage === home
+                  ? 'Dock at Daybreak'
+                  : 'Next: ' + stages[nextIndex].name
+              : 'Next level locked'
+          "
+          :disabled="!canNext"
+          @click="nextLevel"
+        >
+          <Map v-if="finalBonus" :size="22" aria-hidden="true" />
+          <ChevronRight v-else :size="24" aria-hidden="true" />
+        </button>
       </div>
       <div class="radio" aria-live="polite">
         <span class="speaker"><Radio :size="17" /> Nell</span>
@@ -774,10 +839,6 @@ function replay() {
           <Redo2 :size="19" /> Redo
         </button>
         <button :disabled="!log.cursor" @click="rewind(0)"><RotateCcw :size="17" /> Restart</button>
-        <button v-if="lit" class="proceed" @click="proceed">
-          {{ proceedLabel }}
-          <ChevronRight :size="18" />
-        </button>
       </div>
       <component
         :is="boardView"

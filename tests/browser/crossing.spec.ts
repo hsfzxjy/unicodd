@@ -142,7 +142,9 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   expect(Math.abs((await ferryX()) - initialFerry)).toBeLessThan(1)
   await expect(reward.getByRole('button', { name: 'Sail on' })).toBeVisible()
   await reward.getByRole('button', { name: 'Close logbook' }).click()
-  const next = page.getByRole('button', { name: 'Sail on' })
+  const next = page
+    .getByRole('group', { name: 'Level navigation' })
+    .getByRole('button', { name: 'Next level' })
   await expect(next).toBeVisible()
   await expect(next).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(next).toHaveCSS('box-shadow', 'none')
@@ -156,7 +158,8 @@ test('drag a mark, undo, redo and revisit a solved stop after reload', async ({ 
   await page.setViewportSize(viewport)
   await expect(dock(page, 1)).toBeDisabled()
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(next).toHaveCount(0)
+  await expect(next).toBeEnabled()
+  await expect(next).not.toHaveClass(/ready-to-sail/)
   await page.getByRole('button', { name: 'Redo' }).click()
   await page.waitForTimeout(500)
   await expect(reward).toBeHidden()
@@ -209,7 +212,11 @@ test('keyboard selection, cancellation and sound preference survive navigation',
   await expect(settings.getByRole('slider', { name: 'Sound effects volume' })).toHaveValue('0')
   await expect(settings.getByRole('slider', { name: 'Music volume' })).toHaveValue('0')
   await settings.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('group', { name: 'Level navigation' })
+      .getByRole('button', { name: 'Next level' }),
+  ).toBeVisible()
 })
 
 test('chapter entry preserves skipped stages and independently restores a solved sign', async ({
@@ -223,7 +230,11 @@ test('chapter entry preserves skipped stages and independently restores a solved
   const reward = page.getByRole('dialog', { name: 'New card' })
   await expect(reward).toBeVisible()
   await reward.getByRole('button', { name: 'Close logbook' }).click()
-  await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('group', { name: 'Level navigation' })
+      .getByRole('button', { name: 'Next level' }),
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Restart' }).click()
   await page.reload()
   await page.getByRole('button', { name: 'Voyage' }).click()
@@ -380,8 +391,8 @@ test('Radio shows transformed arrivals and fits the narrow viewport', async ({ p
         .click()
     } else {
       await page
-        .getByRole('group', { name: 'Level controls' })
-        .getByRole('button', { name: 'Sail on' })
+        .getByRole('group', { name: 'Level navigation' })
+        .getByRole('button', { name: 'Next level' })
         .click()
     }
   }
@@ -1176,7 +1187,11 @@ test('dev preview unlocks every stop and Daybreak without altering the regular s
     await dock(page, from).click()
     await dock(page, to).click()
   }
-  await expect(page.getByRole('button', { name: 'Sail on' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('group', { name: 'Level navigation' })
+      .getByRole('button', { name: 'Next level' }),
+  ).toBeVisible()
   await page.waitForTimeout(500)
   await expect(page.getByRole('dialog', { name: 'New card' })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Read card' })).toHaveCount(0)
@@ -1281,7 +1296,9 @@ test('a practice stop earns no card but unlocks the next level after reload', as
     await dock(page, to).click()
   }
   await expect(
-    page.getByRole('group', { name: 'Level controls' }).getByRole('button', { name: 'Sail on' }),
+    page
+      .getByRole('group', { name: 'Level navigation' })
+      .getByRole('button', { name: 'Next level' }),
   ).toBeVisible()
   await page.waitForTimeout(550)
   await expect(page.getByRole('dialog', { name: 'New card' })).toBeHidden()
@@ -1504,4 +1521,44 @@ test('direct routes bypass intermediate docks visibly without changing legal mov
   await expect(page.locator('[data-route="4-5"]')).toHaveClass('open')
   await dock(page, 6).click()
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled()
+})
+
+test('level arrows stay in the title, respect unlocking, and preserve each board', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await start(page)
+  const navigation = page.getByRole('group', { name: 'Level navigation' })
+  const previous = navigation.getByRole('button', { name: 'Previous level' })
+  const next = navigation.getByRole('button', { name: 'Next level' })
+  const controls = page.getByRole('group', { name: 'Level controls' })
+  await expect(previous).toBeDisabled()
+  await expect(next).toBeDisabled()
+  await expect(controls.getByRole('button')).toHaveCount(4)
+  const firstX = (await next.boundingBox())!.x
+  await dock(page, 0).click()
+  await dock(page, 1).click()
+  const reward = page.getByRole('dialog', { name: 'New card' })
+  await reward.getByRole('button', { name: 'Close logbook' }).click()
+  await expect(next).toBeEnabled()
+  await expect(next).toHaveClass(/ready-to-sail/)
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await expect(previous).toBeEnabled()
+  await expect(next).toBeDisabled()
+  expect((await next.boundingBox())!.x).toBe(firstX)
+  await dock(page, 0).click()
+  await dock(page, 2).click()
+  await previous.click()
+  await expect(page.getByRole('heading', { name: 'First light' })).toBeVisible()
+  await expect(next).toBeEnabled()
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'Crosswind' })).toBeVisible()
+  await expect(controls.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(previous).toBeInViewport()
+    await expect(next).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
 })

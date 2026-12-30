@@ -199,7 +199,11 @@ function release(e: PointerEvent) {
         v-for="(r, i) in routes"
         :key="i"
         class="current"
-        :class="{ vertical: r.a.x === r.b.x }"
+        :class="{
+          vertical: r.a.x === r.b.x,
+          'beside-flag': r.a.x === r.b.x && !!docks[r.a.y < r.b.y ? r.from : r.to].goal,
+          'left-side': r.a.x === r.b.x && r.a.x < 50,
+        }"
         :style="point(r.center)"
         aria-hidden="true"
       >
@@ -353,6 +357,30 @@ function release(e: PointerEvent) {
 }
 .current.vertical {
   transform: translate(5px, -50%);
+}
+/* Keep narrow vertical channels readable when a goal occupies the water
+   immediately below the upper dock. A short leader ties the wave to its route. */
+.current.beside-flag {
+  transform: translate(28px, -50%);
+  padding: 2px;
+}
+.current.beside-flag.left-side {
+  transform: translate(calc(-100% - 28px), -50%);
+}
+.current.beside-flag svg {
+  width: 24px;
+}
+.current.beside-flag::before {
+  content: '';
+  position: absolute;
+  width: 28px;
+  right: 100%;
+  top: 50%;
+  border-top: 1px dashed #84a8ac;
+}
+.current.beside-flag.left-side::before {
+  right: auto;
+  left: 100%;
 }
 .dock {
   display: grid;

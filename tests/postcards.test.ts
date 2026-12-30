@@ -66,6 +66,32 @@ describe('postcards', () => {
     }
   })
 
+  it('retains all historical Lights Expert card scores after the topology redesign', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () =>
+        JSON.stringify([
+          { kind: 'challenge', id: 'Borrowed Lamp', moves: 12 },
+          { kind: 'challenge', id: 'Narrow Passage', moves: 13 },
+          { kind: 'challenge', id: 'Double Lock', moves: 28, optimal: 28 },
+        ]),
+    })
+    try {
+      const cards = loadPostcards()
+      expect(cards.map(postcardOptimal)).toEqual([12, 13, 28])
+      expect(collectCard(cards, { kind: 'challenge', id: 'Double Lock', moves: 28 })).toBe(false)
+      expect(
+        collectCard(cards, {
+          kind: 'challenge',
+          id: 'Double Lock',
+          moves: minimums['Double Lock'],
+        }),
+      ).toBe(true)
+      expect(postcardOptimal(cards[2])).toBe(minimums['Double Lock'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('collects each rare postcard once; links never unlock a discovery', () => {
     const cards: Postcard[] = []
     expect(specialCards).toHaveLength(4)

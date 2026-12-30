@@ -1,10 +1,17 @@
 import { boardKind, initial, move, solved, type Board, type Normalize, type Stage } from './rules'
 
 import type { Chapter } from './stages.ts'
-import { legacyStages } from './legacyStages.ts'
+import { legacyVersions } from './legacyStages.ts'
 
 type Step = [number, number]
-type Log = { steps: Step[]; cursor: number; frames: Board[]; proof?: Step[]; legacyProof?: Step[] }
+type Log = {
+  steps: Step[]
+  cursor: number
+  frames: Board[]
+  proof?: Step[]
+  legacyProof?: Step[]
+  legacyMinimum?: number
+}
 
 function completed(log: Log | undefined) {
   return !!(log?.proof || log?.legacyProof)
@@ -103,12 +110,17 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
     const savedLast = Number.isInteger(saved.lastPlayed) ? saved.lastPlayed : saved.current
     let lastPlayed = -1
     for (const [i, log] of logs.entries()) {
-      const legacy = legacyStages[stages[i].name]?.stage
+      const versions = legacyVersions(stages[i].name)
       let oldIndex = previousIndexes.get(JSON.stringify(chart[i]))?.shift()
-      let oldBoard = false
-      if (oldIndex === undefined && legacy) {
-        oldIndex = previousIndexes.get(JSON.stringify(signature(legacy)))?.shift()
-        oldBoard = oldIndex !== undefined
+      let oldBoard: (typeof versions)[number] | undefined
+      if (oldIndex === undefined) {
+        for (const version of versions) {
+          oldIndex = previousIndexes.get(JSON.stringify(signature(version.stage)))?.shift()
+          if (oldIndex !== undefined) {
+            oldBoard = version
+            break
+          }
+        }
       }
       if (oldIndex === undefined) continue
       if (oldIndex === saved.current) current = i
@@ -122,8 +134,26 @@ export function voyage(stages: Stage[], norm: Normalize, chapters: Chapter[] = [
         continue
       // A changed puzzle starts fresh. Its old verified completion still unlocks
       // subsequent stops, but is never treated as a solution to the new board.
-      if (legacy)
-        log.legacyProof = checkedProof(legacy, oldBoard ? source.proof : source.legacyProof, norm)
+      if (oldBoard) {
+        log.legacyProof = checkedProof(oldBoard.stage, source.proof, norm)
+        if (log.legacyProof) log.legacyMinimum = oldBoard.minimum
+      }
+      if (!log.legacyProof && source.legacyProof) {
+        // Prefer the saved edition when it still verifies. Old saves had no edition
+        // marker; their proof can be checked against each known historical board.
+        const ordered = [...versions].sort(
+          (a, b) =>
+            Number(b.minimum === source.legacyMinimum) - Number(a.minimum === source.legacyMinimum),
+        )
+        for (const version of ordered) {
+          const proof = checkedProof(version.stage, source.legacyProof, norm)
+          if (proof) {
+            log.legacyProof = proof
+            log.legacyMinimum = version.minimum
+            break
+          }
+        }
+      }
       if (oldBoard) continue
       for (const step of source.steps) {
         if (!Array.isArray(step) || step.length !== 2 || !step.every(Number.isInteger)) break
@@ -160,11 +190,12 @@ export function save(state: ReturnType<typeof voyage>, stages: Stage[]) {
         current: state.current,
         lastPlayed:
           state.current >= 0 && state.current < stages.length ? state.current : state.lastPlayed,
-        logs: state.logs.map(({ steps, cursor, proof, legacyProof }) => ({
+        logs: state.logs.map(({ steps, cursor, proof, legacyProof, legacyMinimum }) => ({
           steps,
           cursor,
           proof,
           legacyProof,
+          legacyMinimum,
         })),
       }),
     )

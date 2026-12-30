@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { available, save, voyage } from '../src/crossing/voyage.ts'
-import { legacyStages } from '../src/crossing/legacyStages.ts'
+import { legacyStages, legacyVersions } from '../src/crossing/legacyStages.ts'
 import initWasm from '../src/lib/wasm/pkg/unicodd_core.js'
 import { chapters, storyChapters, stages } from '../src/crossing/stages.ts'
 import {
@@ -346,7 +346,9 @@ describe('The Night Crossing', () => {
   })
   it.each([
     ['Undertow', 17],
-    ['Double Lock', 28],
+    ['Borrowed Lamp', 23],
+    ['Narrow Passage', 29],
+    ['Double Lock', 43],
   ] as const)('uses every dock in an optimal crossing of %s', (name, minimum) => {
     const level = stages.find((item) => item.name === name)!
     const cache = new Map<string, string>()
@@ -398,6 +400,78 @@ describe('The Night Crossing', () => {
     expect(solved(stage, ['', '', 'E\u0301', 'A'], norm)).toBe(true)
     expect(solved(stage, ['x', '', 'é', 'a'], norm)).toBe(false)
     expect(solved(stage, ['', '', 'é'], norm)).toBe(false)
+  })
+
+  it('preserves each historical expert board proof through successive redesigns', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    function proofFor(level: Stage) {
+      const cache = new Map<string, string>()
+      const fast: Normalize = (value, form) => {
+        const key = form + value
+        if (!cache.has(key)) cache.set(key, norm(value, form))
+        return cache.get(key)!
+      }
+      const queue: { board: string[]; parent: number; step?: [number, number] }[] = [
+        { board: initial(level), parent: -1 },
+      ]
+      const seen = new Set([JSON.stringify(queue[0].board)])
+      for (let i = 0; i < queue.length; i++) {
+        const node = queue[i]
+        if (solved(level, node.board, fast)) {
+          const path: [number, number][] = []
+          for (let j = i; queue[j].parent >= 0; j = queue[j].parent) path.push(queue[j].step!)
+          return path.reverse()
+        }
+        for (const [a, b] of level.routes) {
+          for (const [from, to] of [
+            [a, b],
+            [b, a],
+          ]) {
+            const result = move(level, node.board, from, to, fast)
+            if ('error' in result) continue
+            const key = JSON.stringify(result.board)
+            if (seen.has(key)) continue
+            seen.add(key)
+            queue.push({ board: result.board, parent: i, step: [from, to] })
+          }
+        }
+      }
+      throw new Error('Historical board no longer solvable')
+    }
+    try {
+      for (const name of ['Borrowed Lamp', 'Narrow Passage', 'Double Lock']) {
+        const current = stages.find((stage) => stage.name === name)!
+        const versions = legacyVersions(name)
+        expect(versions.length).toBe(name === 'Double Lock' ? 2 : 1)
+        for (const version of versions) {
+          storage.clear()
+          const proof = proofFor(version.stage)
+          expect(proof.length).toBe(version.minimum)
+          const old = voyage([version.stage], norm)
+          old.current = 0
+          old.logs[0].proof = proof
+          save(old, [version.stage])
+          const restored = voyage([current], norm)
+          expect(restored.logs[0].legacyProof).toEqual(proof)
+          expect(restored.logs[0].legacyMinimum).toBe(version.minimum)
+          expect(restored.logs[0].frames).toEqual([initial(current)])
+          expect(restored.logs[0].proof).toBeUndefined()
+          save(restored, [current])
+          const reopened = voyage([current], norm)
+          expect(reopened.logs[0].legacyProof).toEqual(proof)
+          expect(reopened.logs[0].legacyMinimum).toBe(version.minimum)
+          reopened.logs[0].legacyProof = [[999, 0]]
+          save(reopened, [current])
+          expect(voyage([current], norm).logs[0].legacyProof).toBeUndefined()
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('validates authored inventory, stack capacity and routes', () => {

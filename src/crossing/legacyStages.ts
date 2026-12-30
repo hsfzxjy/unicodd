@@ -425,4 +425,212 @@ export const legacyStages: Record<string, { stage: Stage; minimum?: number }> = 
       routes: [],
     },
   },
+  'Borrowed Lamp': {
+    stage: {
+      name: 'Borrowed Lamp',
+      radio: 'One lamp looks right already. But it may need to move.',
+      reply: 'Both sides are clear.',
+      docks: [
+        {
+          x: 0,
+          y: 0,
+          start: 'Ậ',
+          goal: 'Ạ',
+        },
+        {
+          x: 0,
+          y: 2,
+          start: 'E',
+          goal: 'E',
+        },
+        {
+          x: 0,
+          y: 1,
+          start: '',
+          goal: '',
+          kind: 'split',
+        },
+        {
+          x: 1,
+          y: 1,
+          start: '',
+          goal: '',
+          kind: 'press',
+        },
+        {
+          x: 2,
+          y: 1,
+          start: '',
+          goal: '',
+          kind: 'split',
+        },
+        {
+          x: 2,
+          y: 0,
+          start: 'Ọ',
+          goal: 'Ộ',
+        },
+        {
+          x: 2,
+          y: 2,
+          start: '',
+          goal: '',
+          kind: 'press',
+        },
+      ],
+      routes: [
+        [0, 2],
+        [1, 2],
+        [2, 3, 'oneway'],
+        [3, 4, 'swell'],
+        [4, 5],
+        [4, 6],
+        [6, 5],
+        [6, 3, 'swell'],
+      ],
+    },
+    minimum: 12,
+  },
+  'Narrow Passage': {
+    stage: {
+      name: 'Narrow Passage',
+      radio: 'The current is running only one way along that branch. Mind the empty dock.',
+      reply: 'All clear of the current.',
+      docks: [
+        {
+          x: 0,
+          y: 0,
+          start: 'A',
+          goal: '',
+        },
+        {
+          x: 0,
+          y: 2,
+          start: '̂',
+          goal: 'Ạ',
+        },
+        {
+          x: 0,
+          y: 1,
+          start: '',
+          goal: '',
+          kind: 'press',
+        },
+        {
+          x: 1,
+          y: 0,
+          start: '',
+          goal: '',
+          kind: 'split',
+        },
+        {
+          x: 2,
+          y: 0,
+          start: 'Ọ',
+          goal: 'E',
+        },
+        {
+          x: 2,
+          y: 2,
+          start: 'E',
+          goal: 'Ô',
+        },
+        {
+          x: 1,
+          y: 2,
+          start: '',
+          goal: '',
+          kind: 'press',
+        },
+      ],
+      routes: [
+        [0, 2, 'oneway'],
+        [1, 2],
+        [2, 3, 'swell'],
+        [3, 4],
+        [3, 6],
+        [6, 4],
+        [6, 5],
+        [6, 2, 'swell'],
+      ],
+    },
+    minimum: 13,
+  },
+}
+
+// A level can have more than one released board. Keep older proofs verifiable.
+const additionalVersions: Record<string, { stage: Stage; minimum?: number }[]> = {
+  'Double Lock': [
+    {
+      stage: {
+        name: 'Double Lock',
+        radio: 'Once the first lamp leaves, it cannot return. Both sides need its light.',
+        reply: 'That was a difficult crossing.',
+        docks: [
+          {
+            x: 0,
+            y: 0,
+            start: 'Ậ',
+            goal: '',
+          },
+          {
+            x: 0,
+            y: 2,
+            start: 'Ô',
+            goal: 'Ẹ',
+          },
+          {
+            x: 0,
+            y: 1,
+            start: '',
+            goal: '',
+            kind: 'split',
+          },
+          {
+            x: 1,
+            y: 1,
+            start: '',
+            goal: '',
+            kind: 'press',
+          },
+          {
+            x: 2,
+            y: 1,
+            start: '',
+            goal: '',
+            kind: 'split',
+          },
+          {
+            x: 2,
+            y: 0,
+            start: 'Ẹ',
+            goal: 'Ậ',
+          },
+          {
+            x: 2,
+            y: 2,
+            start: '',
+            goal: 'Ô',
+            kind: 'press',
+          },
+        ],
+        routes: [
+          [0, 2, 'oneway'],
+          [1, 2],
+          [2, 3],
+          [3, 4, 'swell'],
+          [4, 5],
+          [4, 6],
+          [6, 5],
+          [6, 3, 'swell'],
+        ],
+      },
+      minimum: 28,
+    },
+  ],
+}
+
+export function legacyVersions(name: string) {
+  const first = legacyStages[name]
+  return [...(first ? [first] : []), ...(additionalVersions[name] ?? [])]
 }

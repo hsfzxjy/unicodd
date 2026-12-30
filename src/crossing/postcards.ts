@@ -1,7 +1,7 @@
 import { chapters, stages, storyChapters } from './stages.ts'
 import { hasLogbookCard } from './logbookCards.ts'
 import type { Port } from './voyage.ts'
-import { legacyStages } from './legacyStages.ts'
+import { legacyStages, legacyVersions } from './legacyStages.ts'
 
 export type PostcardKind = 'voyage' | 'challenge' | 'knowledge' | 'special'
 export const specialCards = [
@@ -40,9 +40,9 @@ export type SharedDestination =
 
 const storageKey = 'unicodd.crossing.postcards.v1'
 export const minimums: Record<string, number> = {
-  'Borrowed Lamp': 12,
-  'Narrow Passage': 13,
-  'Double Lock': 28,
+  'Borrowed Lamp': 23,
+  'Narrow Passage': 29,
+  'Double Lock': 43,
   'Measured Echo': 11,
   'Thin Channel': 12,
   'Choked Signal': 14,
@@ -103,7 +103,7 @@ function valid(card: Postcard) {
     Number.isSafeInteger(card.moves) &&
     (card.optimal === undefined ||
       card.optimal === minimums[card.id] ||
-      card.optimal === legacyStages[card.id]?.minimum) &&
+      legacyVersions(card.id).some((version) => card.optimal === version.minimum)) &&
     card.moves! >= postcardOptimal(card) &&
     card.moves! <= 10000
   )
@@ -188,7 +188,7 @@ export function collectCard(cards: Postcard[], card: Postcard) {
 export function collectVoyage(
   cards: Postcard[],
   ports: Port[],
-  logs: { proof?: unknown[]; legacyProof?: unknown[] }[],
+  logs: { proof?: unknown[]; legacyProof?: unknown[]; legacyMinimum?: number }[],
   date?: string,
 ) {
   let changed = false
@@ -206,7 +206,7 @@ export function collectVoyage(
             kind: 'challenge',
             id: stage.name,
             moves: log.legacyProof.length,
-            optimal: legacyStages[stage.name].minimum,
+            optimal: log.legacyMinimum ?? legacyStages[stage.name].minimum,
           })
         }
       }

@@ -1632,3 +1632,41 @@ test('the compact lamp feedback does not move the target across viewport sizes',
     await expect(page.getByText(/Carrying.*acute/)).toHaveCount(0)
   }
 })
+
+test('stop names stay centred independently of the chapter count', async ({ page }) => {
+  test.skip(!!process.env.PLAYWRIGHT_TEST_PREVIEW, 'Development-only navigation')
+  await start(page)
+  for (const name of ['Wrong shore', 'The Last Register', 'First light']) {
+    const index = stages.findIndex((stage) => stage.name === name)
+    expect(index).toBeGreaterThanOrEqual(0)
+    await page.evaluate(
+      (n) => sessionStorage.setItem('unicodd.crossing.dev-preview', String(n)),
+      index,
+    )
+    await page.reload()
+    const title = page.getByRole('heading', { name, exact: true })
+    await expect(title).toBeVisible()
+    for (const [width, height] of [
+      [1366, 650],
+      [1024, 900],
+      [621, 820],
+      [390, 720],
+      [320, 568],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const measured = await title.evaluate((h) => {
+        const nav = h.closest('.level-navigation')!.getBoundingClientRect()
+        const meta = h.previousElementSibling!.getBoundingClientRect()
+        const text = document.createRange()
+        text.selectNodeContents(h)
+        const r = text.getBoundingClientRect()
+        const intersects =
+          r.left < meta.right && r.right > meta.left && r.top < meta.bottom && r.bottom > meta.top
+        return { delta: Math.abs((r.left + r.right - nav.left - nav.right) / 2), intersects }
+      })
+      expect(measured.delta, `${name} at ${width}x${height}`).toBeLessThan(1.5)
+      expect(measured.intersects).toBe(false)
+    }
+  }
+})

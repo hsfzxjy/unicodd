@@ -423,13 +423,21 @@ h2 {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
-  width: min(100%, 34rem);
+  width: min(100%, 40rem);
   gap: 4px;
 }
+/* The title has its own symmetric column: chapter metadata must not
+   displace the actual stop name from the centre of the panorama. */
 .level-navigation .title {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(0, max-content) minmax(80px, 1fr);
   min-width: 0;
 }
+.level-navigation .title .stop-count {
+  justify-self: end;
+}
 .level-navigation .title h1 {
+  grid-column: 2;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -444,12 +452,27 @@ h2 {
 .level-arrow.ready-to-sail {
   color: var(--goal-gold);
 }
+@media (max-width: 620px) {
+  .level-navigation .title {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .level-navigation .title .stop-count {
+    display: flex;
+    justify-self: center;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .level-navigation .title h1 {
+    grid-column: 1;
+  }
+}
 @media (max-width: 500px) {
   .level-navigation {
     gap: 1px;
   }
   .level-navigation .title {
-    gap: 6px;
+    gap: 2px;
   }
   .level-navigation .title h1 {
     font-size: clamp(21px, 5.7vw, 27px);
@@ -470,9 +493,10 @@ h2 {
     min-height: 32px;
   }
   .level-navigation .title {
-    gap: 4px;
+    gap: 0;
   }
   .level-navigation .stop-count {
+    line-height: 1.1;
     font-size: 11px;
     letter-spacing: 0.03em;
   }
@@ -1078,10 +1102,14 @@ dialog [aria-current] {
     grid-template-columns: 36px minmax(0, 1fr) 36px;
   }
   .sea.playing .level-navigation .title {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
     gap: 3px;
   }
-  .sea.playing .level-navigation .stop-count {
+  .sea.playing .level-navigation .title h1 {
+    grid-column: 1;
+  }
+  .sea.playing .level-navigation .title .stop-count {
+    justify-self: center;
     display: block;
     text-align: center;
     font-size: 11px;
